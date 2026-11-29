@@ -1,7 +1,6 @@
 "use client";
 
 import { useAtomValue } from "jotai";
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { ContextRequired } from "@/components/forms/context-required";
@@ -548,9 +547,6 @@ export function PloManagementPanel() {
 													</Button>
 												</>
 											)}
-											<Button variant="ghost" className="h-7 px-2" asChild>
-												<Link href={`/submissions/${proposal.id}`}>View</Link>
-											</Button>
 										</td>
 									</tr>
 								))}

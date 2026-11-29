@@ -1,15 +1,11 @@
 "use client";
 
-import { useAtomValue } from "jotai";
-import { ArrowUpRightIcon, ChevronDownIcon } from "lucide-react";
-import Link from "next/link";
+import { ChevronDownIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { formPathForCode } from "@/config/navigation";
 import { api } from "@/lib/api-client";
-import { userAtom } from "@/lib/store/atoms/user";
 
 import type { SubmissionJustificationRecord } from "./submission-justification";
 
@@ -64,7 +60,6 @@ export function SubmissionEvidence({ submissionId }: { submissionId: string }) {
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState(false);
 	const [showPayload, setShowPayload] = useState(false);
-	const user = useAtomValue(userAtom);
 
 	const load = useCallback(async () => {
 		setLoading(true);
@@ -87,9 +82,6 @@ export function SubmissionEvidence({ submissionId }: { submissionId: string }) {
 		void load();
 	}, [load]);
 
-	const formPath = evidence
-		? formPathForCode(evidence.code, user?.role)
-		: undefined;
 	const payload = evidence ? Object.entries(evidence.formData ?? {}) : [];
 	const section = evidence?.classSection ?? null;
 	const capture = evidence?.capture ?? null;
@@ -105,13 +97,6 @@ export function SubmissionEvidence({ submissionId }: { submissionId: string }) {
 						</span>
 					) : null}
 				</div>
-				{formPath ? (
-					<Button asChild size="sm" variant="ghost">
-						<Link href={formPath}>
-							Open form screen <ArrowUpRightIcon />
-						</Link>
-					</Button>
-				) : null}
 			</div>
 
 			{loading && !evidence ? (

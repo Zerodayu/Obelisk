@@ -4,9 +4,9 @@ import { useAtomValue } from "jotai";
 import { useCallback, useState } from "react";
 
 import { ContextRequired } from "@/components/forms/context-required";
+import { FormLayoutEditor } from "@/components/forms/form-layout-editor";
 import { GeneratingState } from "@/components/forms/generating";
 import { SubmissionStatusCard } from "@/components/forms/submission-status-card";
-import { Badge } from "@/components/reui/badge";
 import {
 	Frame,
 	FrameDescription,
@@ -16,6 +16,8 @@ import {
 } from "@/components/reui/frame";
 import { Button } from "@/components/ui/button";
 import { toast, toastError } from "@/components/ui/toast";
+import { layoutForCode } from "@/lib/forms/layouts";
+import { saveWithManualData } from "@/lib/forms/manual-persistence";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import {
 	selectedProgramIdAtom,
@@ -26,11 +28,11 @@ import { initCurriculumMap, saveCurriculumMap } from "@/server/actions/plan";
 import { CloPloMapPanel } from "./clo-plo-map-panel";
 
 interface PloDirectoryRow {
-	ploCode: string;
+	code: string;
 	statement: string;
 	evidenceSources: string[];
-	dStageCourse: string;
-	validationStatus: string;
+	dStageCourse: string | null;
+	validationStatus: string | null;
 }
 
 interface CurriculumCourseRow {
@@ -40,7 +42,7 @@ interface CurriculumCourseRow {
 	cells: {
 		ploCode: string;
 		stage: string | null;
-		cloCodes: string[];
+		cloCodes: string | string[] | null;
 	}[];
 }
 
@@ -53,12 +55,8 @@ interface CurriculumMapPayload {
 	coverageCheck: Record<string, boolean>;
 }
 
-const STAGES = ["i", "p", "d"] as const;
-
 export function CurriculumMapForm() {
 	const [payload, setPayload] = useState<CurriculumMapPayload | null>(null);
-	const [plos, setPlos] = useState<PloDirectoryRow[]>([]);
-	const [courses, setCourses] = useState<CurriculumCourseRow[]>([]);
 	// NOTE: academic context comes from the dashboard picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
@@ -76,8 +74,6 @@ export function CurriculumMapForm() {
 			if (result.ok) {
 				const p = result.data.payload as unknown as CurriculumMapPayload;
 				setPayload(p);
-				setPlos(p.directoryRows || []);
-				setCourses(p.courseRows || []);
 				toast.create({ title: "Curriculum map initialized", type: "success" });
 			} else {
 				toastError({
@@ -97,25 +93,36 @@ export function CurriculumMapForm() {
 		if (!payload?.formSubmissionId) return;
 		setSaving(true);
 		try {
-			const result = await saveCurriculumMap(payload.formSubmissionId, {
-				plos: plos.map((p) => ({
-					ploCode: p.ploCode,
-					statement: p.statement,
-					evidenceSources: p.evidenceSources,
-					dStageCourse: p.dStageCourse,
-					validationStatus: p.validationStatus,
-				})),
-				courses: courses.map((c) => ({
-					yearLevel: c.yearLevel,
-					courseCode: c.courseCode,
-					courseTitle: c.courseTitle,
-					cells: c.cells.map((cell) => ({
-						ploCode: cell.ploCode,
-						stage: cell.stage ?? undefined,
-						cloCodes: cell.cloCodes?.join(", ") || undefined,
-					})),
-				})),
-			});
+			const result = await saveWithManualData(
+				"curriculum_map",
+				payload.formSubmissionId,
+				payload,
+				() =>
+					saveCurriculumMap(payload.formSubmissionId, {
+						header: payload.header,
+						// NOTE: reads return PLO codes as `code`; saves expect `ploCode`.
+						plos: (payload.directoryRows || []).map((p) => ({
+							ploCode: p.code,
+							statement: p.statement,
+							evidenceSources: p.evidenceSources,
+							dStageCourse: p.dStageCourse ?? undefined,
+							validationStatus: p.validationStatus ?? undefined,
+						})),
+						courses: (payload.courseRows || []).map((c) => ({
+							yearLevel: c.yearLevel,
+							courseCode: c.courseCode,
+							courseTitle: c.courseTitle,
+							cells: c.cells.map((cell) => ({
+								ploCode: cell.ploCode,
+								stage: cell.stage ?? undefined,
+								// NOTE: current payloads store CLO codes as a comma-separated string.
+								cloCodes: Array.isArray(cell.cloCodes)
+									? cell.cloCodes.join(", ") || undefined
+									: cell.cloCodes || undefined,
+							})),
+						})),
+					}),
+			);
 			if (result.ok) {
 				toast.create({ title: "Curriculum map saved", type: "success" });
 			} else {
@@ -128,26 +135,7 @@ export function CurriculumMapForm() {
 		} finally {
 			setSaving(false);
 		}
-	}, [payload, plos, courses]);
-
-	const updateCell = (
-		courseIdx: number,
-		ploCode: string,
-		stage: string | null,
-	) => {
-		const next = [...courses];
-		const course = { ...next[courseIdx] };
-		const cells = [...course.cells];
-		const cellIdx = cells.findIndex((c) => c.ploCode === ploCode);
-		if (cellIdx >= 0) {
-			cells[cellIdx] = { ...cells[cellIdx], stage };
-		} else {
-			cells.push({ ploCode, stage, cloCodes: [] });
-		}
-		course.cells = cells;
-		next[courseIdx] = course;
-		setCourses(next);
-	};
+	}, [payload]);
 
 	if (!payload) {
 		return (
@@ -189,111 +177,19 @@ export function CurriculumMapForm() {
 		);
 	}
 
-	const ploCodes = plos.map((p) => p.ploCode);
+	const layout = layoutForCode("curriculum_map");
 
 	return (
 		<div className="space-y-4">
 			<SubmissionStatusCard submissionId={payload.formSubmissionId} />
-			{/* Coverage check */}
-			<Frame>
-				<FrameHeader>
-					<FrameTitle>PLO Coverage</FrameTitle>
-				</FrameHeader>
-				<FramePanel>
-					<div className="flex flex-wrap gap-2">
-						{plos.map((plo) => (
-							<Badge
-								key={plo.ploCode}
-								variant={
-									payload.coverageCheck[plo.ploCode] ? "success" : "destructive"
-								}
-							>
-								{plo.ploCode}:{" "}
-								{payload.coverageCheck[plo.ploCode] ? "Covered" : "Gap"}
-							</Badge>
-						))}
-					</div>
-				</FramePanel>
-			</Frame>
-
-			{/* I-P-D Matrix */}
-			<Frame>
-				<FrameHeader>
-					<FrameTitle>I-P-D × Course Matrix</FrameTitle>
-					<FrameDescription>
-						Click cells to cycle through I → P → D stages. D-stage coverage
-						ensures PLO mapping.
-					</FrameDescription>
-				</FrameHeader>
-				<FramePanel>
-					<div className="overflow-x-auto">
-						<table className="w-full text-sm">
-							<thead>
-								<tr className="text-muted-foreground border-b text-left">
-									<th className="py-2 pr-4">Course</th>
-									{ploCodes.map((code) => (
-										<th key={code} className="min-w-15 py-2 pr-2 text-center">
-											{code}
-										</th>
-									))}
-								</tr>
-							</thead>
-							<tbody>
-								{courses.map((course, cIdx) => (
-									<tr
-										key={course.courseCode}
-										className="border-b last:border-0"
-									>
-										<td className="py-2 pr-4">
-											<div className="font-medium">{course.courseCode}</div>
-											<div className="text-muted-foreground text-xs">
-												{course.courseTitle}
-											</div>
-										</td>
-										{ploCodes.map((ploCode) => {
-											const cell = course.cells.find(
-												(c) => c.ploCode === ploCode,
-											);
-											const stage = cell?.stage ?? null;
-											return (
-												<td key={ploCode} className="py-2 pr-2 text-center">
-													<Button
-														variant="ghost"
-														onClick={() => {
-															const next =
-																stage === "i"
-																	? "p"
-																	: stage === "p"
-																		? "d"
-																		: stage === "d"
-																			? null
-																			: "i";
-															updateCell(cIdx, ploCode, next);
-														}}
-														// The stage colours own the cell's fill/border/text,
-														// so the ghost variant's hover chrome is overridden.
-														className={`h-8 w-10 rounded border text-xs font-medium transition-colors hover:bg-transparent ${
-															stage === "d"
-																? "bg-success/20 border-success text-success hover:text-success"
-																: stage === "p"
-																	? "bg-info/20 border-info text-info hover:text-info"
-																	: stage === "i"
-																		? "bg-warning/20 border-warning text-warning hover:text-warning"
-																		: "bg-background border-input text-muted-foreground hover:bg-muted hover:text-muted-foreground"
-														}`}
-													>
-														{stage ? stage.toUpperCase() : "—"}
-													</Button>
-												</td>
-											);
-										})}
-									</tr>
-								))}
-							</tbody>
-						</table>
-					</div>
-				</FramePanel>
-			</Frame>
+			{layout ? (
+				<FormLayoutEditor
+					data={payload}
+					editable
+					layout={layout}
+					onChange={(next) => setPayload(next as CurriculumMapPayload)}
+				/>
+			) : null}
 
 			{/* CLO-PLO Connections */}
 			<Frame>

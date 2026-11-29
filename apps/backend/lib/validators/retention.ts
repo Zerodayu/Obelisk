@@ -1,3 +1,5 @@
+import { MANUAL_FORMS } from "@lib/forms/manual-catalog";
+
 export const RETENTION_FIVE_YEARS = "5 years";
 export const RETENTION_PERMANENT = "Permanent";
 
@@ -11,14 +13,10 @@ export type RetentionClass = (typeof RETENTION_CLASSES)[number];
  * Forms that hold longitudinal/institutional audit evidence and therefore
  * carry the Permanent retention class and strict audit-trail requirement.
  */
-export const PERMANENT_FORM_CODES = [
-	"cohort_tracking",
-	"annual_program_report",
-	"closing_the_loop",
-	"systemic_gap_report",
-	"capa_plan",
-	"institutional_review",
-] as const;
+// NOTE: the manual catalog is the source of truth for form retention.
+export const PERMANENT_FORM_CODES = MANUAL_FORMS.filter(
+	(form) => form.retention === RETENTION_PERMANENT,
+).map((form) => form.code);
 
 export type PermanentFormCode = (typeof PERMANENT_FORM_CODES)[number];
 

@@ -12,10 +12,12 @@ import { Elysia, t } from "elysia";
 
 import {
 	CreateFormSubmissionSchema,
+	InitFormSubmissionSchema,
 	SubmitFormSchema,
 	UpdateFormSubmissionSchema,
 } from "./model";
 import {
+	FormTypeNotFoundError,
 	NoPendingApprovalError,
 	SubmissionForbiddenError,
 	SubmissionNotFoundError,
@@ -40,7 +42,10 @@ function mapFormsError(
 	error: unknown,
 	set: { status?: string | number },
 ): unknown {
-	if (error instanceof SubmissionNotFoundError) {
+	if (
+		error instanceof SubmissionNotFoundError ||
+		error instanceof FormTypeNotFoundError
+	) {
 		set.status = 404;
 		return { error: error.message };
 	}
@@ -157,6 +162,30 @@ export const formsPlugin = new Elysia({
 				responses: {
 					201: { description: "Created form submission" },
 					401: { description: "Unauthorized" },
+				},
+			},
+		},
+	)
+	.post(
+		"/init",
+		async ({ body, user, set }) => {
+			try {
+				return await submissionService.init(body, user.id);
+			} catch (error) {
+				return mapFormsError(error, set);
+			}
+		},
+		{
+			auth: true,
+			body: InitFormSubmissionSchema,
+			detail: {
+				summary: "Start a manual form draft by stable code",
+				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
+				responses: {
+					201: { description: "Created form submission" },
+					401: { description: "Unauthorized" },
+					403: { description: "Role may not prepare this form" },
+					404: { description: "Unknown form code" },
 				},
 			},
 		},

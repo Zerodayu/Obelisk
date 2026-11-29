@@ -42,7 +42,7 @@ const LOOP_STEPS = [
 	},
 	{
 		title: "Adopt",
-		body: "The Program Chair adopts the proposal into the program's F23 CQI Action Plan, confirming or editing the root cause and intervention.",
+		body: "The Program Chair adopts the proposal into the program's CQI Action Plan, confirming or editing the root cause and intervention.",
 	},
 	{
 		title: "Implement",
@@ -50,7 +50,7 @@ const LOOP_STEPS = [
 	},
 	{
 		title: "Close the loop",
-		body: "The next cycle's data drives the Closing-the-Loop (F25) status; the identify step feeds the next PLAN.",
+		body: "The next cycle's data drives the Closing-the-Loop Report status; the identify step feeds the next PLAN.",
 	},
 ] as const;
 
@@ -189,9 +189,9 @@ export function AiRecommendationsForm() {
 								</h3>
 								<p className="text-muted-foreground mb-2 text-sm">
 									Adopting opens your program&apos;s CQI Action Plan draft and
-									seeds it from the program&apos;s open F22 gaps, recording this
-									recommendation as the source. You then confirm and edit each
-									entry.
+									seeds it from the program&apos;s open attainment gaps,
+									recording this recommendation as the source. You then confirm
+									and edit each entry.
 								</p>
 								<div className="flex flex-wrap items-center gap-2">
 									<Button

@@ -38,6 +38,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Status } from "@/components/ui/status";
 import { toast, toastError } from "@/components/ui/toast";
+import { formPathForCode } from "@/config/navigation";
 import { formNeedsApproval } from "@/lib/form-tags";
 import { ARCHIVE_ROLES, roleLabel, type UserRole } from "@/lib/roles";
 import type { AsyncState } from "@/lib/store/async-atom";
@@ -332,6 +333,7 @@ export function SubmissionInbox({
 				<ul className="divide-border mt-4 divide-y">
 					{rows.map((submission) => {
 						const code = submission.formType?.code;
+						const formPath = formPathForCode(code ?? "", user?.role);
 						return (
 							<li
 								className="flex flex-wrap items-center gap-3 py-3"
@@ -417,11 +419,13 @@ export function SubmissionInbox({
 									</AlertDialog>
 								) : null}
 
-								<Button asChild size="sm" variant="ghost">
-									<Link href={`/submissions/${submission.id}`}>
-										Open <ArrowRightIcon />
-									</Link>
-								</Button>
+								{formPath ? (
+									<Button asChild size="sm" variant="ghost">
+										<Link href={`${formPath}?submission=${submission.id}`}>
+											Open <ArrowRightIcon />
+										</Link>
+									</Button>
+								) : null}
 							</li>
 						);
 					})}

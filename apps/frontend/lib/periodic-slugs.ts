@@ -8,9 +8,8 @@
  * (`invalid-use-server-value`, no toast either way). Same rule as
  * `lib/check-slugs.ts`.
  *
- * Only the four manual-named forms are wired today (F09/F26/F27/F28); the
- * remaining periodic screens (alumni_tracer, employer_survey,
- * portfolio_roadmap) are still unbuilt — see `system-docs/roadmap.md`.
+ * Canonical forms without a bespoke screen use the generic manual route;
+ * these slugs still resolve existing periodic-service submissions for filed views.
  */
 
 export const PERIODIC_FORM_SLUGS = {
@@ -18,6 +17,9 @@ export const PERIODIC_FORM_SLUGS = {
 	systemic_gap_report: "systemic-gap-report",
 	capa_plan: "capa-plan",
 	institutional_review: "institutional-review",
+	alumni_tracer: "alumni-tracer",
+	employer_satisfaction_survey: "employer-survey",
+	portfolio_roadmap: "portfolio-roadmap",
 } as const;
 
 export type PeriodicFormCode = keyof typeof PERIODIC_FORM_SLUGS;

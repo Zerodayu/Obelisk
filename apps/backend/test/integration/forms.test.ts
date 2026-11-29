@@ -19,10 +19,9 @@ const db = await isDbReachable();
 /**
  * Uses three registered form codes so routing is derived from
  * `lib/forms/approval-routes.ts` + `lib/forms/form-tags.ts`:
- *  - `clo_raw_data`            → Record tag — files straight to `approved`, no steps
- *  - `course_assessment_report` → preparers [faculty], chain [program_chair → dean → aqau → vpaa]
- *  - `stakeholder_consultation` → preparers [program_chair, faculty, dean], chain enters at program_chair
- * Approval-bound chains all climb to the VPAA (the final review before archive).
+ *  - `clo_raw_data`            → preparers [faculty, program_chair], digital receipt by program_chair
+ *  - `course_assessment_report` → preparers [faculty], chain [program_chair], AQAU filing-only
+ *  - `stakeholder_consultation` → legacy multi-step chain [program_chair → dean → aqau → vpaa]
  */
 const RAW_DATA_CODE = "clo_raw_data";
 const CAR_CODE = "course_assessment_report";
@@ -37,6 +36,7 @@ const IDS = {
 	rawType: "it-forms-type-raw",
 	carType: "it-forms-type-car",
 	consultType: "it-forms-type-consult",
+	recordType: "it-forms-type-record",
 	// Section fixtures — the `clo_raw_data` submit gate needs a class section
 	// with at least one captured attainment row.
 	department: "it-forms-dept",
@@ -186,16 +186,29 @@ async function seed() {
 			sequenceNo: 5,
 		},
 	});
+	await prisma.formType.create({
+		data: {
+			id: IDS.recordType,
+			code: "portfolio_assessment_record",
+			name: "Portfolio and Assessment Records with CLO Evidence",
+			pdcaStage: "CHECK",
+			sequenceNo: 11,
+		},
+	});
 }
 
 async function cleanup() {
 	await prisma.formSubmission.deleteMany({
 		where: {
-			formTypeId: { in: [IDS.rawType, IDS.carType, IDS.consultType] },
+			formTypeId: {
+				in: [IDS.rawType, IDS.carType, IDS.consultType, IDS.recordType],
+			},
 		},
 	});
 	await prisma.formType.deleteMany({
-		where: { id: { in: [IDS.rawType, IDS.carType, IDS.consultType] } },
+		where: {
+			id: { in: [IDS.rawType, IDS.carType, IDS.consultType, IDS.recordType] },
+		},
 	});
 	// Section fixtures — deleting the section cascades the attainment row.
 	await prisma.classSection.deleteMany({
@@ -251,14 +264,11 @@ describe.skipIf(!db)("forms service (integration)", () => {
 			);
 			expect(submitted.status).toBe("submitted");
 			expect(submitted.currentApproverRole).toBe("program_chair");
-			// Derived from the registry — the ladder runs chair → dean → aqau → vpaa.
+			// Derived from the registry — the CAR stops at Program Chair review.
 			expect(submitted.formType.code).toBe(CAR_CODE);
-			expect(submitted.approvalSteps).toHaveLength(4);
+			expect(submitted.approvalSteps).toHaveLength(1);
 			expect(submitted.approvalSteps.map((s) => s.approverRole)).toEqual([
 				"program_chair",
-				"dean",
-				"aqau",
-				"vpaa",
 			]);
 			expect(submitted.approvalSteps[0].approverRole).toBe("program_chair");
 			expect(submitted.approvalSteps[0].sequenceNo).toBe(1);
@@ -295,8 +305,8 @@ describe.skipIf(!db)("forms service (integration)", () => {
 			);
 			expect(noScopeOther.map((s) => s.id)).not.toContain(draft.id);
 
-			// `visible` = chain-entitled read: own + every form whose registered
-			// chain holds the caller's role (the dashboard's scope).
+			// `visible` = own + every form whose approval or filing route names
+			// the caller's role (the dashboard's scope).
 			// Owner (faculty) still sees their own submission.
 			const visibleOwner = await submissionService.list(
 				scopeWhere("visible", { id: IDS.owner, role: "faculty" }),
@@ -310,17 +320,10 @@ describe.skipIf(!db)("forms service (integration)", () => {
 			);
 			expect(visibleOtherFaculty.map((s) => s.id)).not.toContain(draft.id);
 
-			// The chain runs program_chair → dean → aqau → vpaa, so those roles
-			// see a submission they did not prepare (it must reach their step).
-			// The program-scoped (chair) and department-scoped (dean) callers
-			// carry their unit — the session is what narrows `visible`.
-			for (const role of ["program_chair", "dean", "aqau", "vpaa"]) {
-				const unit =
-					role === "program_chair"
-						? { programId: IDS.program }
-						: role === "dean"
-							? { departmentId: IDS.department }
-							: {};
+			// Program Chair decides; AQAU has filing-only access; VPAA retains the
+			// institution-wide archive view. Dean is not on this form's route.
+			for (const role of ["program_chair", "aqau", "vpaa"]) {
+				const unit = role === "program_chair" ? { programId: IDS.program } : {};
 				const visibleApprover = await submissionService.list(
 					scopeWhere("visible", { id: IDS.other, role, ...unit }),
 				);
@@ -393,20 +396,18 @@ describe.skipIf(!db)("forms service (integration)", () => {
 				"system_admin",
 				{ decision: "approved", comment: "looks good" },
 			);
-			// Chair signs first (admin override) → the submission keeps descending.
-			expect(chairApproved.status).toBe("submitted");
-			expect(chairApproved.currentApproverRole).toBe("dean");
-			expect(chairApproved.approvalSteps[0].decision).toBe("approved");
-			expect(chairApproved.approvalSteps[0].comment).toBe("looks good");
-			// The signature block needs the printed name, not just `approverUserId`.
-			expect(chairApproved.approvalSteps[0].approver).toEqual({
+			// Chair is the CAR's final digital step; AQAU receives a filed copy.
+			const approved = chairApproved;
+			expect(approved.status).toBe("approved");
+			expect(approved.currentApproverRole).toBeNull();
+			expect(approved.approvalSteps).toHaveLength(1);
+			expect(approved.approvalSteps[0].decision).toBe("approved");
+			expect(approved.approvalSteps[0].comment).toBe("looks good");
+			expect(approved.approvalSteps[0].approver).toEqual({
 				id: IDS.other,
 				name: "Forms Other",
 				role: "faculty",
 			});
-			// Later rungs are still unsigned → no approver joined yet.
-			expect(chairApproved.approvalSteps[1].approver).toBeNull();
-			// Only the current step's role sees it as pending now.
 			expect(
 				(
 					await submissionService.list(
@@ -418,53 +419,6 @@ describe.skipIf(!db)("forms service (integration)", () => {
 					)
 				).map((s) => s.id),
 			).not.toContain(draft.id);
-			expect(
-				(
-					await submissionService.list(
-						scopeWhere("pending", {
-							id: "any",
-							role: "dean",
-							departmentId: IDS.department,
-						}),
-					)
-				).map((s) => s.id),
-			).toContain(draft.id);
-
-			// dean → aqau → vpaa each sign their own step; the VPAA closes it.
-			const deanApproved = await submissionService.decide(
-				draft.id,
-				"dean",
-				IDS.other,
-				"dean",
-				{ decision: "approved" },
-			);
-			expect(deanApproved.status).toBe("submitted");
-			expect(deanApproved.currentApproverRole).toBe("aqau");
-
-			const aqauApproved = await submissionService.decide(
-				draft.id,
-				"aqau",
-				IDS.other,
-				"aqau",
-				{ decision: "approved" },
-			);
-			expect(aqauApproved.status).toBe("submitted");
-			expect(aqauApproved.currentApproverRole).toBe("vpaa");
-
-			const approved = await submissionService.decide(
-				draft.id,
-				"vpaa",
-				IDS.other,
-				"vpaa",
-				{ decision: "approved" },
-			);
-			// Final step (top of the hierarchy) → approved.
-			expect(approved.status).toBe("approved");
-			expect(approved.currentApproverRole).toBeNull();
-			expect(approved.approvalSteps).toHaveLength(4);
-			expect(
-				approved.approvalSteps.every((s) => s.decision === "approved"),
-			).toBe(true);
 
 			// --- archive: role-gated (vpaa/system_admin only) ---------------------
 			await expect(
@@ -509,12 +463,12 @@ describe.skipIf(!db)("forms service (integration)", () => {
 	it("advances a multi-step chain and supports return → resubmit", async () => {
 		await seed();
 		try {
-			// --- multi-step chain advance (CAR: chair → dean → aqau → vpaa) ------
+			// --- legacy multi-step chain advance (chair → dean → aqau → vpaa) ----
 			const car = await submissionService.create(
 				// Program-bound, like every real `…/init` — a scoped faculty may
 				// only file under its own program.
 				{
-					formTypeId: IDS.carType,
+					formTypeId: IDS.consultType,
 					programId: IDS.program,
 					termId: IDS.term,
 					formData: {},
@@ -599,8 +553,8 @@ describe.skipIf(!db)("forms service (integration)", () => {
 		try {
 			// A chair prepares `stakeholder_consultation` — preparers and rung 1
 			// are both `program_chair`, the classic self-approval shape.
-			// NOTE: `clo_raw_data` can no longer carry this test — Record-tagged
-			// forms file with no steps to decide.
+			// NOTE: `clo_raw_data` stops at chair receipt, so use the legacy
+			// consultation route for the same-role self-approval case.
 			const draft = await submissionService.create(
 				{
 					formTypeId: IDS.consultType,
@@ -676,11 +630,10 @@ describe.skipIf(!db)("forms service (integration)", () => {
 	it("files Setup/Record-tagged forms with no approval chain", async () => {
 		await seed();
 		try {
-			// `clo_raw_data` is Record-tagged — the section's captured scores
-			// satisfy the submit gate, and filing skips the chain entirely.
+			// Portfolio assessor sign-offs are offline; the digital record files directly.
 			const draft = await submissionService.create(
 				{
-					formTypeId: IDS.rawType,
+					formTypeId: IDS.recordType,
 					termId: IDS.term,
 					classSectionId: IDS.classSection,
 					formData: { note: "record" },

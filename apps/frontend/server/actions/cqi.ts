@@ -7,6 +7,7 @@
 
 import { ApiError } from "@/lib/api-client";
 import { actionApi } from "@/server/api-client";
+import { hydrateGeneratedFormPayload } from "@/server/form-payload";
 
 export type ActionResult<TData = void> =
 	| { ok: true; data: TData }
@@ -31,7 +32,7 @@ export async function generatePloGapAnalysis(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/cqi/plo-gap-analysis/generate", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,
@@ -87,7 +88,7 @@ export async function generateCqiActionPlan(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/cqi/cqi-action-plan/generate", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,
@@ -101,7 +102,7 @@ export async function generateCqiActionPlan(params: {
 
 /**
  * Adopt an AI recommendation into the CQI action plan: opens (or reuses) the
- * program's draft and seeds entries from its open F22 gaps, recording the
+ * program's draft and seeds entries from its open PLO gaps, recording the
  * recommendation as the source.
  */
 export async function adoptRecommendationAction(params: {
@@ -116,7 +117,7 @@ export async function adoptRecommendationAction(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/cqi/cqi-action-plan/adopt-recommendation", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,
@@ -230,7 +231,7 @@ export async function generateCtl(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/cqi/closing-the-loop/generate", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,
@@ -293,7 +294,7 @@ export async function generateApar(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/cqi/annual-program-report/generate", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,

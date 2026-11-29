@@ -160,15 +160,18 @@ export interface FormAccessRoute {
 	 */
 	preparers: readonly UserRole[];
 	/**
-	 * Ordered approval chain — ascending canonical order, contiguous from its
-	 * entry role through `vpaa` (every chain reaches the VPAA).
+	 * Ordered digital approval chain. Empty means the form files directly;
+	 * offline sign-offs remain in the manual layout.
 	 */
 	chain: readonly UserRole[];
+	/** Roles that receive a filed copy but never decide an approval step. */
+	filers?: readonly UserRole[];
 }
 
 /**
  * Per-form access, keyed by stable `FormType.code` — mirror of
- * `APPROVAL_ROUTES` in `backend/lib/forms/approval-routes.ts` (28 codes).
+ * `APPROVAL_ROUTES` in `backend/lib/forms/approval-routes.ts` (49 codes:
+ * 41 manual forms + 8 operational/tool/supporting workflows).
  * Who may **open** a form screen = `formRoles(code)` below (preparers ∪
  * chain ∪ system_admin).
  */
@@ -180,15 +183,18 @@ export const FORM_ACCESS: Record<string, FormAccessRoute> = {
 	},
 	curriculum_map: {
 		preparers: ["program_chair", "faculty"],
-		chain: ["aqau", "vpaa"],
+		chain: [],
+		filers: ["aqau"],
 	},
 	portfolio_roadmap: {
 		preparers: ["program_chair", "faculty"],
-		chain: ["dean", "aqau", "vpaa"],
+		chain: ["dean"],
+		filers: ["aqau"],
 	},
 	assessment_calendar: {
 		preparers: ["program_chair"],
-		chain: ["dean", "aqau", "vpaa"],
+		chain: ["dean"],
+		filers: ["aqau"],
 	},
 	target_setting_matrix: {
 		preparers: ["program_chair", "dean"],
@@ -206,11 +212,11 @@ export const FORM_ACCESS: Record<string, FormAccessRoute> = {
 	// --- DO / data capture ---
 	clo_raw_data: {
 		preparers: ["faculty", "program_chair"],
-		chain: ["program_chair", "dean", "aqau", "vpaa"],
+		chain: ["program_chair"],
 	},
 	mid_cycle_attainment: {
 		preparers: ["faculty"],
-		chain: ["program_chair", "dean", "aqau", "vpaa"],
+		chain: ["program_chair"],
 	},
 	resource_monitoring: {
 		preparers: ["dean", "program_chair"],
@@ -226,77 +232,181 @@ export const FORM_ACCESS: Record<string, FormAccessRoute> = {
 	},
 	clo_perception_survey: {
 		preparers: ["program_chair", "faculty"],
-		chain: ["program_chair", "dean", "aqau", "vpaa"],
+		chain: ["program_chair"],
 	},
 
 	// --- CHECK / roll-up chain ---
 	course_assessment_report: {
 		preparers: ["faculty"],
-		chain: ["program_chair", "dean", "aqau", "vpaa"],
+		chain: ["program_chair"],
+		filers: ["aqau"],
 	},
 	clo_attainment_summary: {
 		preparers: ["faculty"],
-		chain: ["program_chair", "dean", "aqau", "vpaa"],
+		chain: ["program_chair"],
 	},
 	plo_attainment_summary: {
 		preparers: ["program_chair"],
-		chain: ["dean", "aqau", "vpaa"],
+		chain: ["dean"],
+		filers: ["aqau"],
 	},
 	cohort_tracking: {
 		preparers: ["program_chair", "faculty"],
-		chain: ["aqau", "vpaa"],
+		chain: ["dean"],
+		filers: ["aqau"],
 	},
 	student_exit_survey: {
 		preparers: ["program_chair", "faculty"],
-		chain: ["program_chair", "dean", "aqau", "vpaa"],
+		chain: ["dean"],
+		filers: ["aqau"],
 	},
 	portfolio_assessment_record: {
 		preparers: ["faculty", "program_chair"],
-		chain: ["aqau", "vpaa"],
+		chain: [],
+		filers: ["aqau"],
 	},
 	capstone_panel_evaluation: {
 		preparers: ["faculty", "program_chair"],
-		chain: ["program_chair", "dean", "aqau", "vpaa"],
+		chain: [],
+		filers: ["aqau"],
 	},
 	alumni_tracer: {
 		preparers: ["program_chair", "faculty"],
-		chain: ["program_chair", "dean", "aqau", "vpaa"],
+		chain: ["dean"],
+		filers: ["aqau"],
 	},
 	employer_satisfaction_survey: {
 		preparers: ["program_chair", "faculty"],
-		chain: ["program_chair", "dean", "aqau", "vpaa"],
+		chain: ["dean"],
+		filers: ["aqau"],
 	},
 
 	// --- ACT / CQI loop ---
 	plo_gap_analysis: {
 		preparers: ["program_chair"],
-		chain: ["dean", "aqau", "vpaa"],
+		chain: ["dean", "vpaa"],
+		filers: ["aqau"],
 	},
 	cqi_action_plan: {
 		preparers: ["program_chair"],
-		chain: ["dean", "aqau", "vpaa"],
+		chain: ["dean"],
+		filers: ["aqau"],
 	},
 	annual_program_report: {
 		preparers: ["program_chair"],
-		chain: ["dean", "aqau", "vpaa"],
+		chain: ["dean", "vpaa"],
+		filers: ["aqau"],
 	},
 	closing_the_loop: {
 		preparers: ["program_chair"],
-		chain: ["aqau", "vpaa"],
+		chain: ["aqau"],
 	},
 	systemic_gap_report: {
 		preparers: ["dean"],
 		chain: ["vpaa"],
+		filers: ["aqau"],
 	},
 	capa_plan: {
 		preparers: ["dean"],
-		chain: ["aqau", "vpaa"],
+		chain: ["vpaa"],
+		filers: ["aqau"],
 	},
 	institutional_review: {
 		preparers: ["aqau"],
 		chain: ["vpaa"],
 	},
 
+	// --- Manual forms added from the canonical form catalog ---
+	program_outcomes_matrix: {
+		preparers: ["program_chair"],
+		chain: [],
+		filers: ["aqau"],
+	},
+	plo_peo_matrix: {
+		preparers: ["program_chair"],
+		chain: [],
+		filers: ["aqau"],
+	},
+	rubric_test_bank_registry: {
+		preparers: ["dean", "program_chair", "faculty"],
+		chain: ["aqau"],
+	},
+	cqi_implementation_monitoring: {
+		preparers: ["dean", "program_chair"],
+		chain: ["vpaa"],
+		filers: ["aqau"],
+	},
+	curriculum_evaluation_summary: {
+		preparers: ["program_chair", "dean", "faculty"],
+		chain: ["dean", "vpaa"],
+		filers: ["aqau"],
+	},
+	ojt_supervisor_evaluation: {
+		preparers: ["faculty", "program_chair"],
+		chain: ["program_chair"],
+		filers: ["aqau"],
+	},
+	ojt_satisfactory_summary: {
+		preparers: ["faculty", "program_chair", "dean"],
+		chain: ["dean"],
+		filers: ["aqau"],
+	},
+	clo_achievement_survey: {
+		preparers: ["faculty", "program_chair"],
+		chain: [],
+		filers: ["aqau"],
+	},
+	multi_section_clo_consolidation: {
+		preparers: ["program_chair", "faculty"],
+		chain: ["dean"],
+	},
+	student_exit_questionnaire: {
+		preparers: ["faculty", "program_chair"],
+		chain: ["program_chair"],
+		filers: ["aqau"],
+	},
+	student_exit_interview: {
+		preparers: ["faculty", "program_chair"],
+		chain: [],
+	},
+	exit_interview_tabulation: {
+		preparers: ["program_chair", "faculty"],
+		chain: ["dean"],
+		filers: ["aqau"],
+	},
+	student_plo_profile: {
+		preparers: ["program_chair"],
+		chain: ["dean"],
+		filers: ["aqau"],
+	},
+	alumni_attainment_survey: {
+		preparers: ["faculty", "program_chair"],
+		chain: ["program_chair"],
+		filers: ["aqau"],
+	},
+	industry_partner_survey: {
+		preparers: ["faculty", "program_chair"],
+		chain: [],
+	},
+	employer_validation_survey: {
+		preparers: ["faculty", "program_chair"],
+		chain: [],
+		filers: ["aqau"],
+	},
+	peo_attainment_report: {
+		preparers: ["program_chair"],
+		chain: ["dean"],
+		filers: ["aqau"],
+	},
+	pac_validation_record: {
+		preparers: ["program_chair", "faculty"],
+		chain: ["dean"],
+		filers: ["aqau"],
+	},
+	college_pac_peo_summary: {
+		preparers: ["dean"],
+		chain: ["vpaa"],
+	},
 	// --- ACT / at-risk intervention (client requirement, see system-docs/roadmap.md) ---
 	action_taken: {
 		preparers: ["faculty", "program_chair"],
@@ -320,7 +430,7 @@ export function featureRoles(feature: FeatureKey): readonly UserRole[] {
 
 /**
  * Who may open the screen for a stable form code: preparers ∪ approval
- * chain ∪ `system_admin` (the backend's workflow override).
+ * chain ∪ filing roles ∪ `system_admin` (the backend's workflow override).
  *
  * Unknown/no-code screens return every role — matching the backend's
  * `DEFAULT_APPROVAL_ROUTE` fallback philosophy (nothing to prepare yet).
@@ -329,7 +439,7 @@ export function formRoles(code: string): readonly UserRole[] {
 	const route = FORM_ACCESS[code];
 	if (!route) return USER_ROLES;
 	const roles = new Set<UserRole>(route.preparers);
-	for (const role of route.chain) roles.add(role);
+	for (const role of [...route.chain, ...(route.filers ?? [])]) roles.add(role);
 	roles.add("system_admin");
 	return [...roles];
 }
@@ -348,7 +458,10 @@ export function formRoles(code: string): readonly UserRole[] {
  * `requireRole(...)` call.
  */
 export function screenRoles(code: string): readonly UserRole[] {
-	if (code === "clo_raw_data") return CLASS_RECORD_SCREEN_ROLES;
+	if (code === "clo_raw_data") {
+		// NOTE: approvers need the filed view; edit mode stays capture-role gated.
+		return [...new Set([...CLASS_RECORD_SCREEN_ROLES, ...formRoles(code)])];
+	}
 	return formRoles(code);
 }
 

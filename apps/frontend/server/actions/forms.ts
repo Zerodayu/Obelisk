@@ -10,6 +10,9 @@
 "use server";
 
 import { ApiError } from "@/lib/api-client";
+import { applyManualData } from "@/lib/forms/manual-data";
+import { formPayloadRoute } from "@/lib/forms/payload-routes";
+import type { FormSubmissionRecord } from "@/lib/store/atoms/forms";
 import { actionApi } from "@/server/api-client";
 
 /** Approver roles accepted by the workflow endpoints (`ApproverRole` enum). */
@@ -61,6 +64,74 @@ export async function initCloRawDataAction(
 		return { ok: true, data };
 	} catch (err) {
 		return workflowFailure(err, "Failed to start the submission.");
+	}
+}
+
+/** Start a draft for any catalog form using its stable snake_case code. */
+export async function initGenericFormAction(
+	code: string,
+	context: {
+		programId?: string;
+		termId: string;
+		classSectionId?: string;
+		formData?: unknown;
+	},
+): Promise<WorkflowActionResult<{ id: string; formData: unknown }>> {
+	try {
+		const data = await actionApi.post<{ id: string; formData: unknown }>(
+			"/forms/init",
+			{ code, ...context },
+		);
+		return { ok: true, data };
+	} catch (err) {
+		return workflowFailure(err, "Failed to start the form.");
+	}
+}
+
+/** Save a draft/returned form's data. */
+export async function saveGenericFormAction(
+	id: string,
+	formData: unknown,
+): Promise<WorkflowActionResult<{ id: string; formData: unknown }>> {
+	try {
+		const data = await actionApi.put<{ id: string; formData: unknown }>(
+			`/forms/${id}`,
+			{ formData },
+		);
+		return { ok: true, data };
+	} catch (err) {
+		return workflowFailure(err, "Failed to save the form.");
+	}
+}
+
+/** Load the visibility-checked submission with its bespoke assembled form payload. */
+export async function getFiledFormAction(
+	id: string,
+	fallbackCode: string,
+): Promise<WorkflowActionResult<FormSubmissionRecord>> {
+	try {
+		const submission = await actionApi.get<FormSubmissionRecord>(
+			`/forms/${id}`,
+		);
+		const code = submission.formType?.code ?? fallbackCode;
+		const route = formPayloadRoute(code);
+		let payload: unknown = submission.formData;
+		if (route) {
+			try {
+				payload = await actionApi.get<unknown>(route.replace(":id", id));
+			} catch {
+				// NOTE: a removed source record must not hide an otherwise readable filing.
+			}
+		}
+		return {
+			ok: true,
+			data: {
+				...submission,
+				formData: applyManualData(payload, submission.formData),
+			},
+		};
+	} catch (err) {
+		return workflowFailure(err, "Failed to load the submission.");
 	}
 }
 

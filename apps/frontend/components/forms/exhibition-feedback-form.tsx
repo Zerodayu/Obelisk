@@ -164,8 +164,8 @@ export default function ExhibitionFeedbackForm() {
 		});
 		setGuestRatings((prev) => {
 			const next: Record<number, string> = {};
-			const entries = Object.entries(prev).filter(([k]) => Number(k) !== idx);
-			entries.forEach(([k, v], i) => {
+			const entries = Object.entries(prev).filter(([_k]) => Number(_k) !== idx);
+			entries.forEach(([, v], i) => {
 				next[i] = v;
 			});
 			return next;
@@ -182,7 +182,7 @@ export default function ExhibitionFeedbackForm() {
 				<FrameHeader>
 					<FrameTitle>Exhibition Feedback</FrameTitle>
 					<FrameDescription>
-						F11 — loaded automatically for the current academic context.
+						Loaded automatically for the current academic context.
 					</FrameDescription>
 				</FrameHeader>
 				<FramePanel>
@@ -205,7 +205,7 @@ export default function ExhibitionFeedbackForm() {
 			<Frame>
 				<FrameHeader>
 					<FrameTitle>Exhibition Feedback</FrameTitle>
-					<FrameDescription>F11</FrameDescription>
+					<FrameDescription>Guest feedback and ratings</FrameDescription>
 				</FrameHeader>
 				<FramePanel>
 					<div className="grid grid-cols-3 gap-4">

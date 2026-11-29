@@ -42,7 +42,7 @@ export const ASSESSMENT_TYPES = [
 	"Portfolio",
 ] as const;
 
-/** APAR (F29) attachments checklist — label per `attachments` key. */
+/** Annual Program Assessment Report attachments checklist. */
 export const APAR_ATTACHMENT_LABELS: Record<string, string> = {
 	cohort_tracking: "Cohort Tracking Sheet",
 	clo_attainment_summary_s1: "CLO Attainment Summary (Sem 1)",
@@ -55,7 +55,7 @@ export const APAR_ATTACHMENT_LABELS: Record<string, string> = {
 	closing_the_loop: "Closing the Loop",
 };
 
-/** APAR (F29) narrative sections — label per `narratives` key. */
+/** Annual Program Assessment Report narrative sections. */
 export const APAR_NARRATIVE_LABELS: Record<string, string> = {
 	c1FullYearPloSummary: "C1 — Full-Year PLO Summary",
 	c2CohortIpdProgression: "C2 — Cohort IPD Progression",

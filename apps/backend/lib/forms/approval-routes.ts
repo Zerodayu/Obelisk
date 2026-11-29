@@ -18,28 +18,16 @@ export { ARCHIVE_ROLES };
  * Per-form approval routing + workflow authorization.
  *
  * Each stable form code maps to an {@link ApprovalRoute}: the roles allowed to
- * prepare (submit) the form and the ordered approval chain it descends when
- * submitted. The chains start where the JMCFI OBE manual's per-form
- * "Prepared by: X → Y" lines start (see `../JMCFI-WIN-OBE-Forms-Digitization-
- * Reference.md`), then ascend to VPAA — two institutional rules apply on top
- * of the manual (both written as code below, not conventions):
+ * prepare (submit) the form, its ordered digital approval chain, and optional
+ * filing-only roles. Manual forms stop at the cross-reference's stated approval
+ * depth; receipt/copy roles do not become approval steps.
  *
- *  1. **Every chain reaches the VPAA.** A chain keeps the manual's *entry
- *     point* and fills in every canonical role it skips above that point, so
- *     approval always continues up the ladder to `vpaa`
- *     ({@link ascendToVpaa}). The VPAA is the top of the hierarchy and the
- *     final review before archive. The **one exception** is `plo_management`:
- *     PLO entity stewardship is dean-terminated (chair proposes → dean
- *     approves), not an OBE assessment form that ascends to AQAU/VPAA.
- *  2. **The VPAA never prepares a form.** It holds no `preparerRoles` entry
- *     anywhere (registry or {@link DEFAULT_APPROVAL_ROUTE}); its only verbs on
- *     a submission are reviewing (the final approve/return step), generating
- *     the AI report, and archiving.
- *
- * Parties in the manual that are not `ApproverRole` values (Curriculum
- * Committee, PAC, President, panels) or are only copied/informed (e.g. "copy
- * AQAU") are collapsed out of the chain — they review offline and are not
- * approval steps.
+ * The VPAA never prepares a form. Parties without an `ApproverRole` value
+ * (Curriculum Committee, PAC, panels, School President) stay in the manual's
+ * signature block. Where the President is the highest office, VPAA is the
+ * existing digital proxy; the printed signature slot still names the President.
+ * Legacy non-manual routes keep their historical chain, and
+ * {@link ascendToVpaa} remains available for those routes.
  *
  * The service layer derives `ApprovalStep` rows from this registry on submit;
  * clients never choose the chain. Authorization for the workflow actions
@@ -69,19 +57,19 @@ export interface ApprovalRoute {
 	 */
 	preparerRoles: readonly UserRole[];
 	/**
-	 * Ordered approval chain — ascending canonical order, contiguous from its
-	 * entry role through `vpaa` (built with {@link ascendToVpaa}).
+	 * Ordered digital approval chain in canonical ascending order. Empty means
+	 * the form files directly; offline sign-offs remain in its manual layout.
 	 */
 	chain: readonly ApproverRole[];
+	/** Roles that receive a filed copy but never decide an approval step. */
+	filingRoles?: readonly UserRole[];
 }
 
 /**
- * Extend an entry chain upward to VPAA (institutional rule 1 in the module
- * header).
+ * Extend a legacy entry chain upward to VPAA.
  *
- * The manual still decides where a chain *enters*; this helper keeps that
- * entry role and fills in every canonical role the manual's line skips above
- * it, so approval always continues up the ladder to `vpaa`:
+ * Manual forms use explicit chains below; this helper remains for legacy
+ * non-manual routes that historically filled every canonical rung:
  *
  * - `["program_chair"]` → `[program_chair, dean, aqau, vpaa]`
  * - `["dean", "aqau"]` → `[dean, aqau, vpaa]`
@@ -111,35 +99,34 @@ export function ascendToVpaa(
 }
 
 /**
- * Registry keyed by `FormType.code`. The manual's "Prepared by" party becomes
- * `preparerRoles`; the first `ApproverRole` after the preparer is the chain's
- * entry point, and {@link ascendToVpaa} climbs from it to the VPAA.
+ * Registry keyed by `FormType.code`. Manual chains mirror the cross-reference's
+ * digital approval depth; `filingRoles` preserves receipt/copy access separately.
  */
 export const APPROVAL_ROUTES: Record<string, ApprovalRoute> = {
 	// --- PLAN-phase setup ------------------------------------------------------
 	plo_management: {
 		// PLO entity stewardship (not a paper OBE form): the chair proposes the
-		// outcome, the dean approves it. Dean-terminated — deliberate exception
-		// to rule 1 above; there is no AQAU/VPAA ladder for PLO entities.
+		// outcome, the dean approves it; no AQAU/VPAA ladder.
 		preparerRoles: ["program_chair", "dean"],
 		chain: ["dean"],
 	},
 	curriculum_map: {
-		// "Program Chair → Curriculum Committee → AQAU" — Faculty co-prepares
-		// (the manual names the Program Chair alone); Curriculum Committee is
-		// not an ApproverRole, so the chain enters at AQAU.
+		// Curriculum Committee review is an offline manual sign-off; AQAU files it.
 		preparerRoles: ["program_chair", "faculty"],
-		chain: ascendToVpaa(["aqau"]),
+		chain: [],
+		filingRoles: ["aqau"],
 	},
 	portfolio_roadmap: {
 		// "Program Chair (with Faculty) → Dean → AQAU | Portfolio programs only"
 		preparerRoles: ["program_chair", "faculty"],
-		chain: ascendToVpaa(["dean", "aqau"]),
+		chain: ["dean"],
+		filingRoles: ["aqau"],
 	},
 	assessment_calendar: {
 		// "Program Chair → Dean → AQAU"
 		preparerRoles: ["program_chair"],
-		chain: ascendToVpaa(["dean", "aqau"]),
+		chain: ["dean"],
+		filingRoles: ["aqau"],
 	},
 	target_setting_matrix: {
 		// "Program Chair/Dean → AQAU"
@@ -161,12 +148,12 @@ export const APPROVAL_ROUTES: Record<string, ApprovalRoute> = {
 	clo_raw_data: {
 		// "Faculty → Program Chair" — chairs capture on behalf of their program.
 		preparerRoles: ["faculty", "program_chair"],
-		chain: ascendToVpaa(["program_chair"]),
+		chain: ["program_chair"],
 	},
 	mid_cycle_attainment: {
 		// "Faculty → Program Chair"
 		preparerRoles: ["faculty"],
-		chain: ascendToVpaa(["program_chair"]),
+		chain: ["program_chair"],
 	},
 	resource_monitoring: {
 		// "Dean/Program Chair → VPAA"
@@ -187,95 +174,199 @@ export const APPROVAL_ROUTES: Record<string, ApprovalRoute> = {
 	clo_perception_survey: {
 		// "Program Office → Program Chair"
 		preparerRoles: ["program_chair", "faculty"],
-		chain: ascendToVpaa(["program_chair"]),
+		chain: ["program_chair"],
 	},
 
 	// --- CHECK / roll-up chain -------------------------------------------------
 	course_assessment_report: {
 		// "Faculty → Program Chair → AQAU"
 		preparerRoles: ["faculty"],
-		chain: ascendToVpaa(["program_chair", "dean", "aqau"]),
+		chain: ["program_chair"],
+		filingRoles: ["aqau"],
 	},
 	clo_attainment_summary: {
 		// "Faculty → Program Chair"
 		preparerRoles: ["faculty"],
-		chain: ascendToVpaa(["program_chair"]),
+		chain: ["program_chair"],
 	},
 	plo_attainment_summary: {
 		// "Program Chair → Dean → AQAU"
 		preparerRoles: ["program_chair"],
-		chain: ascendToVpaa(["dean", "aqau"]),
+		chain: ["dean"],
+		filingRoles: ["aqau"],
 	},
 	cohort_tracking: {
 		// "Program Chair → AQAU" — faculty co-prepares (scoped to its own program).
 		preparerRoles: ["program_chair", "faculty"],
-		chain: ascendToVpaa(["aqau"]),
+		chain: ["dean"],
+		filingRoles: ["aqau"],
 	},
 	student_exit_survey: {
 		// "Program Office → Program Chair"
 		preparerRoles: ["program_chair", "faculty"],
-		chain: ascendToVpaa(["program_chair"]),
+		chain: ["dean"],
+		filingRoles: ["aqau"],
 	},
 	portfolio_assessment_record: {
 		// "Faculty Panel → AQAU (copy Program Chair)"
 		preparerRoles: ["faculty", "program_chair"],
-		chain: ascendToVpaa(["aqau"]),
+		chain: [],
+		filingRoles: ["aqau"],
 	},
 	capstone_panel_evaluation: {
 		// "Panel Members → Program Chair → AQAU"
 		preparerRoles: ["faculty", "program_chair"],
-		chain: ascendToVpaa(["program_chair", "aqau"]),
+		chain: [],
+		filingRoles: ["aqau"],
 	},
 	alumni_tracer: {
 		// "Research/Alumni Office → Program Chair → Dean"
 		preparerRoles: ["program_chair", "faculty"],
-		chain: ascendToVpaa(["program_chair", "dean"]),
+		chain: ["dean"],
+		filingRoles: ["aqau"],
 	},
 	employer_satisfaction_survey: {
 		// "Industry Liaison → Program Chair → Dean"
 		preparerRoles: ["program_chair", "faculty"],
-		chain: ascendToVpaa(["program_chair", "dean"]),
+		chain: ["dean"],
+		filingRoles: ["aqau"],
 	},
 
 	// --- ACT / CQI loop --------------------------------------------------------
 	plo_gap_analysis: {
 		// "Program Chair → Dean"
 		preparerRoles: ["program_chair"],
-		chain: ascendToVpaa(["dean"]),
+		chain: ["dean", "vpaa"],
+		filingRoles: ["aqau"],
 	},
 	cqi_action_plan: {
 		// "Program Chair → Dean (approval) → AQAU"
 		preparerRoles: ["program_chair"],
-		chain: ascendToVpaa(["dean", "aqau"]),
+		chain: ["dean"],
+		filingRoles: ["aqau"],
 	},
 	annual_program_report: {
-		// "Program Chair → Dean → VPAA | Due June 30" — AQAU reviews in between
-		// (rule 1 fills every skipped rung on the way up).
+		// Dean endorses; VPAA notes; AQAU receives the filed copy.
 		preparerRoles: ["program_chair"],
-		chain: ascendToVpaa(["dean", "vpaa"]),
+		chain: ["dean", "vpaa"],
+		filingRoles: ["aqau"],
 	},
 	closing_the_loop: {
 		// "Program Chair → AQAU"
 		preparerRoles: ["program_chair"],
-		chain: ascendToVpaa(["aqau"]),
+		chain: ["aqau"],
 	},
 	systemic_gap_report: {
 		// "Dean → PAC + VPAA (copy AQAU)" — PAC is not an ApproverRole; AQAU is
 		// copied only, so the chain is VPAA alone.
 		preparerRoles: ["dean"],
-		chain: ascendToVpaa(["vpaa"]),
+		chain: ["vpaa"],
+		filingRoles: ["aqau"],
 	},
 	capa_plan: {
 		// "Dean/VPAA → AQAU" — VPAA drops off the preparer side (rule 2 above);
 		// it still reviews and archives downstream.
 		preparerRoles: ["dean"],
-		chain: ascendToVpaa(["aqau"]),
+		chain: ["vpaa"],
+		filingRoles: ["aqau"],
 	},
 	institutional_review: {
 		// "VPAA/QA Office → President" — no President role exists, mapped to
 		// VPAA; AQAU alone prepares (rule 2: VPAA never originates a submission).
 		preparerRoles: ["aqau"],
-		chain: ascendToVpaa(["vpaa"]),
+		chain: ["vpaa"],
+	},
+
+	// --- Additional manual forms -------------------------------------------------
+	program_outcomes_matrix: {
+		preparerRoles: ["program_chair"],
+		chain: [],
+		filingRoles: ["aqau"],
+	},
+	plo_peo_matrix: {
+		preparerRoles: ["program_chair"],
+		chain: [],
+		filingRoles: ["aqau"],
+	},
+	rubric_test_bank_registry: {
+		preparerRoles: ["dean", "program_chair", "faculty"],
+		chain: ["aqau"],
+	},
+	cqi_implementation_monitoring: {
+		preparerRoles: ["dean", "program_chair"],
+		chain: ["vpaa"],
+		filingRoles: ["aqau"],
+	},
+	curriculum_evaluation_summary: {
+		preparerRoles: ["program_chair", "dean", "faculty"],
+		chain: ["dean", "vpaa"],
+		filingRoles: ["aqau"],
+	},
+	ojt_supervisor_evaluation: {
+		preparerRoles: ["faculty", "program_chair"],
+		chain: ["program_chair"],
+		filingRoles: ["aqau"],
+	},
+	ojt_satisfactory_summary: {
+		preparerRoles: ["faculty", "program_chair", "dean"],
+		chain: ["dean"],
+		filingRoles: ["aqau"],
+	},
+	clo_achievement_survey: {
+		preparerRoles: ["faculty", "program_chair"],
+		chain: [],
+		filingRoles: ["aqau"],
+	},
+	multi_section_clo_consolidation: {
+		preparerRoles: ["program_chair", "faculty"],
+		chain: ["dean"],
+	},
+	student_exit_questionnaire: {
+		preparerRoles: ["faculty", "program_chair"],
+		chain: ["program_chair"],
+		filingRoles: ["aqau"],
+	},
+	student_exit_interview: {
+		preparerRoles: ["faculty", "program_chair"],
+		chain: [],
+	},
+	exit_interview_tabulation: {
+		preparerRoles: ["program_chair", "faculty"],
+		chain: ["dean"],
+		filingRoles: ["aqau"],
+	},
+	student_plo_profile: {
+		preparerRoles: ["program_chair"],
+		chain: ["dean"],
+		filingRoles: ["aqau"],
+	},
+	alumni_attainment_survey: {
+		preparerRoles: ["faculty", "program_chair"],
+		chain: ["program_chair"],
+		filingRoles: ["aqau"],
+	},
+	industry_partner_survey: {
+		preparerRoles: ["faculty", "program_chair"],
+		chain: [],
+	},
+	employer_validation_survey: {
+		preparerRoles: ["faculty", "program_chair"],
+		chain: [],
+		filingRoles: ["aqau"],
+	},
+	peo_attainment_report: {
+		preparerRoles: ["program_chair"],
+		chain: ["dean"],
+		filingRoles: ["aqau"],
+	},
+	pac_validation_record: {
+		preparerRoles: ["program_chair", "faculty"],
+		chain: ["dean"],
+		filingRoles: ["aqau"],
+	},
+	college_pac_peo_summary: {
+		preparerRoles: ["dean"],
+		chain: ["vpaa"],
 	},
 
 	// --- ACT / at-risk intervention ---------------------------------------------

@@ -86,6 +86,13 @@ export interface FormSubmissionRecord {
 	approvalSteps?: ApprovalStepRecord[];
 	formType?: FormTypeRef;
 	submittedBy?: SubmissionUserRef | null;
+	/** Derived program-identification block (see `form-identity.tsx`). */
+	program?: {
+		code: string;
+		name: string;
+		programChair?: { name: string } | null;
+	} | null;
+	term?: { schoolYear: string; semester: string } | null;
 	/** Audit-trail submit time; null while the chain has never run (draft). */
 	submittedAt?: string | null;
 	formMeta?: FormMetaRef | null;

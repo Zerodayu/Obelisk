@@ -73,7 +73,7 @@ describe("seed-demo fixtures", () => {
 	});
 
 	it("derives approval steps in registry chain order", () => {
-		const route = approvalRouteFor("course_assessment_report");
+		const route = approvalRouteFor("stakeholder_consultation");
 		const submitted = approvalStepsFor(route.chain, "submitted");
 		expect(submitted.steps.map((step) => step.approverRole)).toEqual([
 			...route.chain,

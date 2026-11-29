@@ -1026,7 +1026,7 @@ describe.skipIf(!db)("ingest attainment persistence (integration)", () => {
 			user: "it-sub-user",
 			chair: "it-sub-chair",
 			// NOTE: role fixtures kept for symmetry with the other submit tests —
-			// `clo_raw_data` files as a record now, so no approver ever signs it.
+			// `clo_raw_data` now stops at Program Chair receipt.
 			dean: "it-sub-dean",
 			aqau: "it-sub-aqau",
 			vpaa: "it-sub-vpaa",
@@ -1170,7 +1170,7 @@ describe.skipIf(!db)("ingest attainment persistence (integration)", () => {
 				submissionService.submit(first.formSubmissionId, ids.user, "faculty"),
 			).rejects.toThrow(/upload a class record for this section/);
 
-			// --- capture the class record → the form files as a record -----------
+			// --- capture the class record → Program Chair receipt ----------------
 			await attainmentService.persistAttainment(
 				{
 					header: {},
@@ -1193,11 +1193,20 @@ describe.skipIf(!db)("ingest attainment persistence (integration)", () => {
 				ids.user,
 				"faculty",
 			);
-			// NOTE: `clo_raw_data` is Record-tagged — no approval chain, it
-			// files straight to `approved` with zero steps.
-			expect(filed.status).toBe("approved");
-			expect(filed.currentApproverRole).toBeNull();
-			expect(filed.approvalSteps).toHaveLength(0);
+			expect(filed.status).toBe("submitted");
+			expect(filed.currentApproverRole).toBe("program_chair");
+			expect(filed.approvalSteps.map((step) => step.approverRole)).toEqual([
+				"program_chair",
+			]);
+			const approved = await submissionService.decide(
+				first.formSubmissionId,
+				"program_chair",
+				ids.chair,
+				"program_chair",
+				{ decision: "approved" },
+			);
+			expect(approved.status).toBe("approved");
+			expect(approved.currentApproverRole).toBeNull();
 
 			// --- approved → the next init opens a fresh draft (re-upload path) ----
 			const afterApproval = await ingestService.initSubmission(

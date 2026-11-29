@@ -553,11 +553,11 @@ export function CqiInstitutionalReportView() {
 											value={report.scope.thresholds.targetSource}
 										/>
 										<Row
-											label="F04 target source"
+											label="Program target source"
 											value={
 												report.scope.thresholds.targetForm
 													? `${report.scope.thresholds.targetForm.id} · recorded ${new Date(report.scope.thresholds.targetForm.createdAt).toLocaleDateString()}`
-													: "No approved F04 matrix"
+													: "No approved program target matrix"
 											}
 										/>
 										<Row
@@ -1202,7 +1202,8 @@ export function CqiInstitutionalReportView() {
 									Attainment values are read from the latest persisted
 									computation run per section. No 70/30 composite is
 									recalculated in the webapp. Status uses the stricter of the{" "}
-									{report.scope.thresholds.floorPct}% floor and the F04 target.
+									{report.scope.thresholds.floorPct}% floor and the program
+									target.
 								</p>
 							</div>
 							<div>
@@ -1218,7 +1219,7 @@ export function CqiInstitutionalReportView() {
 									</li>
 									<li>
 										{report.completeness.missingTargets.length} outcome(s)
-										without an F04 target
+										without an program target
 									</li>
 									<li>
 										{report.scope.computationRunIds.length} computation run(s)

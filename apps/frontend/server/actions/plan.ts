@@ -7,6 +7,7 @@
 
 import { ApiError } from "@/lib/api-client";
 import { actionApi } from "@/server/api-client";
+import { hydrateGeneratedFormPayload } from "@/server/form-payload";
 
 export type ActionResult<TData = void> =
 	| { ok: true; data: TData }
@@ -31,7 +32,7 @@ export async function initCurriculumMap(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/plan/curriculum-map/init", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,
@@ -99,7 +100,7 @@ export async function initAssessmentCalendar(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/plan/assessment-calendar/init", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,
@@ -129,9 +130,22 @@ export async function saveAssessmentCalendar(
 	},
 ): Promise<ActionResult<Record<string, unknown>>> {
 	try {
+		const existing = await actionApi.get<{
+			events: { id?: string; isTemplate?: boolean }[];
+		}>(`/plan/assessment-calendar/${id}`);
+		const retainedIds = new Set(body.events.map((event) => event.id));
+		const removeEventIds = existing.events
+			.filter(
+				(event) => event.id && !event.isTemplate && !retainedIds.has(event.id),
+			)
+			.map((event) => event.id as string);
 		const data = await actionApi.put<Record<string, unknown>>(
 			`/plan/assessment-calendar/${id}`,
-			body,
+			{
+				...body,
+				// NOTE: the editor sends only surviving rows; reconcile deleted custom events.
+				removeEventIds,
+			},
 		);
 		return { ok: true, data };
 	} catch (err) {
@@ -160,7 +174,7 @@ export async function initTargetSettingMatrix(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/plan/target-setting-matrix/init", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,
@@ -229,7 +243,7 @@ export async function initAssessmentBudget(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/plan/assessment-budget/init", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,

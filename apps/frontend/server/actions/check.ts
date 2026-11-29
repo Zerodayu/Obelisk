@@ -1,5 +1,5 @@
 /**
- * CHECK-phase server actions — supporting instruments (F08–F19).
+ * CHECK-phase server actions for supporting instruments.
  *
  * The CHECK backend returns `{ id }` from init (unlike PLAN which returns
  * `{ draft, payload }`), so the frontend does init → get as a two-step flow.
@@ -10,6 +10,7 @@
 import { ApiError } from "@/lib/api-client";
 import { CHECK_FORM_SLUGS, type CheckFormCode } from "@/lib/check-slugs";
 import { actionApi, serverApi } from "@/server/api-client";
+import { hydrateFormPayload } from "@/server/form-payload";
 
 export type ActionResult<TData = void> =
 	| { ok: true; data: TData }
@@ -52,7 +53,7 @@ export async function getCheckForm<T>(
 	const slug = CHECK_FORM_SLUGS[formCode];
 	try {
 		const data = await serverApi.get<T>(`/check/${slug}/${id}`);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateFormPayload(id, data) };
 	} catch (err) {
 		return {
 			ok: false,

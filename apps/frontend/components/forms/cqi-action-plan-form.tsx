@@ -4,13 +4,13 @@ import { useAtomValue } from "jotai";
 import { useCallback, useState } from "react";
 
 import { ContextRequired } from "@/components/forms/context-required";
+import { FormLayoutEditor } from "@/components/forms/form-layout-editor";
 import { GeneratingState } from "@/components/forms/generating";
 import {
 	LoopStatusBanner,
 	useLoopStatus,
 } from "@/components/forms/loop-status-banner";
 import { SubmissionStatusCard } from "@/components/forms/submission-status-card";
-import { Badge } from "@/components/reui/badge";
 import {
 	Frame,
 	FrameDescription,
@@ -19,10 +19,9 @@ import {
 	FrameTitle,
 } from "@/components/reui/frame";
 import { Button } from "@/components/ui/button";
-import { FormSelect } from "@/components/ui/form-select";
-import { Input } from "@/components/ui/input";
 import { toast, toastError } from "@/components/ui/toast";
-import { ROOT_CAUSES } from "@/lib/constants/obe";
+import { layoutForCode } from "@/lib/forms/layouts";
+import { saveWithManualData } from "@/lib/forms/manual-persistence";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import {
 	selectedProgramIdAtom,
@@ -61,7 +60,6 @@ interface CqiPlanPayload {
 
 export function CqiActionPlanForm() {
 	const [payload, setPayload] = useState<CqiPlanPayload | null>(null);
-	const [entries, setEntries] = useState<CqiEntry[]>([]);
 	// NOTE: academic context comes from the dashboard picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
@@ -81,7 +79,6 @@ export function CqiActionPlanForm() {
 			if (result.ok) {
 				const p = result.data.payload as unknown as CqiPlanPayload;
 				setPayload(p);
-				setEntries(p.entries || []);
 				toast.create({ title: "CQI action plan generated", type: "success" });
 			} else {
 				toastError({
@@ -99,19 +96,26 @@ export function CqiActionPlanForm() {
 
 	const handleSave = useCallback(async () => {
 		if (!payload?.formSubmissionId) return;
+		const submissionId = payload.formSubmissionId;
 		setSaving(true);
 		try {
-			const result = await saveCqiActionPlan(
-				payload.formSubmissionId,
-				entries.map((e) => ({
-					id: e.id,
-					evidenceSource: e.evidenceSource,
-					rootCauseCategory: e.rootCauseCategory,
-					intervention: e.intervention,
-					owner: e.owner,
-					ownerRole: e.ownerRole,
-					timelineAndKpi: e.timelineAndKpi,
-				})),
+			const result = await saveWithManualData(
+				"cqi_action_plan",
+				submissionId,
+				payload,
+				() =>
+					saveCqiActionPlan(
+						submissionId,
+						(payload.entries ?? []).map((e) => ({
+							id: e.id,
+							evidenceSource: e.evidenceSource,
+							rootCauseCategory: e.rootCauseCategory,
+							intervention: e.intervention,
+							owner: e.owner,
+							ownerRole: e.ownerRole,
+							timelineAndKpi: e.timelineAndKpi,
+						})),
+					),
 			);
 			if (result.ok) {
 				toast.create({ title: "Action plan saved", type: "success" });
@@ -125,7 +129,7 @@ export function CqiActionPlanForm() {
 		} finally {
 			setSaving(false);
 		}
-	}, [payload, entries]);
+	}, [payload]);
 
 	const handleTrack = useCallback(async () => {
 		if (!payload?.formSubmissionId) return;
@@ -133,7 +137,7 @@ export function CqiActionPlanForm() {
 		try {
 			const result = await trackCqiEntries(
 				payload.formSubmissionId,
-				entries.map((e) => ({
+				(payload.entries ?? []).map((e) => ({
 					id: e.id,
 					interventionImplemented: e.interventionImplemented || "no",
 					currentAttainmentPct: e.currentAttainmentPct ?? undefined,
@@ -154,17 +158,7 @@ export function CqiActionPlanForm() {
 		} finally {
 			setTracking(false);
 		}
-	}, [payload, entries]);
-
-	const updateEntry = (
-		idx: number,
-		field: string,
-		value: string | number | null,
-	) => {
-		const next = [...entries];
-		next[idx] = { ...next[idx], [field]: value };
-		setEntries(next);
-	};
+	}, [payload]);
 
 	if (!payload) {
 		return (
@@ -188,123 +182,20 @@ export function CqiActionPlanForm() {
 		);
 	}
 
+	const layout = layoutForCode("cqi_action_plan");
+
 	return (
 		<div className="space-y-4">
 			<LoopStatusBanner status={loopStatus} />
 			<SubmissionStatusCard submissionId={payload.formSubmissionId} />
-			<Frame>
-				<FrameHeader>
-					<FrameTitle>{payload.program.name} — CQI Action Plan</FrameTitle>
-					<FrameDescription>
-						{payload.term.schoolYear} {payload.term.semester} · {entries.length}{" "}
-						entries
-					</FrameDescription>
-				</FrameHeader>
-				<FramePanel>
-					<div className="overflow-x-auto">
-						<table className="w-full text-sm">
-							<thead>
-								<tr className="text-muted-foreground border-b text-left">
-									<th className="py-2 pr-2">PLO</th>
-									<th className="py-2 pr-2">Root Cause</th>
-									<th className="py-2 pr-2">Intervention</th>
-									<th className="py-2 pr-2">Owner</th>
-									<th className="py-2 pr-2">Timeline & KPI</th>
-									<th className="py-2 pr-2">Status</th>
-									<th className="py-2 pr-2">Implemented</th>
-									<th className="py-2 pr-2 text-right">New Attainment</th>
-								</tr>
-							</thead>
-							<tbody>
-								{entries.map((entry, idx) => (
-									<tr key={entry.id} className="border-b last:border-0">
-										<td className="py-1 pr-2 font-medium">{entry.ploCode}</td>
-										<td className="py-1 pr-2">
-											<FormSelect
-												value={entry.rootCauseCategory}
-												onValueChange={(v) =>
-													updateEntry(idx, "rootCauseCategory", v)
-												}
-												options={ROOT_CAUSES.map((rc) => ({
-													value: rc,
-													label: rc,
-												}))}
-												className="w-full"
-											/>
-										</td>
-										<td className="py-1 pr-2">
-											<Input
-												value={entry.intervention}
-												onChange={(e) =>
-													updateEntry(idx, "intervention", e.target.value)
-												}
-												className="h-8 text-xs"
-											/>
-										</td>
-										<td className="py-1 pr-2">
-											<Input
-												value={entry.owner}
-												onChange={(e) =>
-													updateEntry(idx, "owner", e.target.value)
-												}
-												className="h-8 w-24 text-xs"
-											/>
-										</td>
-										<td className="py-1 pr-2">
-											<Input
-												value={entry.timelineAndKpi}
-												onChange={(e) =>
-													updateEntry(idx, "timelineAndKpi", e.target.value)
-												}
-												className="h-8 text-xs"
-											/>
-										</td>
-										<td className="py-1 pr-2">
-											<Badge
-												variant={
-													entry.status === "tracked" ? "info" : "outline"
-												}
-											>
-												{entry.status}
-											</Badge>
-										</td>
-										<td className="py-1 pr-2">
-											<FormSelect
-												value={entry.interventionImplemented || "no"}
-												onValueChange={(v) =>
-													updateEntry(idx, "interventionImplemented", v)
-												}
-												options={[
-													{ value: "no", label: "No" },
-													{ value: "partial", label: "Partial" },
-													{ value: "yes", label: "Yes" },
-												]}
-											/>
-										</td>
-										<td className="py-1 pr-2 text-right">
-											<Input
-												type="number"
-												min={0}
-												max={100}
-												value={entry.currentAttainmentPct ?? ""}
-												onChange={(e) =>
-													updateEntry(
-														idx,
-														"currentAttainmentPct",
-														e.target.value ? Number(e.target.value) : null,
-													)
-												}
-												className="h-8 w-20 text-right text-xs"
-												placeholder="%"
-											/>
-										</td>
-									</tr>
-								))}
-							</tbody>
-						</table>
-					</div>
-				</FramePanel>
-			</Frame>
+			{layout ? (
+				<FormLayoutEditor
+					data={payload}
+					editable
+					layout={layout}
+					onChange={(next) => setPayload(next as CqiPlanPayload)}
+				/>
+			) : null}
 
 			<div className="flex justify-end gap-2">
 				<Button

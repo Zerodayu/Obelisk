@@ -8,6 +8,22 @@ export const CreateFormSubmissionSchema = t.Object({
 	formData: t.Optional(t.Any()),
 });
 
+export const InitFormSubmissionSchema = t.Object({
+	code: t.String(),
+	classSectionId: t.Optional(t.String()),
+	programId: t.Optional(t.String()),
+	termId: t.String(),
+	formData: t.Optional(t.Any()),
+});
+
+export type InitFormSubmission = {
+	code: string;
+	classSectionId?: string;
+	programId?: string;
+	termId: string;
+	formData?: unknown;
+};
+
 export const UpdateFormSubmissionSchema = t.Partial(
 	t.Object({
 		classSectionId: t.String(),

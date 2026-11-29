@@ -410,11 +410,11 @@ export function CqiInstitutionalPdf({ report }: { report: CqiReport }) {
 					/>
 					<KV label="Thresholds" value={report.scope.thresholds.targetSource} />
 					<KV
-						label="F04 target source"
+						label="Program target source"
 						value={
 							report.scope.thresholds.targetForm
 								? `${report.scope.thresholds.targetForm.id} · recorded ${new Date(report.scope.thresholds.targetForm.createdAt).toLocaleDateString()}`
-								: "No approved F04 matrix"
+								: "No approved program target matrix"
 						}
 					/>
 					<KV
@@ -434,7 +434,7 @@ export function CqiInstitutionalPdf({ report }: { report: CqiReport }) {
 					/>
 					<KV
 						label="Method"
-						value={`Attainment read from the latest saved computation run per section; status uses the stricter of the ${report.scope.thresholds.floorPct}% floor and the F04 target on the rounded composite.`}
+						value={`Attainment read from the latest saved computation run per section; status uses the stricter of the ${report.scope.thresholds.floorPct}% floor and the program target on the rounded composite.`}
 					/>
 					<KV
 						label="Data completeness"
@@ -799,14 +799,14 @@ export function CqiInstitutionalPdf({ report }: { report: CqiReport }) {
 						Attainment values are read from the latest persisted computation run
 						per section. No 70/30 composite is recalculated in the webapp;
 						status uses the stricter of the {report.scope.thresholds.floorPct}%
-						floor and the F04 target.
+						floor and the program target.
 					</Text>
 					<KV
 						label="Computation runs"
 						value={String(report.scope.computationRunIds.length)}
 					/>
 					<KV
-						label="Outcomes lacking F04 target"
+						label="Outcomes lacking program target"
 						value={
 							report.completeness.missingTargets.length === 0
 								? "None"

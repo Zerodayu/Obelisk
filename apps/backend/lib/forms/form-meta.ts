@@ -1,22 +1,10 @@
 /**
- * Standard-header metadata for the approval screen (Tier 2 of the approval
- * steps enrichment) — the JMCFI WIN-OBE manual's per-form header line:
- * PDCA phase, retention class, responsible party, deadline.
- * (`system-docs/JMCFI-WIN-OBE-Forms-Digitization-Reference.md`)
- *
- * Data-only registry keyed by stable form code, same keying as
- * `approval-routes.ts`. Derived rather than stored: retention comes from the
- * shared `retentionClassForCode` validator and the responsible party from the
- * canonical approval route, so neither can drift from the workflow it
- * describes.
- *
- * NOTE: only fields the reference doc actually specifies per form are exposed.
- * Its Evidence Type and Purpose lines appear in the *generic* header template
- * only — there is no per-form value to transcribe, so they are deliberately
- * omitted rather than invented.
+ * Approval metadata for a form. Manual forms use the canonical catalog for
+ * phase, evidence, retention and deadline; legacy tools keep their fallbacks.
  */
 
 import { approvalRouteFor } from "@lib/forms/approval-routes";
+import { manualFormDefinition } from "@lib/forms/manual-catalog";
 import {
 	type RetentionClass,
 	retentionClassForCode,
@@ -25,8 +13,8 @@ import type { ApproverRole, UserRole } from "@prisma/generated/prisma/enums";
 
 /**
  * Manual-deadline lines, transcribed verbatim from the per-form headings that
- * carry one (7 of 28). Codes absent here have no stated deadline — the row is
- * omitted, not shown as "N/A".
+ * carry one. Codes absent here have no stated deadline — the row is omitted,
+ * not shown as "N/A".
  */
 const DEADLINE_FOR_CODE: Record<string, string> = {
 	alumni_tracer: "Biennial",
@@ -49,6 +37,10 @@ export interface FormMeta {
 		preparers: readonly UserRole[];
 		chain: readonly ApproverRole[];
 	};
+	/** PDCA phase from the manual, when the code is a canonical form. */
+	phase?: string;
+	/** Evidence type from the manual, when the code is a canonical form. */
+	evidence?: string;
 	/** Undefined when the manual states no deadline for this form. */
 	deadline?: string;
 }
@@ -60,19 +52,23 @@ export interface FormMeta {
  * route, so every submission gets a usable block.
  */
 export function formMetaFor(formTypeCode: string): FormMeta {
-	// FIXME: the reference doc marks alumni_tracer / employer_satisfaction_survey
-	// as Permanent, but `PERMANENT_FORM_CODES` (and the backend AGENTS retention
-	// rule) list only 6 codes — the manual-faithful fix would be a domain-rule
-	// change, so the shared validator wins here until that is reconciled.
 	const route = approvalRouteFor(formTypeCode);
-	const deadline = DEADLINE_FOR_CODE[formTypeCode];
+	const manual = manualFormDefinition(formTypeCode);
 
 	return {
-		retention: retentionClassForCode(formTypeCode),
+		retention: manual?.retention ?? retentionClassForCode(formTypeCode),
 		responsibleParty: {
 			preparers: route.preparerRoles,
 			chain: route.chain,
 		},
-		...(deadline ? { deadline } : {}),
+		...(manual
+			? {
+					phase: manual.phase,
+					evidence: manual.evidence,
+					deadline: manual.deadline,
+				}
+			: DEADLINE_FOR_CODE[formTypeCode]
+				? { deadline: DEADLINE_FOR_CODE[formTypeCode] }
+				: {}),
 	};
 }

@@ -4,9 +4,9 @@ import { useAtomValue } from "jotai";
 import { useCallback, useState } from "react";
 
 import { ContextRequired } from "@/components/forms/context-required";
+import { FormLayoutEditor } from "@/components/forms/form-layout-editor";
 import { GeneratingState } from "@/components/forms/generating";
 import { SubmissionStatusCard } from "@/components/forms/submission-status-card";
-import { Badge } from "@/components/reui/badge";
 import {
 	Frame,
 	FrameDescription,
@@ -15,13 +15,13 @@ import {
 	FrameTitle,
 } from "@/components/reui/frame";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
 import { toast, toastError } from "@/components/ui/toast";
 import {
 	APAR_ATTACHMENT_LABELS,
 	APAR_NARRATIVE_LABELS,
 } from "@/lib/constants/obe";
+import { layoutForCode } from "@/lib/forms/layouts";
+import { saveWithManualData } from "@/lib/forms/manual-persistence";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import { selectedProgramIdAtom } from "@/lib/store/atoms/academic";
 import { generateApar, saveApar } from "@/server/actions/cqi";
@@ -48,14 +48,8 @@ interface AparPayload {
 	dueDate: string;
 }
 
-const ATTACHMENT_LABELS: Record<string, string> = APAR_ATTACHMENT_LABELS;
-
-const NARRATIVE_LABELS: Record<string, string> = APAR_NARRATIVE_LABELS;
-
 export function AparForm() {
 	const [payload, setPayload] = useState<AparPayload | null>(null);
-	const [attachments, setAttachments] = useState<Record<string, boolean>>({});
-	const [narratives, setNarratives] = useState<Record<string, string>>({});
 	// NOTE: program comes from the dashboard picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const [loading, setLoading] = useState(false);
@@ -68,13 +62,22 @@ export function AparForm() {
 			const result = await generateApar({ programId: programId.trim() });
 			if (result.ok) {
 				const p = result.data.payload as unknown as AparPayload;
-				setPayload(p);
-				setAttachments(p.attachments || {});
-				const narr: Record<string, string> = {};
-				for (const [k, v] of Object.entries(p.narratives || {})) {
-					narr[k] = v || "";
-				}
-				setNarratives(narr);
+				// NOTE: seed every key so the shared record editor can render the full checklists.
+				setPayload({
+					...p,
+					attachments: Object.fromEntries(
+						Object.keys(APAR_ATTACHMENT_LABELS).map((key) => [
+							key,
+							p.attachments?.[key] ?? false,
+						]),
+					),
+					narratives: Object.fromEntries(
+						Object.keys(APAR_NARRATIVE_LABELS).map((key) => [
+							key,
+							p.narratives?.[key] ?? "",
+						]),
+					),
+				});
 				toast.create({ title: "APAR generated", type: "success" });
 			} else {
 				toastError({
@@ -92,12 +95,25 @@ export function AparForm() {
 
 	const handleSave = useCallback(async () => {
 		if (!payload?.formSubmissionId) return;
+		const submissionId = payload.formSubmissionId;
 		setSaving(true);
 		try {
-			const result = await saveApar(payload.formSubmissionId, {
-				attachments,
-				narratives,
-			});
+			const result = await saveWithManualData(
+				"annual_program_report",
+				submissionId,
+				payload,
+				() =>
+					saveApar(submissionId, {
+						attachments: payload.attachments ?? {},
+						// NOTE: stored narratives may be null, but the save action accepts strings.
+						narratives: Object.fromEntries(
+							Object.entries(payload.narratives ?? {}).map(([key, value]) => [
+								key,
+								value ?? "",
+							]),
+						),
+					}),
+			);
 			if (result.ok) {
 				toast.create({ title: "APAR saved", type: "success" });
 			} else {
@@ -110,7 +126,7 @@ export function AparForm() {
 		} finally {
 			setSaving(false);
 		}
-	}, [payload, attachments, narratives]);
+	}, [payload]);
 
 	if (!payload) {
 		return (
@@ -133,107 +149,19 @@ export function AparForm() {
 		);
 	}
 
+	const layout = layoutForCode("annual_program_report");
+
 	return (
 		<div className="space-y-4">
 			<SubmissionStatusCard submissionId={payload.formSubmissionId} />
-			{/* KPIs */}
-			<Frame>
-				<FrameHeader>
-					<FrameTitle>{payload.program.name} — APAR</FrameTitle>
-					<FrameDescription>
-						{payload.term
-							? `${payload.term.schoolYear} ${payload.term.semester}`
-							: "Full Year"}{" "}
-						· Due {payload.dueDate}
-					</FrameDescription>
-				</FrameHeader>
-				<FramePanel>
-					<div className="overflow-x-auto">
-						<table className="w-full text-sm">
-							<thead>
-								<tr className="text-muted-foreground border-b text-left">
-									<th className="py-2 pr-4">KPI</th>
-									<th className="py-2 pr-4">Description</th>
-									<th className="py-2 pr-4 text-right">Target</th>
-									<th className="py-2 pr-4 text-right">Value</th>
-									<th className="py-2 pr-4">Status</th>
-								</tr>
-							</thead>
-							<tbody>
-								{payload.kpis.map((kpi) => (
-									<tr key={kpi.kpiCode} className="border-b last:border-0">
-										<td className="py-2 pr-4 font-medium">{kpi.kpiCode}</td>
-										<td className="text-muted-foreground py-2 pr-4">
-											{kpi.description}
-										</td>
-										<td className="py-2 pr-4 text-right">{kpi.target}%</td>
-										<td className="py-2 pr-4 text-right font-medium">
-											{kpi.value !== null ? `${kpi.value}%` : "—"}
-										</td>
-										<td className="py-2 pr-4">
-											<Badge
-												variant={
-													kpi.status === "met" ? "success" : "destructive"
-												}
-											>
-												{kpi.status === "met" ? "MET" : "NOT MET"}
-											</Badge>
-										</td>
-									</tr>
-								))}
-							</tbody>
-						</table>
-					</div>
-				</FramePanel>
-			</Frame>
-
-			{/* Attachments */}
-			<Frame>
-				<FrameHeader>
-					<FrameTitle>Attachments</FrameTitle>
-				</FrameHeader>
-				<FramePanel>
-					<div className="grid gap-2 sm:grid-cols-2">
-						{Object.entries(ATTACHMENT_LABELS).map(([key, label]) => (
-							<label key={key} className="flex items-center gap-2 text-sm">
-								<input
-									type="checkbox"
-									checked={attachments[key] ?? false}
-									onChange={(e) =>
-										setAttachments({ ...attachments, [key]: e.target.checked })
-									}
-									className="border-input rounded"
-								/>
-								{label}
-							</label>
-						))}
-					</div>
-				</FramePanel>
-			</Frame>
-
-			{/* Narratives */}
-			<Frame>
-				<FrameHeader>
-					<FrameTitle>Narratives</FrameTitle>
-				</FrameHeader>
-				<FramePanel>
-					<div className="space-y-3">
-						{Object.entries(NARRATIVE_LABELS).map(([key, label]) => (
-							<Field key={key}>
-								<FieldLabel>{label}</FieldLabel>
-								<Textarea
-									value={narratives[key] || ""}
-									onChange={(e) =>
-										setNarratives({ ...narratives, [key]: e.target.value })
-									}
-									rows={3}
-									placeholder={`Write ${label.toLowerCase()}...`}
-								/>
-							</Field>
-						))}
-					</div>
-				</FramePanel>
-			</Frame>
+			{layout ? (
+				<FormLayoutEditor
+					data={payload}
+					editable
+					layout={layout}
+					onChange={(next) => setPayload(next as AparPayload)}
+				/>
+			) : null}
 
 			<div className="flex justify-end gap-2">
 				<Button

@@ -2,22 +2,12 @@ import { describe, expect, it } from "bun:test";
 
 import { APPROVAL_ROUTES, approvalRouteFor } from "@lib/forms/approval-routes";
 import { formMetaFor } from "@lib/forms/form-meta";
+import { MANUAL_FORMS } from "@lib/forms/manual-catalog";
 import {
 	PERMANENT_FORM_CODES,
 	RETENTION_FIVE_YEARS,
 	retentionClassForCode,
 } from "@lib/validators/retention";
-
-/** The 7 headings in the reference doc that carry a deadline line. */
-const DEADLINE_CODES = [
-	"alumni_tracer",
-	"employer_satisfaction_survey",
-	"annual_program_report",
-	"closing_the_loop",
-	"systemic_gap_report",
-	"capa_plan",
-	"institutional_review",
-];
 
 describe("form metadata registry", () => {
 	it("returns metadata for every registered form code", () => {
@@ -27,7 +17,7 @@ describe("form metadata registry", () => {
 			const meta = formMetaFor(code);
 			expect(meta.retention).toBeDefined();
 			expect(meta.responsibleParty.preparers.length).toBeGreaterThan(0);
-			expect(meta.responsibleParty.chain.length).toBeGreaterThan(0);
+			expect(meta.responsibleParty.chain).toBeDefined();
 		}
 	});
 
@@ -50,27 +40,26 @@ describe("form metadata registry", () => {
 			expect(party.preparers).toEqual(route.preparerRoles);
 			expect(party.chain).toEqual(route.chain);
 		}
-		// Manual line: "Program Chair (with Faculty) → Curriculum Committee → AQAU"
+		// Curriculum Committee review is an offline manual sign-off; AQAU files it.
 		const cm = formMetaFor("curriculum_map").responsibleParty;
 		expect(cm.preparers).toEqual(["program_chair", "faculty"]);
-		expect(cm.chain).toEqual(["aqau", "vpaa"]);
+		expect(cm.chain).toEqual([]);
+		expect(approvalRouteFor("curriculum_map").filingRoles).toEqual(["aqau"]);
 	});
 
-	it("carries a deadline for exactly the forms that state one", () => {
-		const withDeadline = Object.keys(APPROVAL_ROUTES)
-			.filter((code) => formMetaFor(code).deadline !== undefined)
-			.sort();
-		expect(withDeadline).toEqual([...DEADLINE_CODES].sort());
+	it("carries the manual catalog metadata for every canonical form", () => {
+		for (const form of MANUAL_FORMS) {
+			const meta = formMetaFor(form.code);
+			expect(meta.retention, form.code).toBe(form.retention);
+			expect(meta.deadline, form.code).toBe(form.deadline);
+			expect(meta.phase, form.code).toBe(form.phase);
+			expect(meta.evidence, form.code).toBe(form.evidence);
+		}
 
-		expect(formMetaFor("annual_program_report").deadline).toBe("Due June 30");
-		expect(formMetaFor("institutional_review").deadline).toBe("Due July 15");
-		expect(formMetaFor("employer_satisfaction_survey").deadline).toBe(
-			"Biennial",
+		expect(formMetaFor("institutional_review").deadline).toBe(
+			"July 15 each AY",
 		);
-		// No stated deadline → row omitted rather than padded.
-		expect(formMetaFor("course_assessment_report")).not.toHaveProperty(
-			"deadline",
-		);
+		expect(formMetaFor("course_assessment_report").deadline).toBeUndefined();
 	});
 
 	it("falls back to the default route for an unregistered code", () => {

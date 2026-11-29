@@ -11,7 +11,7 @@ import { SubmissionValue } from "./submission-value";
 /**
  * Fetches the form's own GET-by-id endpoint (the same data the form screen
  * renders) and shows it inline, so an approver can review the submitted
- * content on `/submissions/[id]` without navigating away. Renders whatever
+ * content inline without navigating away. Renders whatever
  * the endpoint returns as structured data.
  */
 
