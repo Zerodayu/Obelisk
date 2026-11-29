@@ -1,3 +1,4 @@
+import { portfolioLevel, scorePortfolioCriterion } from "@lib/forms/portfolio";
 import { EDITABLE_STATUSES } from "@lib/forms/state-machine";
 import { registerSubmitGate, SubmitGateError } from "@lib/forms/submit-gates";
 import { prisma } from "@lib/prisma";
@@ -614,7 +615,17 @@ export class PortfolioAssessmentService {
 			id: submission.id,
 			status: submission.status,
 			header: (submission.formData as Record<string, unknown>)?.header ?? {},
-			criteriaRows: submission.portfolioCriterionRows,
+			criteriaRows: submission.portfolioCriterionRows.map((row) => {
+				const attainmentPct =
+					row.attainmentPct === null ? null : Number(row.attainmentPct);
+				return {
+					...row,
+					consensusScore:
+						row.consensusScore === null ? null : Number(row.consensusScore),
+					attainmentPct,
+					level: portfolioLevel(attainmentPct),
+				};
+			}),
 		};
 	}
 
@@ -634,20 +645,24 @@ export class PortfolioAssessmentService {
 		});
 		if (body.criteriaRows.length > 0) {
 			await prisma.portfolioCriterionRow.createMany({
-				data: body.criteriaRows.map((row) => ({
-					id: crypto.randomUUID(),
-					portfolioAssessmentId: submissionId,
-					cloCode: row.cloCode,
-					cloDescription: row.cloDescription ?? null,
-					criterionName: row.criterionName,
-					maxScore: row.maxScore ?? 5,
-					assessor1Score: row.assessor1Score ?? null,
-					assessor2Score: row.assessor2Score ?? null,
-					industryScore: row.industryScore ?? null,
-					consensusScore: row.consensusScore ?? null,
-					attainmentPct: null,
-					evidenceNotes: row.evidenceNotes ?? null,
-				})),
+				data: body.criteriaRows.map((row) => {
+					const { maxScore, consensusScore, attainmentPct } =
+						scorePortfolioCriterion(row);
+					return {
+						id: crypto.randomUUID(),
+						portfolioAssessmentId: submissionId,
+						cloCode: row.cloCode,
+						cloDescription: row.cloDescription ?? null,
+						criterionName: row.criterionName,
+						maxScore,
+						assessor1Score: row.assessor1Score ?? null,
+						assessor2Score: row.assessor2Score ?? null,
+						industryScore: row.industryScore ?? null,
+						consensusScore,
+						attainmentPct,
+						evidenceNotes: row.evidenceNotes ?? null,
+					};
+				}),
 			});
 		}
 

@@ -16,8 +16,8 @@ export const GenerateCarParamsSchema = t.Object({
 export type GenerateCarParams = typeof GenerateCarParamsSchema.static;
 
 /**
- * Editable CAR parts saved into the submission's `formData`. Computed parts
- * (2/3/4) are never accepted here — they derive live from stored attainment.
+ * Editable CAR parts saved into the submission's `formData`. Parts 2/3 are
+ * never accepted here — they derive live from stored attainment.
  */
 // NOTE: optional fields are Nullable — the frontend round-trips the generated
 // payload as-is, whose empty values are null (a plain Optional would 422).
@@ -65,6 +65,19 @@ export const SaveCarPartsSchema = t.Object({
 			),
 		}),
 	),
+	part4: t.Optional(
+		t.Object({
+			dateReportedToProgramChair: t.Optional(t.Nullable(t.String())),
+			rows: t.Optional(
+				t.Array(
+					t.Object({
+						studentNumber: t.String(),
+						intervention: t.Optional(t.Nullable(t.String())),
+					}),
+				),
+			),
+		}),
+	),
 	part5: t.Optional(
 		t.Array(
 			t.Object({
@@ -96,6 +109,7 @@ export const SaveCarPartsSchema = t.Object({
 	),
 	part7: t.Optional(
 		t.Object({
+			facultyCertification: t.Optional(t.Nullable(t.Boolean())),
 			programChairDisposition: t.Optional(
 				t.Nullable(
 					t.Object({

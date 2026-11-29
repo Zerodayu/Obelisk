@@ -9,6 +9,7 @@
 
 import { ApiError } from "@/lib/api-client";
 import { actionApi } from "@/server/api-client";
+import { hydrateGeneratedFormPayload } from "@/server/form-payload";
 
 export type ActionResult<TData = void> =
 	| { ok: true; data: TData }
@@ -29,7 +30,7 @@ export async function generateCar(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/car/generate", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,
@@ -42,6 +43,7 @@ export async function saveCar(
 	id: string,
 	parts: {
 		part1?: Record<string, unknown>;
+		part4?: Record<string, unknown>;
 		part5?: Record<string, unknown>[];
 		part6?: Record<string, unknown>;
 		part7?: Record<string, unknown>;

@@ -44,7 +44,7 @@ export const carPlugin = new Elysia({
 			detail: {
 				summary: "Ensure a CAR draft and generate the full 7-part report",
 				description:
-					"Creates the section's CAR submission (if none) and assembles all seven parts. Parts 2/3/4 roll up live from stored attainment; parts 1/5/6/7 merge saved edits.",
+					"Creates the section's CAR submission (if none) and assembles all seven parts. Parts 2/3 roll up live from stored attainment; parts 1/4/5/6/7 merge saved edits.",
 				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
 				responses: {
 					200: { description: "CAR draft id + assembled payload" },
@@ -129,7 +129,7 @@ export const carPlugin = new Elysia({
 			auth: true,
 			body: SaveCarPartsSchema,
 			detail: {
-				summary: "Save editable CAR parts (1/5/6/7)",
+				summary: "Save editable CAR parts (1/4/5/6/7)",
 				description:
 					"Merges user-entered blocks into the CAR formData. Only allowed while draft or returned.",
 				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
