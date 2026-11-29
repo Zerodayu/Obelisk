@@ -138,9 +138,9 @@ Purpose, usage, and expected result for each faculty-, Program-Chair-, Dean-, AQ
 
 ### Pending Approvals (`/approvals`)
 
-- **Purpose:** Your accreditation-readiness checkpoint — you sit after the Dean on nearly every chain before data reaches the VPAA.
-- **How to use:** Sidebar → **Pending Approvals** → open a form → verify the evidence → **Approve** or **Return** with a comment.
-- **Expected result:** Approval moves the form up to the VPAA (the final rung); Return sends it back down the chain. You verify submissions, you never create program data.
+- **Purpose:** Your accreditation-readiness checkpoint for forms that include AQAU in their digital route; other forms may grant filing-only access.
+- **How to use:** Sidebar → **Pending Approvals** → open a form → verify the evidence → **Approve/Receive** or **Return** with a comment.
+- **Expected result:** The form moves to its next registered step, or files directly when no approval is required. Return sends it back to the owner.
 
 ### Closing-the-Loop and CAPA Validation (`/forms/cqi/closing-the-loop`, `/forms/periodic/capa-plan`)
 

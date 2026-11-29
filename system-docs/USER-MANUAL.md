@@ -113,7 +113,7 @@ You prepare forms only — you never approve other people's.
 
 **Where to start:**
 
-1. Work your **Pending Approvals** inbox — you sit on nearly every chain after the Dean, checking accreditation readiness (CHED/PACUCOA) before data reaches the VPAA.
+1. Work your **Pending Approvals** inbox for forms whose registered route includes AQAU, and open filing-only records from the submissions/audit links. Approval depth varies by form; receipt is not an approval step.
 2. Validate the CQI loop: when a **Closing-the-Loop Report** or **CAPA Plan** arrives, verify the five closure conditions' evidence is real. The status is computed — you check what's behind it.
 3. Audit the **Cohort Tracking Sheet** — Permanent-retention evidence, the first thing accreditors pull.
 4. Confirm graduation-cluster compilation in `/archives`.

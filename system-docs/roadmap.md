@@ -210,11 +210,12 @@ Purpose: compile finished cohorts into compact, permanent, read-only snapshots t
 - [x] Data grid — `reui/data-grid/` (TanStack Table-based, virtual scrolling, column visibility, pagination)
 - [x] Form frame — `reui/frame.tsx`, `reui/badge.tsx`, `reui/filters.tsx`
 - [ ] `components/obe/` primitives — status badge, I-P-D selector, cohort selector, root-cause selector, Bloom's selector, rubric scale, Likert scale, loop-status badge, header/footer blocks, row-editor table (**not built as a package — screens inline these today**; shared pieces that do exist: `reui/frame|badge`, `ui/status`, `ui/form-select` + academic selects, `lib/constants/obe.ts`)
+- [x] Canonical manual-form catalog — **Done (2026-11-29):** all 41 cross-reference forms have separate title-based layouts and edit routes; catalog forms without a bespoke computed screen use `/forms/manual/[code]`; filed records open inline on the owning form route with `?submission=<id>`; sidebar separates Forms, Tools, and Supporting Records. Existing aggregate survey codes remain readable while new instruments have separate codes. Bespoke filed/edit views hydrate module payloads and overlay descriptor-owned edits from `formData.__manual`; portfolio scoring defaults to the manual's 10-point scale and computes attainment/level.
 
 ### Form screens — Phases 0–5 (13 forms, all fully built)
 
 - [x] `clo_raw_data` (`/forms/clo-raw-data`) — upload panel + ETL polling + upload history table
-- [x] `course_assessment_report` (`/forms/course-assessment-report`) — 7-part tabbed CAR
+- [x] `course_assessment_report` (`/forms/course-assessment-report`) — shared seven-part CAR layout editor with persisted Part 4 interventions/report date
 - [x] `clo_attainment_summary` (`/forms/attainment/clo-attainment-summary`) — generate + display
 - [x] `plo_attainment_summary` (`/forms/attainment/plo-attainment-summary`) — generate + display
 - [x] `cohort_tracking` (`/forms/attainment/cohort-tracking`) — generate + annotation editor + grid
@@ -222,12 +223,12 @@ Purpose: compile finished cohorts into compact, permanent, read-only snapshots t
 - [x] `cqi_action_plan` (`/forms/cqi/cqi-action-plan`) — action plan table with tracking
 - [x] `closing_the_loop` (`/forms/cqi/closing-the-loop`) — condition editor + identify section
 - [x] `annual_program_report` (`/forms/cqi/annual-program-report`) — KPIs + attachments + narratives
-- [x] `curriculum_map` (`/forms/plan/curriculum-map`) — I-P-D matrix with toggle cells + CLO-PLO connection panel (weight/stage per mapping)
+- [x] `curriculum_map` (`/forms/plan/curriculum-map`) — matrix editor with I/P/D stage selects + CLO codes, plus the CLO-PLO connection panel (weight/stage per mapping)
 - [x] `assessment_calendar` (`/forms/plan/assessment-calendar`) — calendar event table
 - [x] `target_setting_matrix` (`/forms/plan/target-setting-matrix`) — PLO + CLO target tables
 - [x] `assessment_budget` (`/forms/plan/assessment-budget`) — budget line-item table
 
-### Form screens — Phase 6 (14 forms; CHECK built, Periodic pending)
+### Form screens — Phase 6 (canonical routes/layouts complete; bespoke computed subset)
 
 #### CHECK module (`/forms/check/`) — built, wired to `server/actions/check.ts` (`initCheckForm`/`getCheckForm`/`saveCheckForm` → `/api/v1/check/*`)
 
@@ -239,23 +240,23 @@ Purpose: compile finished cohorts into compact, permanent, read-only snapshots t
 - [x] `portfolio_assessment` — rubric scoring per criterion, 3 assessor scores, consensus
 - [x] `capstone_panel` — dynamic panelist rows, per-PLO 0-10 ratings, panel composition
 
-> **Done:** all 7 now carry the shared `FormWorkflow` approval bar — their `payload.id` *is* the `FormSubmission` id (created by the CHECK `init`), so it is passed straight to the bar; each screen re-syncs only `status` via `onChanged` and locks Save outside `draft`/`returned`.
+> **Done:** all 7 show `SubmissionStatusCard` in edit mode; their `payload.id` _is_ the `FormSubmission` id (created by the CHECK `init`), and filed records render the inline approval workflow on the owning form route with `?submission=<id>`. Each screen locks Save outside `draft`/`returned`.
 
-#### Periodic module (`/forms/periodic/`) — manual-named screens built; the rest pending (backend `/api/v1/periodic` is live)
+#### Periodic module (`/forms/periodic/`) — canonical routes/layouts complete; `resource_monitoring` remains a Supporting Records screen (backend `/api/v1/periodic` is live)
 
-- [x] `resource_monitoring` — resource items + CQI implementation rows
-- [ ] `alumni_tracer` — employment indicators + PLO sufficiency table
-- [ ] `employer_survey` — employer profiles + PLO competency table
+- [x] `resource_monitoring` — resource items + CQI implementation rows (Supporting Records)
+- [x] `alumni_tracer` — canonical manual layout/route plus periodic backend for legacy computed records
+- [x] `employer_satisfaction_survey` — canonical manual layout/route plus periodic backend for legacy computed records
 - [x] `systemic_gap_report` — 3-cycle evidence, root cause, structural response
 - [x] `capa_plan` — action rows (≤8), progress reviews, closure declaration
 - [x] `institutional_review` — program reviews + CQI completion table
-- [ ] `portfolio_roadmap` — 4-year roadmap rows + rubric standards with weight validation
+- [x] `portfolio_roadmap` — canonical manual layout/route plus periodic roadmap/rubric backend
 
 > **Done (manual-named 4):** `resource_monitoring`, `systemic_gap_report`, `capa_plan`, and `institutional_review` now have screens under `/forms/periodic/`, wired through `lib/periodic-slugs.ts` + `server/actions/periodic.ts` (generic `initPeriodicForm`/`getPeriodicForm`/`savePeriodicForm`/`listPeriodicForm` → `/api/v1/periodic/*`), registered in `config/navigation.ts` and the per-role duty registry. `capa_plan` selects its referenced **approved** F26 report; `systemic_gap_report` carries the 3-consecutive-NOT-MET note and the F26/F27 submit gates stay server-side.
 
 ### Workflow UI (partially done)
 
-- [x] Approval workflow — submit / review / approve / return buttons on form screens — **Done:** shared `FormWorkflow` bar (status badge, approval stepper with comments, Submit / Approve / Return-with-comment / Archive) embedded on all 13 Phase 0–5 form screens; chain + RBAC enforced server-side (`apps/backend/lib/forms/approval-routes.ts`)
+- [x] Approval workflow — submit / review / approve / return buttons on form screens — **Done:** edit screens show `SubmissionStatusCard`; filed records render `FormWorkflow` inside `FormDocument` on the owning form route with `?submission=<id>`, including approval steps/comments and Submit / Approve / Return-with-comment / Archive. Chain + RBAC remain server-derived (`apps/backend/lib/forms/approval-routes.ts`).
 - [x] Submission inbox — "My Submissions" + "Pending Approvals" pages — **Done:** `/submissions` + `/approvals` backed by `GET /forms?scope=mine|pending` (session-derived)
 - [ ] Export / print — PDF / Excel / Word on form screens
 
@@ -268,7 +269,7 @@ Purpose: compile finished cohorts into compact, permanent, read-only snapshots t
 
 - [x] `formStatusCountsAtom` — wired to `GET /forms`
 - [x] `uploadsHistoryDataAtom` — wired to `GET /ingest/history`
-- [x] **Audit-log waterfall (read side)** — `AuditLog` was written across the backend but never read by a route (dashboard chart stayed mock). — **Done (2026-10-05):** `GET /audit/logs` (`apps/backend/src/v1/audit/`) with server-enforced scoping — `vpaa`/`system_admin` get every role's rows (`viewAllAuditLogs` in `FEATURE_ACCESS` + frontend mirror, drift-tested), all other roles get only their own and a foreign `?userId=` answers **403**; newest-first keyset paging (`limit`/`before`), actor joined from `user` (current role; `null` = deleted user, full view only), deliberately uncached. Frontend: `/audit-logs` page (nav entry, all roles) rendering a **role-hierarchy waterfall** — VPAA → system_admin → AQAU → Dean → Program Chair → Faculty cascade, each tier its own cohort-tracking-style `DataGrid` (client-side Filters: module/action/record/actor + sort + pagination, details dialog with the raw `details` JSON; `forms` record ids deep-link to `/submissions/:id`); non-privileged callers render only their own tier. `auditActivityDataAtom` now derives the dashboard per-module chart from the real fetch. Tests: `test/integration/audit.test.ts` (self scoping, 403 on foreign userId, full view + orphans, limit/cursor, bad cursor)
+- [x] **Audit-log waterfall (read side)** — `AuditLog` was written across the backend but never read by a route (dashboard chart stayed mock). — **Done (2026-10-05):** `GET /audit/logs` (`apps/backend/src/v1/audit/`) with server-enforced scoping — `vpaa`/`system_admin` get every role's rows (`viewAllAuditLogs` in `FEATURE_ACCESS` + frontend mirror, drift-tested), all other roles get only their own and a foreign `?userId=` answers **403**; newest-first keyset paging (`limit`/`before`), actor joined from `user` (current role; `null` = deleted user, full view only), deliberately uncached. Frontend: `/audit-logs` page (nav entry, all roles) rendering a **role-hierarchy waterfall** — VPAA → system_admin → AQAU → Dean → Program Chair → Faculty cascade, each tier its own cohort-tracking-style `DataGrid` (client-side Filters: module/action/record/actor + sort + pagination, details dialog with the raw `details` JSON; `forms` record ids deep-link to the owning form route with `?submission=<id>`); non-privileged callers render only their own tier. `auditActivityDataAtom` now derives the dashboard per-module chart from the real fetch. Tests: `test/integration/audit.test.ts` (self scoping, 403 on foreign userId, full view + orphans, limit/cursor, bad cursor)
 - [ ] Wire remaining ~17 atoms to real backend endpoints (attainment trends, cohort trends, PEO attainment, budget data, approval flows, etc.)
 - [ ] Populate stat cards on all 6 role dashboards (currently empty `stats: []`) — browser-confirmed 2026-09-29: chart cards below render live numbers, the header row stays blank (`role-dashboard.tsx:87`)
 
@@ -292,25 +293,25 @@ Purpose: compile finished cohorts into compact, permanent, read-only snapshots t
 - [x] better-auth (email/password, sessions), `/auth/me`, OpenAPI
 - [x] Role request workflow — `requestedRole`/`roleRequestStatus` on `user`; system_admin-only list/approve/deny endpoints
 - [x] Phase 0 stabilization (tsconfig fix, scripts, test harness, validators, forms module, ingest client)
-- [ ] Feature routes (all forms) — see Phases 1–6
+- [x] Feature routes (all forms) — canonical generic init/CRUD plus the bespoke Phases 1–6 module routes
   - [x] CAR routes (`/api/v1/car/*`) — submit-time assembly, per-section CAR resolution, editable-parts save (Phases 1–2)
   - [x] Check routes (`/api/v1/check/*`) — F08/F10/F11/F12/F17/F18/F19 (Phase 6)
   - [x] Periodic routes (`/api/v1/periodic/*`) — F09/F20/F21/F26/F27/F28/F02 (Phase 6)
-- [x] Approval workflow on `FormSubmission`/`ApprovalStep` — lifecycle implemented in Phase 0; per-form routing/RBAC now server-derived from `lib/forms/approval-routes.ts` (28 stable form codes, preparer roles + ordered chains, submit/decide/archive guards, `system_admin` override)
+- [x] Approval workflow on `FormSubmission`/`ApprovalStep` — lifecycle implemented in Phase 0; per-form routing/RBAC now server-derived from `lib/forms/approval-routes.ts` (41 manual form codes plus legacy records, preparer roles + ordered chains, submit/decide/archive guards, `system_admin` override)
 - [ ] Archival pipeline — see Phase 7
 
-### frontend (Next.js 16) — **foundation landed; screens deferred until backend stable**
+### frontend (Next.js 16) — **foundation and canonical form catalog landed**
 
 - [x] App shell, theme, sidebar, login
 - [x] File-upload preview (`faculty` page)
 - [x] API client layer + role-gated routing + adaptive role dashboards (foundation)
-- [ ] OBE form components + wired form screens (see deferred Frontend section)
+- [x] OBE form components + wired form screens — all 41 canonical forms have routed edit/filed views; remaining work is source-data hydration and specialized rollup fidelity in bespoke screens
 
 ---
 
 ## Out of scope / deferred decisions
 
-- Forms without a defined field structure (referenced-but-not-developed in the manual) — **no code assigned**, confirm scope before designing.
+- Remaining non-manual legacy tools/supporting instruments and archival/export work — confirm scope before expanding them; the 41 cross-reference forms already have canonical codes and layouts.
 - `F##` manual IDs are provisional — use form **titles / stable snake_case codes** everywhere.
 - `python-server` database/auth scaffolding (`app/database`, `app/models`) is unused — pending removal decision.
 - **DB blocker (resolved):** Neon (`ep-delicate-water-azqj15d0-pooler...neon.tech`) is reachable; archival migration applied and DB integration tests run in the suite. Monitor for future outages.
@@ -333,12 +334,13 @@ Purpose: compile finished cohorts into compact, permanent, read-only snapshots t
 ### Forms & Workflow
 
 - [x] **Action-taken form for at-risk students** — client requirement: flag an at-risk student, submit an action-taken form, approve it, flag clears. — **Done:** `action_taken` form type (ACT, seq 35) in `APPROVAL_ROUTES` + `FORM_ACCESS` (preparers `faculty`/`program_chair`; chain was `[program_chair]`, extended to `[program_chair, dean, aqau, vpaa]` on 2026-10-05 — see the "Extend every approval chain" entry below), `GET /atrisk/flags` watchlist, `/atrisk/action/{init,GET,PUT}` + submit gate (non-empty selection + note), clear-on-final-approval effect in `lib/forms/approval-effects.ts` (deletes the selected students' flags **inside the decide transaction**, scoped to the form's section); page `/forms/cqi/action-taken` under CQI & Loop with nav entry + `server/actions/at-risk.ts`. Verified live 2026-09-30 (`testing_results.md` 9.9): 34 flags → submit/return unchanged → approval → 25 (audit `flagsCleared: 9`); `test/integration/atrisk.test.ts` covers section scoping, gate, return-doesn't-clear, wrong-form-doesn't-clear. Still mock by agreement: the dashboard donut `atRiskDataAtom`; CAR P4 keeps reading `isBelowThreshold`, so its count is unaffected by a clear
-- [x] **Forms connection, steps, approve/disapprove for users** — wire per-form approval step routing with user-facing approve/return buttons; submission inbox ("My Submissions" + "Pending Approvals"); extend existing Workflow UI stubs — **Done:** server registry (`apps/backend/lib/forms/approval-routes.ts`) derives each form's approval chain from its stable code (client `steps` deprecated); submit/decide/archive/update are role- and ownership-gated with proper 401/403/404/409; `FormWorkflow` bar on all 13 Phase 0–5 screens; `/submissions` + `/approvals` inboxes with nav entries and per-form-code deep links; seeded one demo user per role (`<role>@jmcfi.edu.ph`)
+- [x] **Forms connection, steps, approve/disapprove for users** — wire per-form approval step routing with user-facing approve/return buttons; submission inbox ("My Submissions" + "Pending Approvals"); extend existing Workflow UI stubs — **Done:** server registry (`apps/backend/lib/forms/approval-routes.ts`) derives each form's approval chain from its stable code (client `steps` deprecated); submit/decide/archive/update are role- and ownership-gated with proper 401/403/404/409; `SubmissionStatusCard` on edit screens and inline `FormDocument` filed views; `/submissions` + `/approvals` inboxes with nav entries and links to the owning form route with `?submission=<id>`; seeded one demo user per role (`<role>@jmcfi.edu.ph`)
 - [x] **Extend every approval chain up to the VPAA** — approval stopped at the program chair for 9 form codes (and at dean/AQAU for 14 more), so the top role never reviewed anything; the VPAA should be the last reviewer, the AI-report generator, and the archivist — never a preparer. — **Done (2026-10-05):** new `ascendToVpaa(entry)` helper in `apps/backend/lib/forms/approval-routes.ts` keeps each form's manual entry rung and fills every rung above it, so **all 29 chains end at `vpaa`** (chair-entry forms now walk `program_chair → dean → aqau → vpaa`); `vpaa` removed from the `capa_plan` and `institutional_review` preparers and from `DEFAULT_APPROVAL_ROUTE`. Frontend `FORM_ACCESS` mirror updated in the same change (drift test green); new rule tests in `test/unit/approval-routes.test.ts` ("ends every chain at the VPAA (contiguous ladder from its entry role)", "never lets the VPAA prepare a submission"); integration walks extended in `forms.test.ts` (4-step RBAC walk to archive), `ingest.test.ts` (fresh-draft path needs all 4 approvals), `atrisk.test.ts` (flags survive chair/dean/aqau, clear on the VPAA step, `flagsCleared` on the last audit entry only) and `cqi.test.ts` (APAR = dean → aqau → vpaa); docs synced (`apps/backend/SYSTEM-DESIGN.md`, `AGENTS.md`, `system-docs/Synchronization_of_documents_and_system.md`, `FORMS_WORKFLOW_AND_VPAA_LIFECYCLE.md`, `testing_results.md` 9.6/9.9). Full suite 201 pass / 0 fail. Live browser re-walk still pending (`testing_results.md`).
+- [x] **Align filed manuals and approval depth to the 41-form cross-reference** — **Done (2026-11-29):** strict filed rendering removes non-manual panels/raw extras, uses reference sections/tables/signatures/checkboxes/dates/blank rows, and keeps a compact status/approval header. All 41 titles, metadata, section headings, table headers, and signature labels are parity-tested. Digital chains now stop at the manual's stated depth; AQAU/copy access is filing-only, while offline committee/PAC/panel/President sign-offs remain in the form body.
 
 ### Bug / Investigation
 
 - [ ] **Phantom GET calls on server** — investigate and fix unidentified/phantom GET requests hitting the backend; root-cause whether these are client-side misfires, stale polling, or external probes
-- [x] **Workflow bar on Phase 6 screens** — embed `FormWorkflow` on the 7 CHECK-phase form screens (`peer_observation`, `clo_perception_survey`, `student_exit_survey`, `exhibition_feedback`, `portfolio_assessment_record`, `capstone_panel_evaluation`, `mid_cycle_attainment`) — **Done:** bar rendered with `submissionId={payload.id}` (the CHECK `init` creates a real `FormSubmission`); `onChanged` re-syncs `status` without clobbering unsaved edits, Save is locked outside `draft`/`returned`, and the redundant footer status badges are gone
-- [ ] **Sanity-check ambiguous approval chains** — confirm registry *entry* mappings (every chain then ascends to `vpaa` since 2026-10-05): `curriculum_map` enters at `[aqau]`, `systemic_gap_report`/`institutional_review` at `[vpaa]` (President mapped to vpaa); `peer_observation`/`exhibition_feedback`/`clo_perception_survey`/`student_exit_survey` still enter at `program_chair`, so the chair remains both preparer and first approver (no self-approval rule enforced)
+- [x] **Workflow status on Phase 6 screens (superseded)** — the original CHECK-screen bar task is complete: edit screens now use `SubmissionStatusCard`; filed records use the inline `FormDocument` workflow on the owning form route with `?submission=<id>`. The CHECK `init` still creates the real `FormSubmission` id, Save stays locked outside `draft`/`returned`, and redundant footer status badges remain removed.
+- [ ] **Live approval-depth verification** — unit parity now follows the 41-form cross-reference, but browser/API walks still need to confirm each shortened chain, filing-only AQAU access, and offline signature rendering
 - [ ] **Feature-plugin draft save ownership** — decide whether shared-draft editing stays allowed or plugin save endpoints (`assertCanEdit`) become strictly owner-only like `PUT /forms/:id`
