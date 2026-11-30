@@ -93,6 +93,20 @@ export interface DutySection {
 export const ROLE_DUTIES: Partial<Record<UserRole, DutySection[]>> = {
 	faculty: [
 		{
+			label: "Curriculum Mapping",
+			steps: [
+				{
+					id: "faculty-curriculum-map",
+					title: "Maintain the CLO-PLO mapping",
+					detail:
+						"Map each CLO to its PLOs with I-P-D stages — the primary mapping every other form follows.",
+					url: "/forms/plan/curriculum-map",
+					icon: MapIcon,
+					status: { kind: "prepare", code: "curriculum_map" },
+				},
+			],
+		},
+		{
 			label: "Class Records",
 			steps: [
 				{
@@ -208,12 +222,13 @@ export const ROLE_DUTIES: Partial<Record<UserRole, DutySection[]>> = {
 				},
 				{
 					id: "chair-curriculum-map",
-					title: "Maintain the CLO-PLO Curriculum Map",
+					title: "Review the CLO-PLO Curriculum Map",
 					detail:
-						"The CLO-PLO matrix with I-P-D stages every other form's mapping must match.",
+						"Optional — faculty maintain the CLO-PLO mapping; the chair can still edit it.",
 					url: "/forms/plan/curriculum-map",
 					icon: MapIcon,
-					status: { kind: "prepare", code: "curriculum_map" },
+					status: { kind: "link" },
+					roles: ["program_chair"],
 				},
 				{
 					id: "chair-calendar",
