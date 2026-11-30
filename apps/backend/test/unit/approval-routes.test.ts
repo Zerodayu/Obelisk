@@ -10,6 +10,7 @@ import {
 	assertCanSubmit,
 	assertNotSelfApproval,
 	chainSteps,
+	chainStepsFor,
 	DEFAULT_APPROVAL_ROUTE,
 	NotOwnerError,
 } from "@lib/forms/approval-routes";
@@ -150,6 +151,34 @@ describe("approval routes registry", () => {
 		expect(approvalRouteFor("capa_plan").chain).toEqual(["vpaa"]);
 		expect(approvalRouteFor("institutional_review").chain).toEqual(["vpaa"]);
 		expect(chainSteps([])).toEqual([]);
+	});
+
+	it("routes faculty-prepared forms past the chair where the manual names it", () => {
+		// These four list the chair as a preparer as well; a chair-prepared row
+		// skips the chair rung at submit time (`chainStepsFor`).
+		for (const code of [
+			"alumni_tracer",
+			"employer_satisfaction_survey",
+			"student_exit_survey",
+			"cohort_tracking",
+		]) {
+			expect(approvalRouteFor(code).chain, code).toEqual([
+				"program_chair",
+				"dean",
+			]);
+		}
+	});
+
+	it("skips the submitter's own rung when materializing steps", () => {
+		expect(chainStepsFor(["program_chair", "dean"], "program_chair")).toEqual([
+			{ approverRole: "dean", sequenceNo: 1 },
+		]);
+		// The submitter's role was the only approver → nothing left to decide.
+		expect(chainStepsFor(["program_chair"], "program_chair")).toEqual([]);
+		// A role that is not in the chain leaves it untouched.
+		expect(chainStepsFor(["dean"], "faculty")).toEqual([
+			{ approverRole: "dean", sequenceNo: 1 },
+		]);
 	});
 });
 

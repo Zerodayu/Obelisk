@@ -196,15 +196,19 @@ export const APPROVAL_ROUTES: Record<string, ApprovalRoute> = {
 		filingRoles: ["aqau"],
 	},
 	cohort_tracking: {
-		// "Program Chair → AQAU" — faculty co-prepares (scoped to its own program).
+		// "Program Chair → AQAU" — faculty co-prepare (scoped to their program),
+		// so the chair reviews their row; a chair-prepared row skips its own
+		// rung (see chainStepsFor). The dean rung is kept from the existing
+		// digital flow.
 		preparerRoles: ["program_chair", "faculty"],
-		chain: ["dean"],
+		chain: ["program_chair", "dean"],
 		filingRoles: ["aqau"],
 	},
 	student_exit_survey: {
-		// "Program Office → Program Chair"
+		// "Program Office → Program Chair" — the dean rung is kept from the
+		// existing digital flow.
 		preparerRoles: ["program_chair", "faculty"],
-		chain: ["dean"],
+		chain: ["program_chair", "dean"],
 		filingRoles: ["aqau"],
 	},
 	portfolio_assessment_record: {
@@ -214,7 +218,8 @@ export const APPROVAL_ROUTES: Record<string, ApprovalRoute> = {
 		filingRoles: ["aqau"],
 	},
 	capstone_panel_evaluation: {
-		// "Panel Members → Program Chair → AQAU"
+		// "Panel Members → Program Chair → AQAU" — manual sign-off only; the
+		// Record tag files it without digital approval steps.
 		preparerRoles: ["faculty", "program_chair"],
 		chain: [],
 		filingRoles: ["aqau"],
@@ -222,19 +227,19 @@ export const APPROVAL_ROUTES: Record<string, ApprovalRoute> = {
 	alumni_tracer: {
 		// "Research/Alumni Office → Program Chair → Dean"
 		preparerRoles: ["program_chair", "faculty"],
-		chain: ["dean"],
+		chain: ["program_chair", "dean"],
 		filingRoles: ["aqau"],
 	},
 	employer_satisfaction_survey: {
 		// "Industry Liaison → Program Chair → Dean"
 		preparerRoles: ["program_chair", "faculty"],
-		chain: ["dean"],
+		chain: ["program_chair", "dean"],
 		filingRoles: ["aqau"],
 	},
 
 	// --- ACT / CQI loop --------------------------------------------------------
 	plo_gap_analysis: {
-		// "Program Chair → Dean"
+		// "Program Chair → Dean" → VPAA receipt
 		preparerRoles: ["program_chair"],
 		chain: ["dean", "vpaa"],
 		filingRoles: ["aqau"],
@@ -411,6 +416,24 @@ export function chainSteps(
 	}));
 	validateApprovalChain(steps);
 	return steps;
+}
+
+/**
+ * Materialize the chain for a submission, dropping the submitter's own rung.
+ *
+ * A preparer may never sign their own row ({@link assertNotSelfApproval}), so a
+ * step held by the submitter's role could never be decided and the submission
+ * would sit in `submitted` forever. Skipping it starts the flow at the next
+ * rung; an empty result means the submitter's role was the only approver, so
+ * the submission files itself.
+ */
+export function chainStepsFor(
+	chain: readonly ApproverRole[],
+	submitterRole: string,
+): ApprovalStepInput[] {
+	return chainSteps(chain)
+		.filter((step) => step.approverRole !== submitterRole)
+		.map((step, index) => ({ ...step, sequenceNo: index + 1 }));
 }
 
 // --- Workflow authorization ---------------------------------------------------
