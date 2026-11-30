@@ -82,7 +82,18 @@ describe("generic manual layouts", () => {
 		expect(table.table.editable).toBe(true);
 		expect(table.table.addable).toBe(true);
 		expect(table.table.removable).toBe(true);
-		expect(table.table.columns.every((column) => !column.readOnly)).toBe(true);
+		// Columns without a `↪ Fxx` source are the manual-editable ones.
+		expect(
+			table.table.columns
+				.filter((column) => !column.source)
+				.every((column) => !column.readOnly),
+		).toBe(true);
+		// Carried columns stay locked to their source form.
+		expect(
+			table.table.columns
+				.filter((column) => column.source)
+				.every((column) => column.readOnly),
+		).toBe(true);
 		expect(
 			catalog.sections
 				.flatMap((section) => section.blocks ?? [])

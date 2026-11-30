@@ -378,10 +378,7 @@ export function FormWorkflow({
 						</span>
 					)}
 					<Badge variant={FORM_STATUS_TONES[status]}>
-						{/* NOTE: submitted records are waiting in the approval chain. */}
-						{status === "submitted"
-							? "On approval"
-							: FORM_STATUS_LABELS[status]}
+						{FORM_STATUS_LABELS[status]}
 					</Badge>
 					{isPage && submission.formType?.pdcaStage ? (
 						<Badge radius="full" variant="outline">
