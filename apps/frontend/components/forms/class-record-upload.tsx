@@ -1,6 +1,6 @@
 "use client";
 
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
 	AlertCircle,
 	AlertTriangle,
@@ -9,7 +9,7 @@ import {
 	RotateCcw,
 	X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { ContextRequired } from "@/components/forms/context-required";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,7 @@ import {
 	refreshComputationRunsAtom,
 	refreshUploadHistoryAtom,
 	resetIngestAtom,
+	sectionAtUploadAtom,
 	type SectionComparisonResult,
 	selectedClassSectionIdAtom,
 	startUploadAtom,
@@ -98,10 +99,9 @@ export function ClassRecordUpload() {
 	// can bind its `clo_raw_data` draft to the same class section.
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
 	const [isMounted, setIsMounted] = useState(false);
-	// NOTE: the section the in-flight job was started with — the dashboard can
-	// change the global section mid-upload, but polling must keep querying the
-	// one the job is bound to or the backend answers 400 (section mismatch).
-	const sectionAtUploadRef = useRef("");
+	// NOTE: the section the in-flight job was started with — an atom survives
+	// the form-shell remount, so polling still queries the job's own section.
+	const [sectionAtUpload, setSectionAtUpload] = useAtom(sectionAtUploadAtom);
 
 	// Verification outcome state for persistent contextual notices
 	const [verificationResult, setVerificationResult] =
@@ -148,7 +148,7 @@ export function ClassRecordUpload() {
 		if (status !== "review" || !jobId) return;
 		void api
 			.post(`/ingest/upload/${jobId}/discard`, {
-				classSectionId: sectionAtUploadRef.current,
+				classSectionId: sectionAtUpload,
 			})
 			.catch(() => {
 				/* best-effort — a failed discard only leaves a stale history row */
@@ -156,10 +156,8 @@ export function ClassRecordUpload() {
 	}, [status, jobId]);
 
 	// NOTE: the section is owned by the dashboard picker now — clear stale
-	// verification/ingest state when it changes underneath an idle panel
-	// (replaces the old handleSectionChange on the removed local select).
+	// verification/ingest state on any section change, including mid-upload.
 	useEffect(() => {
-		if (isWorking) return;
 		// A review in progress was never saved — drop it too, or the history row
 		// would stay `queued`.
 		discardReviewed();
@@ -282,7 +280,7 @@ export function ClassRecordUpload() {
 		if (!jobId || status !== "processing") return;
 
 		let disposed = false;
-		const currentSectionId = sectionAtUploadRef.current;
+		const currentSectionId = sectionAtUpload;
 
 		const interval = setInterval(async () => {
 			try {
@@ -349,7 +347,7 @@ export function ClassRecordUpload() {
 	async function handleUpload() {
 		if (!file || !classSectionId.trim()) return;
 
-		sectionAtUploadRef.current = classSectionId.trim();
+		setSectionAtUpload(classSectionId.trim());
 		setStartUpload();
 		setVerificationResult(null);
 		setMismatchError(null);
@@ -393,7 +391,7 @@ export function ClassRecordUpload() {
 
 	// Saves the reviewed job — the backend writes the DB rows exactly once.
 	async function handleSave() {
-		if (!jobId || !sectionAtUploadRef.current) return;
+		if (!jobId || !sectionAtUpload) return;
 
 		const jobToSave = jobId;
 		setMarkSaving();
@@ -403,7 +401,7 @@ export function ClassRecordUpload() {
 		try {
 			const res = await api.post<StatusResponse>(
 				`/ingest/upload/${jobToSave}/save`,
-				{ classSectionId: sectionAtUploadRef.current },
+				{ classSectionId: sectionAtUpload },
 			);
 
 			if (res.status === "completed") {

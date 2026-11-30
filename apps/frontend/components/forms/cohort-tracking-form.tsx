@@ -102,12 +102,12 @@ export function CohortTrackingForm() {
 	const [saving, setSaving] = useState(false);
 
 	const handleGenerate = useCallback(async () => {
-		if (!programId.trim()) return;
+		if (!programId.trim() || !termId.trim()) return;
 		setLoading(true);
 		try {
 			const result = await generateCohortTracking({
 				programId: programId.trim(),
-				termId: termId.trim() || undefined,
+				termId,
 			});
 			if (result.ok) {
 				const p = result.data.payload as unknown as CohortPayload;
@@ -128,9 +128,9 @@ export function CohortTrackingForm() {
 		}
 	}, [programId, termId, refreshCohort]);
 
-	// NOTE: term is optional here — the "*"" sentinel keeps the key complete
-	// when no term is picked, so an empty term still auto-generates.
-	const auto = useAutoGenerate([programId, termId || "*"], handleGenerate);
+	// NOTE: the selected term is required — no sentinel, so all-term data can't
+	// be generated when the context has no term.
+	const auto = useAutoGenerate([programId, termId], handleGenerate);
 
 	const handleSaveAnnotations = useCallback(async () => {
 		if (!payload?.formSubmissionId) return;
@@ -168,9 +168,8 @@ export function CohortTrackingForm() {
 					</FrameDescription>
 				</FrameHeader>
 				<FramePanel>
-					{/* NOTE: term is optional for cohort tracking — program gates the form. */}
-					{!programId ? (
-						<ContextRequired scope="program" />
+					{!programId || !termId ? (
+						<ContextRequired scope="program-term" />
 					) : (
 						<GeneratingState busy={loading || auto.busy} retry={auto.retry} />
 					)}

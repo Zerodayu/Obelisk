@@ -10,10 +10,10 @@
 "use server";
 
 import { ApiError } from "@/lib/api-client";
-import { applyManualData } from "@/lib/forms/manual-data";
 import { formPayloadRoute } from "@/lib/forms/payload-routes";
 import type { FormSubmissionRecord } from "@/lib/store/atoms/forms";
 import { actionApi } from "@/server/api-client";
+import { hydrateFormPayload } from "@/server/form-payload";
 
 /** Approver roles accepted by the workflow endpoints (`ApproverRole` enum). */
 export type ApproverRoleValue = "program_chair" | "dean" | "aqau" | "vpaa";
@@ -127,7 +127,7 @@ export async function getFiledFormAction(
 			ok: true,
 			data: {
 				...submission,
-				formData: applyManualData(payload, submission.formData),
+				formData: await hydrateFormPayload(submission.id, payload),
 			},
 		};
 	} catch (err) {

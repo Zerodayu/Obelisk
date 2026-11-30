@@ -82,6 +82,15 @@ export const CloAttainmentQuerySchema = t.Object({
 
 export type CloAttainmentQuery = typeof CloAttainmentQuerySchema.static;
 
+/** `GET /rollup/score-bands` — optional section scope for section-bound screens. */
+export const ScoreBandsQuerySchema = t.Object({
+	classSectionId: t.Optional(
+		t.String({
+			description: "Class section to count (defaults to the whole unit)",
+		}),
+	),
+});
+
 export const CohortStudentsQuerySchema = t.Object({
 	programId: t.String({
 		description: "Program whose per-student CLO/PLO attainment to list",

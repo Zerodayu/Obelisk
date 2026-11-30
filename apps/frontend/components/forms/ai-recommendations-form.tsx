@@ -91,6 +91,13 @@ export function AiRecommendationsForm() {
 		void load();
 	}, [load]);
 
+	// NOTE: the proposal itself is institution-wide; clear it when the picked
+	// context changes so no stale adoption state carries across programs/terms.
+	useEffect(() => {
+		setRecommendation(null);
+		setMessage(null);
+	}, [programId, termId]);
+
 	const adopt = useCallback(async () => {
 		if (!recommendation || !programId?.trim() || !termId?.trim()) return;
 		setBusy(true);
@@ -117,12 +124,13 @@ export function AiRecommendationsForm() {
 	const adopted = loopStatus?.adoptedRecommendationId === recommendation?.id;
 
 	return (
-		<Frame className="m-6">
+		<Frame>
 			<FrameHeader>
 				<FrameTitle>AI Proposal &amp; Adopt</FrameTitle>
 				<FrameDescription>
-					The VPAA-generated institutional proposal and the human action that
-					moves it into the CQI &amp; Loop.
+					Institution-wide VPAA proposal — it is not tied to the selected
+					program or term; adoption targets the academic context picked on the
+					dashboard.
 				</FrameDescription>
 			</FrameHeader>
 

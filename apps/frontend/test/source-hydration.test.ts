@@ -1,0 +1,127 @@
+// @ts-expect-error -- Bun executes this test; the frontend tsconfig excludes Bun test types.
+import { expect, test } from "bun:test";
+
+import type { FormLayout } from "@/lib/forms/layouts";
+import {
+	buildSourceSeed,
+	deletePath,
+	signatureNameFor,
+	signatureSeedPaths,
+	sourceFormCode,
+} from "@/lib/forms/source-hydration";
+
+const layout: FormLayout = {
+	title: "Test",
+	sections: [
+		{
+			title: "A",
+			blocks: [
+				{
+					type: "fields",
+					fields: [
+						{
+							key: "header.programTitle",
+							label: "Program",
+							source: "↪ F01 §A",
+							readOnly: true,
+						},
+						{
+							key: "header.departmentChair",
+							label: "Chair",
+							source: "↪ F01 §A",
+							readOnly: true,
+						},
+					],
+				},
+				{
+					type: "table",
+					table: {
+						path: "directoryRows",
+						columns: [
+							{
+								key: "code",
+								label: "Code",
+								source: "↪ F01 §D",
+								readOnly: true,
+							},
+							{
+								key: "statement",
+								label: "Statement",
+								source: "↪ F01 §D",
+								readOnly: true,
+							},
+						],
+					},
+				},
+			],
+		},
+	],
+};
+
+test("sourceFormCode resolves stable codes from annotations", () => {
+	expect(sourceFormCode("↪ F01 §A")).toBe("program_outcomes_matrix");
+	expect(sourceFormCode("↪ F23 Part 4")).toBe("course_assessment_report");
+	expect(sourceFormCode("this form's own")).toBeNull();
+});
+
+test("buildSourceSeed carries context and source values without overwriting", () => {
+	const seed = buildSourceSeed(
+		layout,
+		{
+			programName: "BSIT",
+			plos: [{ code: "PLO1", description: "Think" }],
+		},
+		{
+			program_outcomes_matrix: {
+				header: { departmentChair: "Dr. Source" },
+			},
+		},
+	);
+
+	expect(seed).toMatchObject({
+		header: { programTitle: "BSIT", departmentChair: "Dr. Source" },
+		directoryRows: [{ code: "PLO1", statement: "Think" }],
+	});
+});
+
+test("signature roles resolve to their own names", () => {
+	const values = {
+		preparedBy: "Preparer",
+		programChair: "Chair Name",
+		dean: "Dean Name",
+		aqau: "AQAU Name",
+		vpaa: "VPAA Name",
+	};
+
+	expect(signatureNameFor("Received by (AQAU)", values)).toBe("AQAU Name");
+	expect(signatureNameFor("Noted by (VPAA)", values)).toBe("VPAA Name");
+	expect(signatureNameFor("Reviewed by (Dean)", values)).toBe("Dean Name");
+	expect(signatureNameFor("Prepared by (Program Chair)", values)).toBe(
+		"Chair Name",
+	);
+});
+
+test("signature seed paths can be removed before re-seeding", () => {
+	const layoutWithSignatures: FormLayout = {
+		title: "Signatures",
+		sections: [
+			{
+				title: "Sign-off",
+				signatures: [
+					{ role: "Received by (AQAU)", nameKey: "signatures.aqau.name" },
+					{ role: "Noted by (VPAA)", nameKey: "signatures.vpaa.name" },
+				],
+			},
+		],
+	};
+	const values = { aqau: "AQAU Name", vpaa: "VPAA Name" };
+
+	expect(signatureSeedPaths(layoutWithSignatures, values)).toContain(
+		"signatures.aqau.name",
+	);
+	const manual: Record<string, unknown> = {
+		signatures: { aqau: { name: "AQAU Name" }, vpaa: { name: "VPAA Name" } },
+	};
+	deletePath(manual, "signatures.aqau.name");
+	expect(manual).toMatchObject({ signatures: { vpaa: { name: "VPAA Name" } } });
+});

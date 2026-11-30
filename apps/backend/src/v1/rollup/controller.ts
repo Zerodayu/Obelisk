@@ -15,6 +15,7 @@ import {
 	CohortStudentsQuerySchema,
 	PloSummaryParamsSchema,
 	RollupListQuerySchema,
+	ScoreBandsQuerySchema,
 } from "./model";
 import {
 	cloSummaryService,
@@ -54,13 +55,16 @@ export const rollupPlugin = new Elysia({
 	)
 	.get(
 		"/score-bands",
-		cached(300, async ({ user }) => listScoreBands(unitScopeOf(user))),
+		cached(300, async ({ user, query }) =>
+			listScoreBands(unitScopeOf(user), query.classSectionId),
+		),
 		{
 			auth: true,
+			query: ScoreBandsQuerySchema,
 			detail: {
 				summary: "Students distributed across the 4-tier rubric bands",
 				description:
-					"Unit-scoped. Each student is counted once, in the band of their lowest composite CLO score (the same any-CLO-below-the-floor rule the at-risk flag uses). All four bands are always returned, zeros included, so the chart axis is stable.",
+					"Unit-scoped, or section-scoped with `classSectionId`. Each student is counted once, in the band of their lowest composite CLO score (the same any-CLO-below-the-floor rule the at-risk flag uses). All four bands are always returned, zeros included, so the chart axis is stable.",
 				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
 				responses: {
 					200: { description: "Band -> student count" },

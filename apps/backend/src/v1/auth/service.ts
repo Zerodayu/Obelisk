@@ -148,6 +148,46 @@ export const userListSelect = {
  * unit-scoped; the users table pages the whole list client-side.
  */
 export const userService = {
+	/**
+	 * `GET /auth/role-names` — minimal names for form signature dropdowns.
+	 * Any authenticated user may read this: no emails, no profile fields.
+	 * Every role returns all active users, earliest-created first so the first
+	 * entry is a deterministic default.
+	 */
+	async roleNames() {
+		const users = await prisma.user.findMany({
+			where: {
+				isActive: true,
+				role: { in: ["program_chair", "dean", "aqau", "vpaa"] },
+			},
+			select: {
+				name: true,
+				role: true,
+				programId: true,
+				departmentId: true,
+			},
+			orderBy: { createdAt: "asc" },
+		});
+		const names = (role: string) =>
+			users.filter((user) => user.role === role).map((user) => user.name);
+		return {
+			programChairs: users
+				.filter((user) => user.role === "program_chair" && user.programId)
+				.map((user) => ({
+					programId: user.programId as string,
+					name: user.name,
+				})),
+			deans: users
+				.filter((user) => user.role === "dean" && user.departmentId)
+				.map((user) => ({
+					departmentId: user.departmentId as string,
+					name: user.name,
+				})),
+			aqau: names("aqau"),
+			vpaa: names("vpaa"),
+		};
+	},
+
 	async listUsers() {
 		return prisma.user.findMany({
 			select: userListSelect,

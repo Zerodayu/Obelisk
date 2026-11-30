@@ -157,8 +157,8 @@ export function CurriculumMapForm() {
 					</FramePanel>
 				</Frame>
 
-				{/* CLO-PLO Connections - visible even before initialization */}
-				{programId.trim() && (
+				{/* NOTE: the map is term-scoped, so hide connections without a term. */}
+				{programId.trim() && termId.trim() && (
 					<Frame>
 						<FrameHeader>
 							<FrameTitle>CLO-PLO Connections</FrameTitle>
@@ -169,7 +169,7 @@ export function CurriculumMapForm() {
 							</FrameDescription>
 						</FrameHeader>
 						<FramePanel>
-							<CloPloMapPanel programId={programId} />
+							<CloPloMapPanel programId={programId} termId={termId} />
 						</FramePanel>
 					</Frame>
 				)}
@@ -202,7 +202,7 @@ export function CurriculumMapForm() {
 					</FrameDescription>
 				</FrameHeader>
 				<FramePanel>
-					<CloPloMapPanel programId={programId} />
+					<CloPloMapPanel programId={programId} termId={termId} />
 				</FramePanel>
 			</Frame>
 

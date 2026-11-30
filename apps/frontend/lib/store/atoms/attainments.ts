@@ -201,14 +201,19 @@ export const {
 export const {
 	dataAtom: scoreBandsDataAtom,
 	refreshAtom: refreshScoreBandsAtom,
-} = atomWithAsyncData<ScoreBandDatum[]>([], (_get, signal) =>
-	api
+} = atomWithAsyncData<ScoreBandDatum[]>([], (get, signal) => {
+	// NOTE: section-bound screens need this chart scoped to the picked section.
+	const classSectionId = get(selectedClassSectionIdAtom);
+	const query = classSectionId
+		? `?classSectionId=${encodeURIComponent(classSectionId)}`
+		: "";
+	return api
 		.get<{ band: ScoreBandDatum["band"]; studentCount: number }[]>(
-			"/rollup/score-bands",
+			`/rollup/score-bands${query}`,
 			{ signal },
 		)
-		.then((rows) => rows.map((r) => ({ ...r }))),
-);
+		.then((rows) => rows.map((r) => ({ ...r })));
+});
 
 /**
  * Biennial PEO attainment (`GET /rollup/peo-attainment`).

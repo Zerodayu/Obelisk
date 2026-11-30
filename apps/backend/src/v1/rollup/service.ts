@@ -1306,14 +1306,17 @@ function toPct(fraction: number): number {
 
 /**
  * `GET /rollup/score-bands` — students distributed across the 4 rubric bands,
- * unit-scoped. Each student is counted **once**, in the band of their *lowest*
- * composite CLO score — the same "any CLO below the floor" rule the at-risk
- * flag uses, so a student cannot appear in two bands or be counted twice.
+ * unit-scoped (or section-scoped when the caller picks one). Each student is
+ * counted **once**, in the band of their *lowest* composite CLO score — the
+ * same "any CLO below the floor" rule the at-risk flag uses, so a student
+ * cannot appear in two bands or be counted twice.
  */
-export async function listScoreBands(unit: UnitScope) {
+export async function listScoreBands(unit: UnitScope, classSectionId?: string) {
+	if (classSectionId) await assertClassSectionInScope(unit, classSectionId);
+
 	const lowest = await prisma.cloAttainment.groupBy({
 		by: ["studentId"],
-		where: cloAttainmentUnitWhere(unit),
+		where: { ...cloAttainmentUnitWhere(unit), classSectionId },
 		_min: { compositeScorePct: true },
 	});
 

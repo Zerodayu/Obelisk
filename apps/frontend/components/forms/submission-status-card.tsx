@@ -10,8 +10,17 @@ import { FormWorkflow } from "./form-workflow";
  */
 export function SubmissionStatusCard({
 	submissionId,
+	onChanged,
 }: {
 	submissionId: string | null | undefined;
+	/** Called after submit/approve/return/archive so the host can reload. */
+	onChanged?: () => void;
 }) {
-	return <FormWorkflow layout="page" submissionId={submissionId} />;
+	return (
+		<FormWorkflow
+			layout="page"
+			onChanged={onChanged}
+			submissionId={submissionId}
+		/>
+	);
 }

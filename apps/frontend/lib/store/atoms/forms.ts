@@ -90,6 +90,7 @@ export interface FormSubmissionRecord {
 	program?: {
 		code: string;
 		name: string;
+		departmentId?: string | null;
 		programChair?: { name: string } | null;
 	} | null;
 	term?: { schoolYear: string; semester: string } | null;

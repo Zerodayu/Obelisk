@@ -4,6 +4,8 @@ import { createListCollection } from "@ark-ui/react";
 import {
   Select,
   SelectContent,
+  SelectGroup,
+  SelectGroupLabel,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -12,6 +14,8 @@ import {
 interface FormSelectOption {
   value: string;
   label: string;
+  /** When present, options are rendered under a labeled group heading. */
+  group?: string;
 }
 
 interface FormSelectProps {
@@ -53,11 +57,24 @@ export function FormSelect({
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
-        {options.map((opt) => (
-          <SelectItem key={opt.value} item={opt}>
-            {opt.label}
-          </SelectItem>
-        ))}
+        {options.some((opt) => opt.group)
+          ? [...new Set(options.map((opt) => opt.group ?? ""))].map((group) => (
+              <SelectGroup key={group}>
+                {group ? <SelectGroupLabel>{group}</SelectGroupLabel> : null}
+                {options
+                  .filter((opt) => (opt.group ?? "") === group)
+                  .map((opt) => (
+                    <SelectItem key={`${group}-${opt.value}`} item={opt}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+              </SelectGroup>
+            ))
+          : options.map((opt) => (
+              <SelectItem key={opt.value} item={opt}>
+                {opt.label}
+              </SelectItem>
+            ))}
       </SelectContent>
     </Select>
   );

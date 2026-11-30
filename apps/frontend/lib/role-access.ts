@@ -252,12 +252,12 @@ export const FORM_ACCESS: Record<string, FormAccessRoute> = {
 	},
 	cohort_tracking: {
 		preparers: ["program_chair", "faculty"],
-		chain: ["dean"],
+		chain: ["program_chair", "dean"],
 		filers: ["aqau"],
 	},
 	student_exit_survey: {
 		preparers: ["program_chair", "faculty"],
-		chain: ["dean"],
+		chain: ["program_chair", "dean"],
 		filers: ["aqau"],
 	},
 	portfolio_assessment_record: {
@@ -272,12 +272,12 @@ export const FORM_ACCESS: Record<string, FormAccessRoute> = {
 	},
 	alumni_tracer: {
 		preparers: ["program_chair", "faculty"],
-		chain: ["dean"],
+		chain: ["program_chair", "dean"],
 		filers: ["aqau"],
 	},
 	employer_satisfaction_survey: {
 		preparers: ["program_chair", "faculty"],
-		chain: ["dean"],
+		chain: ["program_chair", "dean"],
 		filers: ["aqau"],
 	},
 

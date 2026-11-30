@@ -34,6 +34,7 @@ import type {
 import { api } from "@/lib/api-client";
 import type { UserRole } from "@/lib/roles";
 import { atomWithAsyncData } from "@/lib/store/async-atom";
+import { selectedClassSectionIdAtom } from "@/lib/store/atoms/academic";
 import {
 	formStatusCountsAtom,
 	formSubmissionsDataAtom,
@@ -86,7 +87,14 @@ interface AtRiskFlagDto {
 // the (uncached) flag list twice per load doubled the query for no reason.
 const atRiskFlagsBundle = atomWithAsyncData<AtRiskFlagDto[]>(
 	[],
-	(_get, signal) => api.get<AtRiskFlagDto[]>("/atrisk/flags", { signal }),
+	(get, signal) => {
+		// NOTE: the picked section scopes the watchlist; the atom re-fetches when it changes.
+		const classSectionId = get(selectedClassSectionIdAtom);
+		const query = classSectionId
+			? `?classSectionId=${encodeURIComponent(classSectionId)}`
+			: "";
+		return api.get<AtRiskFlagDto[]>(`/atrisk/flags${query}`, { signal });
+	},
 );
 
 /** At-risk watchlist grouped by `AtRiskFlag.reason` (counts flags, not students). */

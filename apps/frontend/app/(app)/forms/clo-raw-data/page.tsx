@@ -3,6 +3,7 @@ import { AtRiskBars } from "@/components/charts/governance-charts";
 import { ClassRecordUpload } from "@/components/forms/class-record-upload";
 import { CloRawDataWorkflow } from "@/components/forms/clo-raw-data-workflow";
 import { FormPlaceholder } from "@/components/forms/form-placeholder";
+import { SectionOnly } from "@/components/forms/section-only";
 import { UploadHistoryTable } from "@/components/forms/upload-history-table";
 import {
 	Frame,
@@ -40,36 +41,38 @@ export default async function CloRawDataPage({
 			{/* Filed approvals replace this body through the shared document shell. */}
 			<CloRawDataWorkflow />
 			<ClassRecordUpload />
-			<UploadHistoryTable />
-			<div className="grid gap-4 sm:grid-cols-2">
-				<Frame className="w-full">
-					<FrameHeader>
-						<FrameTitle>Class score bands</FrameTitle>
-						<FrameDescription>
-							Distribution across the 4-tier rubric. Empty until an endpoint
-							aggregates student scores into bands.
-						</FrameDescription>
-					</FrameHeader>
-					<FramePanel>
-						<div className="h-72">
-							<ScoreBandBars />
-						</div>
-					</FramePanel>
-				</Frame>
-				<Frame className="w-full">
-					<FrameHeader>
-						<FrameTitle>At-risk watchlist</FrameTitle>
-						<FrameDescription>
-							Any CLO score below 70% auto-flags a student (server-computed).
-						</FrameDescription>
-					</FrameHeader>
-					<FramePanel>
-						<div className="h-72">
-							<AtRiskBars />
-						</div>
-					</FramePanel>
-				</Frame>
-			</div>
+			<SectionOnly>
+				<UploadHistoryTable />
+				<div className="grid gap-4 sm:grid-cols-2">
+					<Frame className="w-full">
+						<FrameHeader>
+							<FrameTitle>Class score bands</FrameTitle>
+							<FrameDescription>
+								Distribution across the 4-tier rubric. Empty until an endpoint
+								aggregates student scores into bands.
+							</FrameDescription>
+						</FrameHeader>
+						<FramePanel>
+							<div className="h-72">
+								<ScoreBandBars />
+							</div>
+						</FramePanel>
+					</Frame>
+					<Frame className="w-full">
+						<FrameHeader>
+							<FrameTitle>At-risk watchlist</FrameTitle>
+							<FrameDescription>
+								Any CLO score below 70% auto-flags a student (server-computed).
+							</FrameDescription>
+						</FrameHeader>
+						<FramePanel>
+							<div className="h-72">
+								<AtRiskBars />
+							</div>
+						</FramePanel>
+					</Frame>
+				</div>
+			</SectionOnly>
 		</FormPlaceholder>
 	);
 }

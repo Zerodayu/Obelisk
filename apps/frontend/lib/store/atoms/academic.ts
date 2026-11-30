@@ -21,6 +21,7 @@ export interface AcademicProgram {
 	id: string;
 	code: string;
 	name: string;
+	departmentId?: string | null;
 }
 
 /** A college/department row (`GET /academic/departments`) — dean scope. */

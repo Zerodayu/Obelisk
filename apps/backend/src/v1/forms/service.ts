@@ -8,7 +8,7 @@ import {
 	assertCanDecide,
 	assertCanSubmit,
 	assertNotSelfApproval,
-	chainSteps,
+	chainStepsFor,
 	NotOwnerError,
 } from "@lib/forms/approval-routes";
 import { needsApproval } from "@lib/forms/form-tags";
@@ -66,6 +66,7 @@ const SUBMISSION_INCLUDE = {
 		select: {
 			code: true,
 			name: true,
+			departmentId: true,
 			programChair: { select: { name: true } },
 		},
 	},
@@ -347,6 +348,21 @@ export class SubmissionService {
 			throw new ApprovalForbiddenError("Your role may not prepare this form");
 		}
 		const formType = await this.ensureFormType(form.code);
+		// NOTE: re-initializing returns the caller's editable draft, so one
+		// program/term/section never accumulates parallel drafts.
+		const existing = await prisma.formSubmission.findFirst({
+			where: {
+				formTypeId: formType.id,
+				submittedByUserId: userId,
+				programId: data.programId ?? null,
+				termId: data.termId,
+				classSectionId: data.classSectionId ?? null,
+				status: { in: ["draft", "returned"] },
+			},
+			orderBy: { createdAt: "desc" },
+			...APPROVAL_STEP_INCLUDE,
+		});
+		if (existing) return existing;
 		return this.create(
 			{
 				formTypeId: formType.id,
@@ -398,6 +414,26 @@ export class SubmissionService {
 			select: { createdAt: true },
 		});
 		return row?.createdAt.toISOString() ?? null;
+	}
+
+	/** `submittedAt` for a whole list in one query (newest entry per record). */
+	async submittedAtFor(ids: string[]): Promise<Map<string, string>> {
+		const stamps = new Map<string, string>();
+		if (ids.length === 0) return stamps;
+		const rows = await prisma.auditLog.findMany({
+			where: {
+				action: "form_submission.submitted",
+				targetRecordId: { in: ids },
+			},
+			orderBy: { createdAt: "desc" },
+			select: { targetRecordId: true, createdAt: true },
+		});
+		for (const row of rows) {
+			if (row.targetRecordId && !stamps.has(row.targetRecordId)) {
+				stamps.set(row.targetRecordId, row.createdAt.toISOString());
+			}
+		}
+		return stamps;
 	}
 
 	/**
@@ -581,8 +617,12 @@ export class SubmissionService {
 		// NOTE: Setup/Record-tagged forms are filed, not approved — no steps,
 		// straight to `approved` (see lib/forms/form-tags.ts).
 		const approvalFree = !needsApproval(existing.formType.code);
-		assertTransition(existing.status, approvalFree ? "approved" : "submitted");
-		const steps = approvalFree ? [] : chainSteps(route.chain);
+		// NOTE: a preparer never signs their own row (assertNotSelfApproval), so
+		// the submitter's own rung is skipped — otherwise a chair-prepared form
+		// waits on a chair approval only another chair could give.
+		const steps = approvalFree ? [] : chainStepsFor(route.chain, callerRole);
+		const filed = approvalFree || steps.length === 0;
+		assertTransition(existing.status, filed ? "approved" : "submitted");
 
 		await assertSubmitGate(existing.formTypeId, {
 			id: existing.id,
@@ -592,6 +632,10 @@ export class SubmissionService {
 			classSectionId: existing.classSectionId,
 			formData: (existing.formData ?? {}) as Record<string, unknown>,
 		});
+
+		// Final-approval side effects (e.g. `action_taken` clearing AtRiskFlags)
+		// are captured inside the transaction and audited after it commits.
+		let effectDetails: Record<string, unknown> = {};
 
 		await prisma.$transaction(async (tx) => {
 			await tx.approvalStep.deleteMany({ where: { formSubmissionId: id } });
@@ -605,19 +649,31 @@ export class SubmissionService {
 			});
 			await tx.formSubmission.update({
 				where: { id },
-				data: approvalFree
+				data: filed
 					? { status: "approved", currentApproverRole: null }
 					: {
 							status: "submitted",
 							currentApproverRole: firstPendingRole(steps),
 						},
 			});
+			// NOTE: only when the chain emptied on its own — approval-free tags
+			// never carried effects before and keep that behaviour.
+			if (filed && !approvalFree) {
+				effectDetails = await runApprovalEffects(tx, {
+					id: existing.id,
+					formTypeCode: existing.formType.code,
+					classSectionId: existing.classSectionId,
+					formData: (existing.formData ?? {}) as Record<string, unknown>,
+				});
+			}
 		});
 
 		const submission = await this.writeThrough(id);
 		await this.audit(userId, "form_submission.submitted", id, {
 			steps,
 			approvalFree,
+			filed,
+			...effectDetails,
 		});
 
 		return submission;

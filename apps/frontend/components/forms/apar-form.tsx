@@ -23,7 +23,10 @@ import {
 import { layoutForCode } from "@/lib/forms/layouts";
 import { saveWithManualData } from "@/lib/forms/manual-persistence";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
-import { selectedProgramIdAtom } from "@/lib/store/atoms/academic";
+import {
+	selectedProgramIdAtom,
+	selectedTermIdAtom,
+} from "@/lib/store/atoms/academic";
 import { generateApar, saveApar } from "@/server/actions/cqi";
 
 interface AparKpiRow {
@@ -50,16 +53,20 @@ interface AparPayload {
 
 export function AparForm() {
 	const [payload, setPayload] = useState<AparPayload | null>(null);
-	// NOTE: program comes from the dashboard picker, not local state.
+	// NOTE: program + term come from the dashboard picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
+	const termId = useAtomValue(selectedTermIdAtom);
 	const [loading, setLoading] = useState(false);
 	const [saving, setSaving] = useState(false);
 
 	const handleGenerate = useCallback(async () => {
-		if (!programId.trim()) return;
+		if (!programId.trim() || !termId.trim()) return;
 		setLoading(true);
 		try {
-			const result = await generateApar({ programId: programId.trim() });
+			const result = await generateApar({
+				programId: programId.trim(),
+				termId,
+			});
 			if (result.ok) {
 				const p = result.data.payload as unknown as AparPayload;
 				// NOTE: seed every key so the shared record editor can render the full checklists.
@@ -89,9 +96,9 @@ export function AparForm() {
 		} finally {
 			setLoading(false);
 		}
-	}, [programId]);
+	}, [programId, termId]);
 
-	const auto = useAutoGenerate([programId], handleGenerate);
+	const auto = useAutoGenerate([programId, termId], handleGenerate);
 
 	const handleSave = useCallback(async () => {
 		if (!payload?.formSubmissionId) return;
@@ -139,8 +146,8 @@ export function AparForm() {
 					</FrameDescription>
 				</FrameHeader>
 				<FramePanel>
-					{!programId ? (
-						<ContextRequired scope="program" />
+					{!programId || !termId ? (
+						<ContextRequired scope="program-term" />
 					) : (
 						<GeneratingState busy={loading || auto.busy} retry={auto.retry} />
 					)}

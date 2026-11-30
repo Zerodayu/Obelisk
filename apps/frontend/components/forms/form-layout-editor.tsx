@@ -1,5 +1,6 @@
 "use client";
 
+import { useAtomValue } from "jotai";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -22,6 +23,8 @@ import type {
 	TableSpec,
 } from "@/lib/forms/layouts";
 import { unconsumedFormData } from "@/lib/forms/layouts/unconsumed";
+import { roleUserOptionsFor } from "@/lib/forms/role-users";
+import { roleUserOptionsAtom } from "@/lib/store/atoms/role-users";
 
 import {
 	columnValue,
@@ -243,53 +246,80 @@ function SignatureEditor({
 	signatures: SignatureSlot[];
 	onChange: (path: string, value: unknown) => void;
 }) {
+	const roleOptions = useAtomValue(roleUserOptionsAtom);
 	if (!signatures.length) return null;
 	return (
 		<div className="grid gap-3 sm:grid-cols-2">
-			{signatures.map((slot) => (
-				<div className="space-y-2 rounded-lg border p-3" key={slot.role}>
-					<p className="text-sm font-medium">{slot.role}</p>
-					{slot.nameKey ? (
-						<Input
-							aria-label={`${slot.role} name`}
-							onChange={(event) => onChange(slot.nameKey!, event.target.value)}
-							placeholder="Printed name"
-							value={String(getPath(data, slot.nameKey) ?? "")}
-						/>
-					) : null}
-					{slot.secondaryNameKey ? (
-						<Input
-							aria-label={`${slot.secondaryLabel ?? slot.role} name`}
-							onChange={(event) =>
-								onChange(slot.secondaryNameKey!, event.target.value)
-							}
-							placeholder="Printed name"
-							value={String(getPath(data, slot.secondaryNameKey) ?? "")}
-						/>
-					) : null}
-					{slot.designationKey ? (
-						<Input
-							aria-label={`${slot.role} designation`}
-							onChange={(event) =>
-								onChange(slot.designationKey!, event.target.value)
-							}
-							placeholder="Designation"
-							value={String(getPath(data, slot.designationKey) ?? "")}
-						/>
-					) : null}
-					<p className="text-muted-foreground text-sm">
-						Signature: ________________
-					</p>
-					{slot.dateKey ? (
-						<Input
-							aria-label={`${slot.role} date`}
-							onChange={(event) => onChange(slot.dateKey!, event.target.value)}
-							type="date"
-							value={String(getPath(data, slot.dateKey) ?? "")}
-						/>
-					) : null}
-				</div>
-			))}
+			{signatures.map((slot) => {
+				// NOTE: combined roles get grouped, labeled options in one dropdown.
+				const choices = roleUserOptionsFor(slot.role, roleOptions);
+				const nameValue = slot.nameKey
+					? String(getPath(data, slot.nameKey) ?? "")
+					: "";
+				// NOTE: a seeded/typed name outside the role list must stay visible.
+				const options =
+					nameValue && !choices.some((choice) => choice.value === nameValue)
+						? [{ label: nameValue, value: nameValue }, ...choices]
+						: choices;
+				return (
+					<div className="space-y-2 rounded-lg border p-3" key={slot.role}>
+						<p className="text-sm font-medium">{slot.role}</p>
+						{slot.nameKey ? (
+							options.length > 0 ? (
+								<FormSelect
+									className="w-full"
+									onValueChange={(value) => onChange(slot.nameKey!, value)}
+									options={options}
+									placeholder="Select name…"
+									value={nameValue}
+								/>
+							) : (
+								<Input
+									aria-label={`${slot.role} name`}
+									onChange={(event) =>
+										onChange(slot.nameKey!, event.target.value)
+									}
+									placeholder="Printed name"
+									value={nameValue}
+								/>
+							)
+						) : null}
+						{slot.secondaryNameKey ? (
+							<Input
+								aria-label={`${slot.secondaryLabel ?? slot.role} name`}
+								onChange={(event) =>
+									onChange(slot.secondaryNameKey!, event.target.value)
+								}
+								placeholder="Printed name"
+								value={String(getPath(data, slot.secondaryNameKey) ?? "")}
+							/>
+						) : null}
+						{slot.designationKey ? (
+							<Input
+								aria-label={`${slot.role} designation`}
+								onChange={(event) =>
+									onChange(slot.designationKey!, event.target.value)
+								}
+								placeholder="Designation"
+								value={String(getPath(data, slot.designationKey) ?? "")}
+							/>
+						) : null}
+						<p className="text-muted-foreground text-sm">
+							Signature: ________________
+						</p>
+						{slot.dateKey ? (
+							<Input
+								aria-label={`${slot.role} date`}
+								onChange={(event) =>
+									onChange(slot.dateKey!, event.target.value)
+								}
+								type="date"
+								value={String(getPath(data, slot.dateKey) ?? "")}
+							/>
+						) : null}
+					</div>
+				);
+			})}
 		</div>
 	);
 }

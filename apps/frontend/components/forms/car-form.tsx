@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtom, useAtomValue } from "jotai";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ContextRequired } from "@/components/forms/context-required";
 import { FormLayoutEditor } from "@/components/forms/form-layout-editor";
@@ -34,6 +34,9 @@ export function CarForm() {
 	const [dirty, setDirty] = useAtom(carDirtyAtom);
 	// NOTE: target section comes from the dashboard picker, not local state.
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
+	// NOTE: a slow generation must not install a payload after the context moved.
+	const sectionRef = useRef(classSectionId);
+	sectionRef.current = classSectionId;
 	const [generating, setGenerating] = useState(false);
 	const [saving, setSaving] = useState(false);
 
@@ -47,12 +50,12 @@ export function CarForm() {
 	}, [classSectionId, payload, setPayload, setDirty]);
 
 	const handleGenerate = useCallback(async () => {
-		if (!classSectionId.trim()) return;
+		const requestedSectionId = classSectionId.trim();
+		if (!requestedSectionId) return;
 		setGenerating(true);
 		try {
-			const result = await generateCar({
-				classSectionId: classSectionId.trim(),
-			});
+			const result = await generateCar({ classSectionId: requestedSectionId });
+			if (result.ok && sectionRef.current !== requestedSectionId) return;
 			if (result.ok) {
 				setPayload(result.data.payload as unknown as CarPayload);
 				setDirty(false);

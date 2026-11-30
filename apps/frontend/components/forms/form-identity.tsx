@@ -6,17 +6,20 @@
 export function FormIdentity({
 	program,
 	term,
+	section,
 	chair,
 	preparedBy,
 }: {
 	program?: string | null;
 	term?: string | null;
+	section?: string | null;
 	chair?: string | null;
 	preparedBy?: string | null;
 }) {
 	const items = [
 		{ label: "Program", value: program },
 		{ label: "Academic Year", value: term },
+		{ label: "Class section", value: section },
 		{ label: "Program Chair", value: chair },
 		{ label: "Prepared by", value: preparedBy },
 	].filter((item) => item.value);

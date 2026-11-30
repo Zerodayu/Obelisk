@@ -2,16 +2,19 @@
 
 import { useAtomValue } from "jotai";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 
 import { SubmissionDetails } from "@/components/submissions/submission-details";
 import { SubmissionEvidence } from "@/components/submissions/submission-evidence";
 import { SubmissionJustification } from "@/components/submissions/submission-justification";
 import { SubmissionRelatedData } from "@/components/submissions/submission-related-data";
 import { Spinner } from "@/components/ui/spinner";
+import { applyDerivedFields } from "@/lib/forms/coverage";
 import { layoutForCode } from "@/lib/forms/layouts";
 import {
 	programsAtom,
+	selectedClassSectionAtom,
+	selectedClassSectionIdAtom,
 	selectedProgramIdAtom,
 	selectedTermIdAtom,
 	termsAtom,
@@ -49,10 +52,21 @@ export function FormDocument({
 	// NOTE: a registered layout carries the manual's title; the page's own
 	// `title` is the fallback for codes that have no layout yet.
 	const heading = layoutForCode(code)?.title ?? title;
+	const programId = useAtomValue(selectedProgramIdAtom);
+	const termId = useAtomValue(selectedTermIdAtom);
+	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
 
 	if (submissionId) {
+		// NOTE: keying by filing id resets its local state when a different
+		// submission is opened on the same route.
 		return (
-			<FiledSubmission code={code} fallbackTitle={heading} id={submissionId} />
+			<Fragment key={submissionId}>
+				<FiledSubmission
+					code={code}
+					fallbackTitle={heading}
+					id={submissionId}
+				/>
+			</Fragment>
 		);
 	}
 
@@ -66,7 +80,12 @@ export function FormDocument({
 				title={heading}
 			/>
 			<EditIdentity />
-			{children}
+			{/* NOTE: keying on the picked context remounts the form body on a
+			 * context change, so no draft from another program/term/section
+			 * stays active. Unsaved edits are intentionally dropped. */}
+			<Fragment key={`${programId}|${termId}|${classSectionId}`}>
+				{children}
+			</Fragment>
 		</div>
 	);
 }
@@ -105,10 +124,11 @@ function DocumentHeader({
 	);
 }
 
-/** Program / year / preparer on the edit screen, from the dashboard picker. */
+/** Program / year / section / preparer on the edit screen, from the dashboard picker. */
 function EditIdentity() {
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
+	const section = useAtomValue(selectedClassSectionAtom);
 	const programs = useAtomValue(programsAtom);
 	const terms = useAtomValue(termsAtom);
 	const user = useAtomValue(userAtom);
@@ -121,6 +141,9 @@ function EditIdentity() {
 			preparedBy={user?.name}
 			program={program ? `${program.code} — ${program.name}` : undefined}
 			term={term ? `${term.schoolYear} · ${term.semester}` : undefined}
+			section={
+				section ? `${section.course.code} — ${section.sectionCode}` : undefined
+			}
 		/>
 	);
 }
@@ -185,7 +208,11 @@ function FiledSubmission({
 				submissionId={submission.id}
 			/>
 			{layout ? (
-				<FormLayoutView data={submission.formData} layout={layout} strict />
+				<FormLayoutView
+					data={applyDerivedFields(code, submission.formData)}
+					layout={layout}
+					strict
+				/>
 			) : (
 				<>
 					<SubmissionDetails formData={submission.formData} />

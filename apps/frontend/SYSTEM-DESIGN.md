@@ -73,10 +73,10 @@ The frontend uses **both** layers, each doing what it does best — the backend 
 
 Single source of truth (a plain `.ts` module — icons are referenced as components) for what is in the sidebar and which roles may reach each route. Adding a route = add an entry here **and** create its page. Exports:
 
-- `FORM_SECTIONS` — all 41 canonical manual forms in title-based groups. Each item carries a stable snake_case `code`, a bespoke URL or `manualUrl(code)` = `/forms/manual/[code]`, and optional explicit `roles`. An explicit allow-list wins over the code's preparers for narrower screens such as `clo_raw_data`.
-- `TOOL_SECTIONS` (`kind: "tools"`) — AI Proposal & Adopt, CLO Management, and PLO Management. These are workflows, not manual forms.
+- `FORM_SECTIONS` — the canonical manual forms in title-based groups (the class-record upload `clo_raw_data` lives under Tools instead). Each item carries a stable snake_case `code`, a bespoke URL or `manualUrl(code)` = `/forms/manual/[code]`, and optional explicit `roles`. An explicit allow-list wins over the code's preparers for narrower screens such as `clo_raw_data`.
+- `TOOL_SECTIONS` (`kind: "tools"`) — Class Records Upload (`clo_raw_data`, kept out of the forms catalog), AI Proposal & Adopt, CLO Management, and PLO Management. These are workflows, not manual forms.
 - `SUPPORTING_SECTIONS` (`kind: "supporting"`) — legacy/non-xref instruments: `target_setting_matrix`, `assessment_budget`, `peer_observation`, `exhibition_feedback`, `resource_monitoring`, and `action_taken`.
-- `ALL_SECTIONS` — `FORM_SECTIONS` + `TOOL_SECTIONS` + `SUPPORTING_SECTIONS`.
+- `ALL_SECTIONS` — `TOOL_SECTIONS` + `FORM_SECTIONS` + `SUPPORTING_SECTIONS`, so the sidebar shows Workspace, then Tools, then the form groups.
 - `navSectionsFor(role, kind?)` — filters items by explicit `roles` or `preparerRoles(code)`, drops empty groups, and optionally limits the result to `forms`, `tools`, or `supporting`. Route gates stay broader (`formRoles(code)` = preparers ∪ chain ∪ filing roles ∪ admin), so approvers can still open review-only form routes from the inbox.
 - `sidebarNavFor(role)` — returns `navSectionsFor(role)`. Numbered responsibility steps are no longer duplicated in the sidebar.
 - `workspaceNav(role)` — Dashboard, My Submissions (all but `vpaa`), Submissions (`ARCHIVE_ROLES`), Pending Approvals (`APPROVER_ROLES`), Archives (`ARCHIVE_VIEW_ROLES`), CQI Institutional Report, and Audit Logs. `system_admin` gets Dashboard only.
@@ -85,7 +85,7 @@ Single source of truth (a plain `.ts` module — icons are referenced as compone
 - `formPathForCode(code, role)` — lookup filtered by `screenRoles(code)`. Inbox and audit links append `?submission=<id>` to open the filed record inline on that form route.
 - `itemVisible(item, role)`, `titleForPathname(pathname)`.
 
-**`config/role-duties.ts`** (sibling registry) — `ROLE_DUTIES` still supplies the dashboard checklist and its live status resolution (`prepare`/`approve`/`link`). It is no longer the sidebar's numbered navigation. Manual `F##` numbers are deliberately absent; UI labels use form titles and stable codes.
+**`config/role-duties.ts`** (sibling registry) — `ROLE_DUTIES` still supplies the dashboard checklist and its live status resolution (`prepare`/`approve`/`link`). It is no longer the sidebar's numbered navigation. Manual `F##` numbers are deliberately absent; UI labels use form titles and stable codes. Faculty own the CLO-PLO mapping (`curriculum_map`, a required `prepare` duty); the program chair's step is an optional `link` to the same screen.
 
 ### 2.5 API client layer
 
@@ -129,7 +129,7 @@ The intended `components/obe/` package was never built; the shared primitives th
 - **`components/forms/form-identity.tsx`** — program/term/preparer/chair identification on edit screens; filed manuals keep identity inside their reference fields.
 - **`components/forms/form-layout.tsx`** — `FormLayoutView`, `DataTable`, and `renderValue` render the manual's ordered sections, fields, tables, checklists, signatures, and nested values. `strict` filed mode uses reference-only columns/rows, blank empty cells, `MM/DD/YYYY`, `☒/☐`, and never appends “Other filed data”; edit previews retain the diagnostic extra-data fallback.
 - **`components/forms/form-layout-editor.tsx`** — editable counterpart driven by the same descriptor; static/manual text and server-computed fields stay read-only, fixed table rows seed on first edit, and draft signature name/designation/date are editable.
-- **`components/forms/generic-manual-form.tsx`** — draft init/save editor for canonical forms without a bespoke computed screen, using `POST /forms/init` and `PUT /forms/:id` through `server/actions/forms.ts`. `layouts/generic.ts` makes source/computed flags editable when no assembler supplies them.
+- **`components/forms/generic-manual-form.tsx`** — draft init/save editor for canonical forms without a bespoke computed screen, using `POST /forms/init` and `PUT /forms/:id` through `server/actions/forms.ts`. When a filed record already exists it shows that record's status (submitted/approved/archived) with a link to the read-only `?submission=<id>` view — these catalog forms are one per program/term, so there is no "add another" action; `init` returns the caller's existing draft/returned row instead of creating a parallel one. `layouts/generic.ts` makes source/computed flags editable when no assembler supplies them.
 - **Manual persistence** — `lib/forms/manual-data.ts` stores descriptor-owned editable values under `formData.__manual`; `lib/forms/manual-persistence.ts` runs the bespoke save before the manual patch, and `withEditableFormData` preserves local edits when a specialized save response replaces payload state. `server/form-payload.ts` and `lib/forms/payload-routes.ts` hydrate bespoke module payloads and overlay manual values without dropping computed rows.
 - **`lib/forms/layouts/`** — one declarative registry for all 41 canonical forms, registered by `batch-1.ts` through `batch-6.ts`; edit and filed views consume the same descriptors.
 - **`components/forms/form-placeholder.tsx`** — titled scaffold wrapper (title + stable code + PDCA stage) used by bespoke and generic manual routes.
@@ -209,8 +209,8 @@ User edits form ──> controlled component state / Jotai draft atom
         ──> returns ActionResult ({ ok, data } | { ok, error })
    ──> rendered through the shared layout registry
 
-Generic catalog forms use `POST /forms/init` to initialize a draft by stable
-code, then `PUT /forms/:id` to save its `formData`; both calls live in
+Generic catalog forms use `POST /forms/init` to initialize (or re-open) a draft
+by stable code, then `PUT /forms/:id` to save its `formData`; both calls live in
 `server/actions/forms.ts`.
 ```
 

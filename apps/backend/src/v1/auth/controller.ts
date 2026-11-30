@@ -309,6 +309,19 @@ export const authPlugin = new Elysia({ name: "auth" })
 					},
 				},
 			)
+			.get("/auth/role-names", async () => userService.roleNames(), {
+				detail: {
+					tags: ["Auth"],
+					summary: "Role names for form signature blocks",
+					description:
+						"Any authenticated user. Only names and scope ids for active program chairs, deans, AQAU and VPAA accounts — no emails, no other profile fields.",
+					security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
+					responses: {
+						200: { description: "Role -> name(s)" },
+						401: { description: "Unauthorized" },
+					},
+				},
+			})
 			.get(
 				"/auth/users",
 				async ({ user, set }) => {
