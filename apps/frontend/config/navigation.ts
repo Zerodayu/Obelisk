@@ -144,9 +144,6 @@ const FORM_SECTIONS: NavSection[] = [
 				manualUrl("cqi_implementation_monitoring"),
 				ListChecksIcon,
 			),
-			formItem("clo_raw_data", "/forms/clo-raw-data", ClipboardListIcon, [
-				"faculty",
-			] as const),
 			formItem(
 				"curriculum_evaluation_summary",
 				manualUrl("curriculum_evaluation_summary"),
@@ -330,6 +327,14 @@ const TOOL_SECTIONS: NavSection[] = [
 		kind: "tools",
 		items: [
 			{
+				// NOTE: keeps `code` so `formPathByCode` still links inbox rows here.
+				title: "Class Records Upload",
+				url: "/forms/clo-raw-data",
+				icon: ClipboardListIcon,
+				code: "clo_raw_data",
+				roles: ["faculty"] as const,
+			},
+			{
 				title: "AI Proposal & Adopt",
 				url: "/forms/cqi/ai-recommendations",
 				icon: StarIcon,
@@ -392,9 +397,11 @@ const SUPPORTING_SECTIONS: NavSection[] = [
 	},
 ];
 
+// NOTE: non-form tools lead the catalog — the sidebar shows Workspace, then
+// Tools, then the form groups.
 const ALL_SECTIONS = [
-	...FORM_SECTIONS,
 	...TOOL_SECTIONS,
+	...FORM_SECTIONS,
 	...SUPPORTING_SECTIONS,
 ];
 
