@@ -5,7 +5,7 @@
 > **Project Scope:** Jose Maria College Foundation, Inc. (JMCFI) — Outcomes-Based Educational Learning and Intelligent System Kit (OBELISK)  
 > **Target Pilot:** College of Information Technology Education (CITE) — BS Information Technology (BSIT) Program, Section 1A Pilot  
 > **Document Purpose:** Single consolidated source of truth unifying the institutional OBE documentation cross-examination (41 manual forms, 8-level hierarchy, assessment formulas) with the codebase implementation status, phased roadmap (Phases 0–7), service readiness, and active backlog.
-> **Last verified:** 2026-09-30 against HEAD `d9ddeb8`, the §9 live-run results in [`testing_results.md`](testing_results.md), and [`roadmap.md`](roadmap.md).
+> **Last verified:** 2026-09-30 against HEAD `d9ddeb8`, the §9 live-run results in [`testing_results.md`](testing_results.md), and [`ROADMAP.md`](../ROADMAP.md).
 
 ---
 

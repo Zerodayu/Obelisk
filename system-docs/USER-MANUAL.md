@@ -49,14 +49,14 @@ Annual Report → Institutional Review (VPAA + President)
 
 **What you do:**
 
-| Form | Note |
-| :--- | :--- |
-| Class-record upload | The foundation — no upload, no downstream data |
-| Mid-Cycle Summary | Term snapshot + at-risk watchlist → Program Chair |
-| CAR (Course Assessment Report) | The hub — Chair → Dean → AQAU → VPAA |
-| Action-Taken Record | Clears at-risk flags only after final approval |
-| CLO Attainment Summary | Full-term CLOs per cohort |
-| Peer Observation / Perception Survey / Exit Survey | Surveys before grades are released |
+| Form                                               | Note                                                                            |
+| :------------------------------------------------- | :------------------------------------------------------------------------------ |
+| Class-record upload                                | The foundation — no upload, no downstream data                                  |
+| Mid-Cycle Summary                                  | Term snapshot + at-risk watchlist → Program Chair                               |
+| CAR (Course Assessment Report)                     | The hub — Faculty → Chair; AQAU receives (not full chair→dean→AQAU→VPAA ladder) |
+| Action-Taken Record                                | Clears at-risk flags only after final approval                                  |
+| CLO Attainment Summary                             | Full-term CLOs per cohort                                                       |
+| Peer Observation / Perception Survey / Exit Survey | Surveys before grades are released                                              |
 
 You prepare forms only — you never approve other people's.
 
@@ -74,15 +74,15 @@ You prepare forms only — you never approve other people's.
 
 **What you do:**
 
-| Form | Note |
-| :--- | :--- |
-| Curriculum Map · Calendar · Target-Setting | Setup — filed once, read by everything |
-| Review faculty submissions | First approver on everything |
-| PLO Summary · Cohort Tracking | Roll-up to program level |
-| Gap Analysis → CQI Action Plan | Live across cycles |
-| Exhibition Industry Feedback | Y4 exhibition, ≥3 industry guests |
-| Closing-the-Loop Report | Mandatory — non-submission is a violation |
-| APAR (Annual Program Report) | Gated on approved Cohort Tracking |
+| Form                                       | Note                                      |
+| :----------------------------------------- | :---------------------------------------- |
+| Curriculum Map · Calendar · Target-Setting | Setup — filed once, read by everything    |
+| Review faculty submissions                 | First approver on everything              |
+| PLO Summary · Cohort Tracking              | Roll-up to program level                  |
+| Gap Analysis → CQI Action Plan             | Live across cycles                        |
+| Exhibition Industry Feedback               | Y4 exhibition, ≥3 industry guests         |
+| Closing-the-Loop Report                    | Mandatory — non-submission is a violation |
+| APAR (Annual Program Report)               | Gated on approved Cohort Tracking         |
 
 ---
 
@@ -98,14 +98,14 @@ You prepare forms only — you never approve other people's.
 
 **What you do:**
 
-| Form | Note |
-| :--- | :--- |
-| Assessment Budget | Fixed line items → straight to VPAA |
-| Endorsements | CARs, PLO summaries, CQI plans, APAR |
-| PLO Management | Exclusive — dean only |
-| Resource Monitoring | Budget spend + CQI implementation tracking |
-| Systemic Gap Report | On 3 consecutive failures → VPAA |
-| CAPA Plan | Structural fix, senior-leader owned, AQAU-monitored |
+| Form                | Note                                                |
+| :------------------ | :-------------------------------------------------- |
+| Assessment Budget   | Fixed line items → straight to VPAA                 |
+| Endorsements        | CARs, PLO summaries, CQI plans, APAR                |
+| PLO Management      | Exclusive — dean only                               |
+| Resource Monitoring | Budget spend + CQI implementation tracking          |
+| Systemic Gap Report | On 3 consecutive failures → VPAA                    |
+| CAPA Plan           | Structural fix, senior-leader owned, AQAU-monitored |
 
 ---
 
@@ -121,13 +121,13 @@ You prepare forms only — you never approve other people's.
 
 **What you do:**
 
-| Duty | Note |
-| :--- | :--- |
-| Approve forms on the chain | Verify, never create data |
-| Validate Closing-the-Loop / CAPA | Five conditions, hard-computed |
-| Cohort Tracking audit | Permanent accreditation evidence |
-| Cluster compilation confirm | Releases a graduation cluster |
-| Institutional Review record | You prepare, VPAA presides and approves |
+| Duty                             | Note                                    |
+| :------------------------------- | :-------------------------------------- |
+| Approve forms on the chain       | Verify, never create data               |
+| Validate Closing-the-Loop / CAPA | Five conditions, hard-computed          |
+| Cohort Tracking audit            | Permanent accreditation evidence        |
+| Cluster compilation confirm      | Releases a graduation cluster           |
+| Institutional Review record      | You prepare, VPAA presides and approves |
 
 You file, monitor, and receive — program data always comes from chairs and faculty.
 
@@ -145,17 +145,17 @@ You file, monitor, and receive — program data always comes from chairs and fac
 
 **What you do:**
 
-| Duty | Note |
-| :--- | :--- |
-| Final approval on everything | Last signature before institutional fact |
-| Archive approved forms | Sovereign archival authority |
-| Budget authorization | Deans' Assessment Budgets |
-| Systemic Gap / CAPA decisions | The escalation path |
-| Preside Institutional Review | With President, deans, AQAU |
-| Generate AI insights | VPAA-only |
+| Duty                          | Note                                     |
+| :---------------------------- | :--------------------------------------- |
+| Final approval on everything  | Last signature before institutional fact |
+| Archive approved forms        | Sovereign archival authority             |
+| Budget authorization          | Deans' Assessment Budgets                |
+| Systemic Gap / CAPA decisions | The escalation path                      |
+| Preside Institutional Review  | With President, deans, AQAU              |
+| Generate AI insights          | VPAA-only                                |
 
 You never prepare forms — you review, decide, generate insight, and archive.
 
 ---
 
-*Detail: field-level reference in [`JMCFI-WIN-OBE-Forms-Digitization-Reference.md`](JMCFI-WIN-OBE-Forms-Digitization-Reference.md) · workflow blueprint in [`FORMS_WORKFLOW_AND_VPAA_LIFECYCLE.md`](FORMS_WORKFLOW_AND_VPAA_LIFECYCLE.md).*
+_Detail: field-level reference in [`JMCFI-WIN-OBE-Forms-Digitization-Reference.md`](JMCFI-WIN-OBE-Forms-Digitization-Reference.md) · workflow blueprint in [`FORMS_WORKFLOW_AND_VPAA_LIFECYCLE.md`](FORMS_WORKFLOW_AND_VPAA_LIFECYCLE.md)._

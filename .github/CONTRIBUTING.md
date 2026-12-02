@@ -1,6 +1,6 @@
 # Contributing to OBELISK
 
-Development setup and workflow documentation. For a project overview, see the [README](README.md); for going live, see [DEPLOYMENT.md](DEPLOYMENT.md); for running your own instance, see [FORKING.md](FORKING.md); for live progress, see [`roadmap.md`](../system-docs/roadmap.md).
+Development setup and workflow documentation. For a project overview, see the [README](README.md); for going live, see [DEPLOYMENT.md](DEPLOYMENT.md); for running your own instance, see [FORKING.md](FORKING.md); for live progress, see [`ROADMAP.md`](../ROADMAP.md).
 
 ---
 

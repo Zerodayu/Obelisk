@@ -82,7 +82,7 @@ assessment_budget         -> Approved Assessment Budget
 clo_raw_data              -> Per-Student CLO Raw Data Sheet
 mid_cycle_attainment      -> Mid-Cycle CLO Attainment Summary
 resource_monitoring       -> Resource Acquisition and Implementation Monitoring
-peer_observation          -> Peer Observation Record
+peer_observation          -> Peer Observation Record (non-canonical legacy; not one of the 41-form xref forms)
 exhibition_feedback       -> Portfolio Exhibition Industry Feedback Record
 clo_perception_survey     -> CLO Achievement Perception Survey Tabulation
 course_assessment_report  -> Course Assessment Report (CAR)
@@ -104,11 +104,13 @@ institutional_review      -> Institutional Management Review Records
 action_taken              -> Action-Taken Record (At-Risk Students)
 ```
 
+**Canonical vs stable:** the 41 canonical xref forms are `MANUAL_FORMS` in `lib/forms/manual-catalog.ts`. This list is not exhaustive and includes stable non-canonical legacy codes (`peer_observation`, `exhibition_feedback`, `action_taken`, `target_setting_matrix`, `assessment_budget`, `stakeholder_consultation`, `resource_monitoring`, …) with approval routes/screens but no xref layout.
+
 **Not-yet-developed forms** (portfolio/consolidation/specialty schedules; no field structure defined yet) have **no stable code** — represent them as titles/topics only, and do not fabricate values.
 
 ## Build Priority
 
-**Backend-first strategy:** the whole backend is built and stabilized before any frontend work resumes (frontend work is consolidated in `../../system-docs/roadmap.md` under a deferred section). When implementing forms incrementally, follow this order (rationale in `SYSTEM-DESIGN.md`):
+**Backend-first strategy:** the whole backend is built and stabilized before any frontend work resumes (frontend work is consolidated in `../../ROADMAP.md` under a deferred section). When implementing forms incrementally, follow this order (rationale in `SYSTEM-DESIGN.md`):
 
 0. **Foundation/stabilization** — `tsconfig` fix (moduleResolution `bundler`), `typecheck`/`lint`/`test` scripts, bun:test harness, shared validators (≥70% floor, `direct×0.70 + indirect×0.30`, 6-category root-cause enum), `forms` module, python-server ingest client.
 1. `clo_raw_data` (per-student raw data entry — everything rolls up from here)

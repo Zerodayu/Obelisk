@@ -3,7 +3,7 @@
 > Live progress tracker for the OBELISK platform (JMCFI OBE system).
 > Services: `backend` (Elysia/Prisma), `frontend` (Next.js 16), `python-server` (FastAPI ETL/analytics).
 > Domain reference: `JMCFI-WIN-OBE-Forms-Digitization-Reference.md`.
-> Architecture & ownership: `apps/backend/SYSTEM-DESIGN.md`, `apps/frontend/SYSTEM-DESIGN.md`, `apps/python-server/SYSTEM-DESIGN.md`.
+> Architecture & ownership: root `SYSTEM-DESIGN.md`.
 
 Legend: `[ ]` pending · `[~]` in progress · `[x]` done. Update the box when a task is truly done (including verification).
 
@@ -211,6 +211,7 @@ Purpose: compile finished cohorts into compact, permanent, read-only snapshots t
 - [x] Form frame — `reui/frame.tsx`, `reui/badge.tsx`, `reui/filters.tsx`
 - [ ] `components/obe/` primitives — status badge, I-P-D selector, cohort selector, root-cause selector, Bloom's selector, rubric scale, Likert scale, loop-status badge, header/footer blocks, row-editor table (**not built as a package — screens inline these today**; shared pieces that do exist: `reui/frame|badge`, `ui/status`, `ui/form-select` + academic selects, `lib/constants/obe.ts`)
 - [x] Canonical manual-form catalog — **Done (2026-11-29):** all 41 cross-reference forms have separate title-based layouts and edit routes; catalog forms without a bespoke computed screen use `/forms/manual/[code]`; filed records open inline on the owning form route with `?submission=<id>`; sidebar separates Forms, Tools, and Supporting Records. Existing aggregate survey codes remain readable while new instruments have separate codes. Bespoke filed/edit views hydrate module payloads and overlay descriptor-owned edits from `formData.__manual`; portfolio scoring defaults to the manual's 10-point scale and computes attainment/level.
+- [x] Form rendering + hydration sync (2026-12-03): preparer roles render as alternatives not approval steps (`responsiblePartyLabel`); role-name fields (`dean`/`programChair`/`aqau`/`vpaa`) use filtered user dropdowns; carried `↪ Fxx` values seed once + role-name signatures refresh on load (`PUT` best-effort); legacy non-xref submissions render strict via `genericFiledLayout`; raw DB ids removed from form/PDF/evidence displays (only plumbing keys filtered); `seed-demo` seeds a returned CAR bound to a real class section + computation run; docs synced.
 
 ### Form screens — Phases 0–5 (13 forms, all fully built)
 

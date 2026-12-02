@@ -94,4 +94,4 @@ These are hardcoded to the original institution — adjust them to taste (all sa
 
 1. [`CONTRIBUTING.md`](CONTRIBUTING.md) — env setup, running the services, quality checks, dev mode.
 2. [`DEPLOYMENT.md`](DEPLOYMENT.md) — self-hosted Docker stack on your VPS (remember your own `.env.keys` if you chose Option A).
-3. [`system-docs/roadmap.md`](../system-docs/roadmap.md) — what's built and what's still pending.
+3. [`ROADMAP.md`](../ROADMAP.md) — what's built and what's still pending.

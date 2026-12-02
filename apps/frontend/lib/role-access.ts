@@ -407,7 +407,7 @@ export const FORM_ACCESS: Record<string, FormAccessRoute> = {
 		preparers: ["dean"],
 		chain: ["vpaa"],
 	},
-	// --- ACT / at-risk intervention (client requirement, see system-docs/roadmap.md) ---
+	// --- ACT / at-risk intervention (client requirement, see ROADMAP.md) ---
 	action_taken: {
 		preparers: ["faculty", "program_chair"],
 		chain: ["program_chair", "dean", "aqau", "vpaa"],

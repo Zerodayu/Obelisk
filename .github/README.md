@@ -32,7 +32,7 @@ Each service has its own README and agent guide with deeper details:
 | [`FORKING.md`](FORKING.md) | Forking — starting your own instance for a different institution (fresh keys, env, branding). |
 | [`system-docs/`](../system-docs/README.md) | Project docs — roadmap, testing results, domain reference, architecture audits. |
 
-> **Note:** The project is under active development (backend-first). See [`roadmap.md`](../system-docs/roadmap.md) for what is built and what is pending, and the [`JMCFI-WIN-OBE Forms Digitization Reference`](../system-docs/JMCFI-WIN-OBE-Forms-Digitization-Reference.md) for the domain model.
+> **Note:** The project is under active development (backend-first). See [`ROADMAP.md`](../ROADMAP.md) for what is built and what is pending, and the [`JMCFI-WIN-OBE Forms Digitization Reference`](../system-docs/JMCFI-WIN-OBE-Forms-Digitization-Reference.md) for the domain model.
 
 ---
 

@@ -66,7 +66,7 @@ db-generate:
 db-seed:
     @just _bun apps/backend db:seed
 
-# seed the dev-only demo dataset that makes every dashboard graph render: demo terms, 24 students, class records/attainment runs, roll-up + CQI + PLAN submissions, approval chains, uploads, audit logs, AI statuses and an archived cluster. Run `just db-seed` first; only `demo-*` rows are reset. The PLO attainment chart needs python-server, so view it with `just dev` (not `just dev-backend`).
+# seed the dev-only demo dataset that makes every dashboard graph render: demo terms, 40 demo students, class records/attainment runs, roll-up + CQI + PLAN submissions, approval chains, uploads, audit logs, AI statuses and an archived cluster. Run `just db-seed` first; only `demo-*` rows are reset. The PLO attainment chart needs python-server, so view it with `just dev` (not `just dev-backend`).
 [group('setup')]
 db-seed-demo:
     @just _bun apps/backend db:seed-demo
