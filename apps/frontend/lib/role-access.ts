@@ -238,8 +238,7 @@ export const FORM_ACCESS: Record<string, FormAccessRoute> = {
 	// --- CHECK / roll-up chain ---
 	course_assessment_report: {
 		preparers: ["faculty"],
-		chain: ["program_chair"],
-		filers: ["aqau"],
+		chain: ["program_chair", "dean", "aqau", "vpaa"],
 	},
 	clo_attainment_summary: {
 		preparers: ["faculty"],
@@ -247,8 +246,7 @@ export const FORM_ACCESS: Record<string, FormAccessRoute> = {
 	},
 	plo_attainment_summary: {
 		preparers: ["program_chair"],
-		chain: ["dean"],
-		filers: ["aqau"],
+		chain: ["program_chair", "dean", "aqau", "vpaa"],
 	},
 	cohort_tracking: {
 		preparers: ["program_chair", "faculty"],

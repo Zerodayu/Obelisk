@@ -616,7 +616,7 @@ export const courseAssessmentReportLayout: FormLayout = {
 		{ label: "Retention", value: "5 years" },
 	],
 	approval:
-		"Program Chair accepts or returns. Dean written approval is needed only for a deadline extension.",
+		"Full canonical ladder: Program Chair → Dean → AQAU → VPAA; AQAU receives. Dean written approval is still needed for a deadline extension.",
 	purpose:
 		"Consolidate CLO attainment by assessment type and cohort, identify at-risk students and below-benchmark CLOs, and document course-level CQI and indirect evidence.",
 	sections: [
@@ -1583,7 +1583,8 @@ export const ploAttainmentSummaryLayout: FormLayout = {
 		{ label: "Deadline", value: "4 weeks post-term" },
 		{ label: "Retention", value: "5 years" },
 	],
-	approval: "Dean receipt.",
+	approval:
+		"Full canonical ladder: Program Chair → Dean → AQAU → VPAA; AQAU receives. Program Chair's own rung is removed for a chair submission.",
 	purpose:
 		"Consolidate program PLO attainment, assess benchmark and data completeness, and summarize results and required follow-up.",
 	sections: [

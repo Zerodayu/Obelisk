@@ -20,7 +20,7 @@ const db = await isDbReachable();
  * Uses three registered form codes so routing is derived from
  * `lib/forms/approval-routes.ts` + `lib/forms/form-tags.ts`:
  *  - `clo_raw_data`            → preparers [faculty, program_chair], digital receipt by program_chair
- *  - `course_assessment_report` → preparers [faculty], chain [program_chair], AQAU filing-only
+ *  - `course_assessment_report` → preparers [faculty], chain [program_chair, dean, aqau, vpaa]
  *  - `stakeholder_consultation` → legacy multi-step chain [program_chair → dean → aqau → vpaa]
  */
 const RAW_DATA_CODE = "clo_raw_data";
@@ -264,11 +264,14 @@ describe.skipIf(!db)("forms service (integration)", () => {
 			);
 			expect(submitted.status).toBe("submitted");
 			expect(submitted.currentApproverRole).toBe("program_chair");
-			// Derived from the registry — the CAR stops at Program Chair review.
+			// Derived from the registry — CAR uses the full canonical ladder.
 			expect(submitted.formType.code).toBe(CAR_CODE);
-			expect(submitted.approvalSteps).toHaveLength(1);
+			expect(submitted.approvalSteps).toHaveLength(4);
 			expect(submitted.approvalSteps.map((s) => s.approverRole)).toEqual([
 				"program_chair",
+				"dean",
+				"aqau",
+				"vpaa",
 			]);
 			expect(submitted.approvalSteps[0].approverRole).toBe("program_chair");
 			expect(submitted.approvalSteps[0].sequenceNo).toBe(1);
@@ -396,12 +399,39 @@ describe.skipIf(!db)("forms service (integration)", () => {
 				"system_admin",
 				{ decision: "approved", comment: "looks good" },
 			);
-			// Chair is the CAR's final digital step; AQAU receives a filed copy.
-			const approved = chairApproved;
+			expect(chairApproved.currentApproverRole).toBe("dean");
+			await submissionService.decide(
+				draft.id,
+				"dean",
+				IDS.other,
+				"system_admin",
+				{
+					decision: "approved",
+				},
+			);
+			await submissionService.decide(
+				draft.id,
+				"aqau",
+				IDS.other,
+				"system_admin",
+				{
+					decision: "approved",
+				},
+			);
+			// VPAA is the CAR's final digital step; AQAU also receives a filed copy.
+			const approved = await submissionService.decide(
+				draft.id,
+				"vpaa",
+				IDS.other,
+				"system_admin",
+				{ decision: "approved" },
+			);
 			expect(approved.status).toBe("approved");
 			expect(approved.currentApproverRole).toBeNull();
-			expect(approved.approvalSteps).toHaveLength(1);
-			expect(approved.approvalSteps[0].decision).toBe("approved");
+			expect(approved.approvalSteps).toHaveLength(4);
+			expect(
+				approved.approvalSteps.every((s) => s.decision === "approved"),
+			).toBe(true);
 			expect(approved.approvalSteps[0].comment).toBe("looks good");
 			expect(approved.approvalSteps[0].approver).toEqual({
 				id: IDS.other,

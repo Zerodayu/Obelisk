@@ -76,7 +76,7 @@ To avoid re-entering the same data on several forms, table cells that repeat dat
 | F22 | Exit Interview Tabulation | Program Office | Dean (notes) |
 | F23 | Course Assessment Report (CAR) | Faculty | PC (accepts or returns) |
 | F24 | Per-Student PLO Attainment Profile | PC | Dean (reviews) |
-| F25 | PLO Attainment Summary | PC | Dean (receives) |
+| F25 | PLO Attainment Summary | PC | Full canonical ladder: PC → Dean → AQAU → VPAA; AQAU receives |
 | F26 | Cohort PLO Tracking | PC | Dean (reviews) |
 | F27 | PLO Attainment Report with Gap Analysis | PC | VPAA (notes) |
 | F28 | CQI Action Plan | PC | Dean (approves) |
@@ -1111,8 +1111,8 @@ Table for each of: Strengths, Improvements, OJT Experience, Suggestions, Plans
 
 ## WIN-OBE-F23 — Course Assessment Report (CAR): CLO Attainment per Assessment Type
 
-> **Submitted by:** Faculty → Program Chair → AQAU. One per course per semester, within 10 working days post-term.
-> **Approval depth:** Program Chair accepts or returns. Dean written approval is needed only for a deadline extension.
+> **Submitted by:** Faculty → Program Chair → Dean → AQAU → VPAA. One per course per semester, within 10 working days post-term.
+> **Approval depth:** Full canonical ladder: Program Chair → Dean → AQAU → VPAA; AQAU receives. Dean written approval is still needed for a deadline extension.
 
 **Phase:** CHECK · **Evidence:** Direct · **Retention:** 5 years
 **Data completeness:** ☐≥60% met ☐Not met (CAR not finalized; recovery plan filed with AQAU)
@@ -1233,8 +1233,8 @@ No. Flagged · Intervention Initiated ☐Yes ☐No · PC Notes
 
 ## WIN-OBE-F25 — PLO Attainment Summary (Program Level)
 
-> **Submitted by:** Program Chair → Dean → AQAU.
-> **Approval depth:** Dean receipt.
+> **Submitted by:** Program Chair → Dean → AQAU → VPAA; Program Chair's own rung is removed for a chair submission.
+> **Approval depth:** Full canonical ladder: Program Chair → Dean → AQAU → VPAA; AQAU receives. Program Chair's own rung is removed for a chair submission.
 
 **Phase:** CHECK · **Evidence:** Direct · **Deadline:** 4 weeks post-term · **Retention:** 5 years
 **Benchmark:** ≥70%. Completeness: PLOs with ≥60% of mapped CLOs having data: __ of __ ☐Met ☐Not met

@@ -53,7 +53,7 @@ Below is the complete inventory of the 28 manual forms plus the client-mandated 
 | **F12** | CLO Achievement Perception Survey | `clo_perception_survey` | DO/CHECK | 5 Years | `program_chair`, `faculty` | `['program_chair', 'dean', 'aqau', 'vpaa']` | Student indirect Likert survey; flags divergence $\ge 20$ pts vs direct. |
 | **F13** | Course Assessment Report (CAR) | `course_assessment_report` | CHECK | 5 Years | `faculty` | `['program_chair', 'dean', 'aqau', 'vpaa']` | Central 7-part operational hub combining exams, rubrics, tasks, CQI. |
 | **F14** | CLO Attainment Summary (Full Term) | `clo_attainment_summary` | CHECK | 5 Years | `faculty` | `['program_chair', 'dean', 'aqau', 'vpaa']` | Consolidates section-level CLO performance by year cohort. |
-| **F15** | PLO Attainment Summary (Program Level) | `plo_attainment_summary` | CHECK | 5 Years | `program_chair` | `['dean', 'aqau', 'vpaa']` | Formula 7A rollup linking database CLO-PLO mappings. |
+| **F15** | PLO Attainment Summary (Program Level) | `plo_attainment_summary` | CHECK | 5 Years | `program_chair` | `['program_chair', 'dean', 'aqau', 'vpaa']` (chair's own rung removed on submit) | Formula 7A rollup linking database CLO-PLO mappings. |
 | **F16** | Cohort CLO/PLO Attainment Tracking Sheet | `cohort_tracking` | CHECK | Permanent | `program_chair` | `['aqau', 'vpaa']` | Longitudinal 4-year cohort matrix with automated trend arrows. |
 | **F17** | Student Exit Survey Tabulation | `student_exit_survey` | CHECK | 5 Years | `program_chair`, `faculty` | `['program_chair', 'dean', 'aqau', 'vpaa']` | End-of-term student indirect rating across all PLOs by cohort. |
 | **F18** | Portfolio Assessment Record | `portfolio_assessment_record` | CHECK | 5 Years | `faculty`, `program_chair` | `['aqau', 'vpaa']` | Faculty + Industry panel scoring for Y1–Y4 portfolio milestones. |
@@ -105,7 +105,7 @@ flowchart TD
     subgraph PHASE3["3. CHECK (Rollups & Evaluation)"]
         F13["F13: Course Assessment Report (CAR)\n(Faculty \u2192 Chair \u2192 Dean \u2192 AQAU)"]
         F14["F14: Full-Term CLO Summary\n(Faculty \u2192 Chair)"]
-        F15["F15: Program PLO Summary\n(Chair \u2192 Dean \u2192 AQAU)"]
+        F15["F15: Program PLO Summary\n(Chair \u2192 Dean \u2192 AQAU \u2192 VPAA)"]
         F16["F16: Longitudinal Cohort Tracking\n(Chair \u2192 AQAU)"]
         F17["F17: Exit Survey Tabulation\n(Office \u2192 Chair)"]
         F18["F18: Portfolio Assessment\n(Panel \u2192 AQAU)"]

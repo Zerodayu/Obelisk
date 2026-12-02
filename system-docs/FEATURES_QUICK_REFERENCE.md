@@ -26,7 +26,7 @@ Purpose, usage, and expected result for each faculty-, Program-Chair-, Dean-, AQ
 
 - **Purpose:** The term-level hub that consolidates attainment into 7 parts.
 - **How to use:** Generate it from your upload (parts 2–4 auto-fill), complete the editable parts (1, 5, 6, 7), then submit.
-- **Expected result:** The CAR routes Faculty → Program Chair, with AQAU filing-only (not the full chair→dean→AQAU→VPAA ladder), and its data feeds the CLO/PLO roll-ups.
+- **Expected result:** The CAR routes Faculty → Program Chair → Dean → AQAU → VPAA, and its data feeds the CLO/PLO roll-ups.
 
 ### Action-Taken Record (`/forms/cqi/action-taken`)
 

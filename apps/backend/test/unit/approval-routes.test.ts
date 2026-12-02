@@ -103,12 +103,12 @@ describe("approval routes registry", () => {
 		}
 		expect(approvalRouteFor("curriculum_map").chain).toEqual([]);
 		expect(approvalRouteFor("curriculum_map").filingRoles).toEqual(["aqau"]);
-		expect(approvalRouteFor("course_assessment_report").chain).toEqual([
-			"program_chair",
-		]);
-		expect(approvalRouteFor("course_assessment_report").filingRoles).toEqual([
-			"aqau",
-		]);
+		expect(approvalRouteFor("course_assessment_report").chain).toEqual(
+			APPROVAL_CHAIN,
+		);
+		expect(
+			approvalRouteFor("course_assessment_report").filingRoles ?? [],
+		).not.toContain("aqau");
 		expect(DEFAULT_APPROVAL_ROUTE.chain).toEqual(APPROVAL_CHAIN);
 	});
 
@@ -139,9 +139,6 @@ describe("approval routes registry", () => {
 
 	it("stops each manual chain at its stated digital approval depth", () => {
 		expect(approvalRouteFor("clo_raw_data").chain).toEqual(["program_chair"]);
-		expect(approvalRouteFor("course_assessment_report").chain).toEqual([
-			"program_chair",
-		]);
 		expect(approvalRouteFor("assessment_budget").chain).toEqual(["vpaa"]);
 		expect(approvalRouteFor("annual_program_report").chain).toEqual([
 			"dean",

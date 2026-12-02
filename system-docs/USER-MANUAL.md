@@ -53,7 +53,7 @@ Annual Report → Institutional Review (VPAA + President)
 | :------------------------------------------------- | :------------------------------------------------------------------------------ |
 | Class-record upload                                | The foundation — no upload, no downstream data                                  |
 | Mid-Cycle Summary                                  | Term snapshot + at-risk watchlist → Program Chair                               |
-| CAR (Course Assessment Report)                     | The hub — Faculty → Chair; AQAU receives (not full chair→dean→AQAU→VPAA ladder) |
+| CAR (Course Assessment Report)                     | The hub — Faculty → Chair → Dean → AQAU → VPAA; AQAU receives |
 | Action-Taken Record                                | Clears at-risk flags only after final approval                                  |
 | CLO Attainment Summary                             | Full-term CLOs per cohort                                                       |
 | Peer Observation / Perception Survey / Exit Survey | Surveys before grades are released                                              |

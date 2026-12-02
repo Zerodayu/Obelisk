@@ -180,10 +180,10 @@ export const APPROVAL_ROUTES: Record<string, ApprovalRoute> = {
 
 	// --- CHECK / roll-up chain -------------------------------------------------
 	course_assessment_report: {
-		// "Faculty → Program Chair → AQAU"
+		// NOTE: product request overrides the manual's Chair-only depth —
+		// "Faculty → Program Chair → AQAU" becomes the full canonical ladder.
 		preparerRoles: ["faculty"],
-		chain: ["program_chair"],
-		filingRoles: ["aqau"],
+		chain: APPROVAL_CHAIN,
 	},
 	clo_attainment_summary: {
 		// "Faculty → Program Chair"
@@ -191,10 +191,10 @@ export const APPROVAL_ROUTES: Record<string, ApprovalRoute> = {
 		chain: ["program_chair"],
 	},
 	plo_attainment_summary: {
-		// "Program Chair → Dean → AQAU"
+		// NOTE: product request overrides the manual's Dean-only depth —
+		// "Program Chair → Dean → AQAU" becomes the full canonical ladder.
 		preparerRoles: ["program_chair"],
-		chain: ["dean"],
-		filingRoles: ["aqau"],
+		chain: APPROVAL_CHAIN,
 	},
 	cohort_tracking: {
 		// "Program Chair → AQAU" — faculty co-prepare (scoped to their program),
