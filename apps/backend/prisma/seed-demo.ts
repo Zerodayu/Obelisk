@@ -269,12 +269,24 @@ async function main() {
 	});
 	await prisma.peo.deleteMany({ where: { id: { startsWith: DEMO_PREFIX } } });
 	// NOTE: second demo program (multi-program view) rows.
-	await prisma.enrollment.deleteMany({ where: { classSectionId: `${DEMO_PREFIX}section-2` } });
-	await prisma.cloAttainment.deleteMany({ where: { classSectionId: `${DEMO_PREFIX}section-2` } });
-	await prisma.computationRun.deleteMany({ where: { scope: `${DEMO_PREFIX}section-2` } });
-	await prisma.student.deleteMany({ where: { id: { startsWith: `${DEMO_PREFIX}student-bs-` } } });
-	await prisma.cloToPloMap.deleteMany({ where: { cloId: { startsWith: `${DEMO_PREFIX}clo-2-` } } });
-	await prisma.clo.deleteMany({ where: { id: { startsWith: `${DEMO_PREFIX}clo-2-` } } });
+	await prisma.enrollment.deleteMany({
+		where: { classSectionId: `${DEMO_PREFIX}section-2` },
+	});
+	await prisma.cloAttainment.deleteMany({
+		where: { classSectionId: `${DEMO_PREFIX}section-2` },
+	});
+	await prisma.computationRun.deleteMany({
+		where: { scope: `${DEMO_PREFIX}section-2` },
+	});
+	await prisma.student.deleteMany({
+		where: { id: { startsWith: `${DEMO_PREFIX}student-bs-` } },
+	});
+	await prisma.cloToPloMap.deleteMany({
+		where: { cloId: { startsWith: `${DEMO_PREFIX}clo-2-` } },
+	});
+	await prisma.clo.deleteMany({
+		where: { id: { startsWith: `${DEMO_PREFIX}clo-2-` } },
+	});
 	await prisma.course.deleteMany({ where: { id: `${DEMO_PREFIX}course-2` } });
 	await prisma.program.deleteMany({ where: { id: `${DEMO_PREFIX}program-2` } });
 
@@ -349,7 +361,8 @@ async function main() {
 			const cloIndex = Number(clo.code.replace("CLO", "")) - 1;
 			const first = program.plos[cloIndex % program.plos.length];
 			const second = program.plos[(cloIndex * 5 + 7) % program.plos.length];
-			const heavy = cloIndex % 5 === 0 || cloIndex % 5 === 2 || cloIndex % 5 === 4;
+			const heavy =
+				cloIndex % 5 === 0 || cloIndex % 5 === 2 || cloIndex % 5 === 4;
 			const mappings: Array<{
 				id: string;
 				cloId: string;
@@ -639,7 +652,12 @@ async function main() {
 	for (const row of secondTargetRows) {
 		await prisma.ploTargetRow.update({
 			where: { id: row.id },
-			data: { y1TargetPct: 70, y2TargetPct: 70, y3TargetPct: 70, y4TargetPct: 70 },
+			data: {
+				y1TargetPct: 70,
+				y2TargetPct: 70,
+				y3TargetPct: 70,
+				y4TargetPct: 70,
+			},
 		});
 	}
 	await prisma.formSubmission.update({
@@ -784,19 +802,20 @@ async function main() {
 	// NOTE: approve the matrix and give every course/CLO a target, so the CQI
 	// report reads F04 targets instead of falling back to the 70% floor.
 	await prisma.courseCloTargetRow.createMany({
-		data: Object.values(DEMO_COURSE_BY_YEAR).flatMap((courseCode, courseIndex) =>
-			DEMO_CLO_CODES.map((cloCode, cloIndex) => ({
-				id: `${DEMO_PREFIX}course-target-${courseIndex}-${cloIndex}`,
-				targetSettingMatrixId: targetDraft.draft.id,
-				courseCode,
-				cloCode,
-				// NOTE: unique per matrix row; the report reads targets, not order.
-				sortOrder: courseIndex * DEMO_CLO_CODES.length + cloIndex,
-				y1TargetPct: 72 + (cloIndex % 3),
-				y2TargetPct: 74 + (cloIndex % 3),
-				y3TargetPct: 76 + (cloIndex % 3),
-				y4TargetPct: 78 + (cloIndex % 3),
-			})),
+		data: Object.values(DEMO_COURSE_BY_YEAR).flatMap(
+			(courseCode, courseIndex) =>
+				DEMO_CLO_CODES.map((cloCode, cloIndex) => ({
+					id: `${DEMO_PREFIX}course-target-${courseIndex}-${cloIndex}`,
+					targetSettingMatrixId: targetDraft.draft.id,
+					courseCode,
+					cloCode,
+					// NOTE: unique per matrix row; the report reads targets, not order.
+					sortOrder: courseIndex * DEMO_CLO_CODES.length + cloIndex,
+					y1TargetPct: 72 + (cloIndex % 3),
+					y2TargetPct: 74 + (cloIndex % 3),
+					y3TargetPct: 76 + (cloIndex % 3),
+					y4TargetPct: 78 + (cloIndex % 3),
+				})),
 		),
 	});
 	await prisma.formSubmission.update({
@@ -850,7 +869,8 @@ async function main() {
 						"Assessment items over-weight memorization; rubrics lack application-level tasks.",
 					recommendedStructuralResponse:
 						"Redesign CLO1 assessments to include application tasks; pilot in the next term.",
-					capaPlanOutline: "Draft CAPA plan referencing this systemic gap report.",
+					capaPlanOutline:
+						"Draft CAPA plan referencing this systemic gap report.",
 					signatures: { preparedBy: "dean" },
 				};
 			case "capa_plan":
@@ -880,13 +900,13 @@ async function main() {
 					programReviews: [
 						{
 							program: "BSIT",
-							highlights: "CLO2 and CLO4 met the 70% benchmark across all cohorts.",
-							concerns: "CLO1 and CLO3 remain below benchmark for three cycles.",
+							highlights:
+								"CLO2 and CLO4 met the 70% benchmark across all cohorts.",
+							concerns:
+								"CLO1 and CLO3 remain below benchmark for three cycles.",
 						},
 					],
-					cqiCompletions: [
-						{ cqiEntry: "CQI-001", status: "completed" },
-					],
+					cqiCompletions: [{ cqiEntry: "CQI-001", status: "completed" }],
 					decisions: {
 						decision1: "Approve the CAPA plan for CLO1 redesign.",
 						decision2: "Schedule a follow-up review next term.",
@@ -909,6 +929,12 @@ async function main() {
 		);
 		const submissionId = `${DEMO_PREFIX}submission-${index + 1}`;
 		const createdAt = daysAgo(MIXED_SUBMISSIONS.length - index);
+		// NOTE: a returned CAR needs a real bound section + run so `/car/:id`
+		// re-derives parts 2–4 and hydration has class-section sources.
+		const carRun =
+			item.code === "course_assessment_report"
+				? sectionRuns.find((run) => run.termId === latestTerm.id)
+				: undefined;
 
 		await prisma.formSubmission.create({
 			data: {
@@ -916,6 +942,7 @@ async function main() {
 				formTypeId,
 				programId: program.id,
 				termId: latestTerm.id,
+				classSectionId: carRun?.sectionId ?? null,
 				submittedByUserId: userIdByRole.get(item.preparer)!,
 				status: item.status,
 				currentApproverRole: currentApproverRole as ApproverRole | null,
@@ -925,6 +952,7 @@ async function main() {
 						term: `${latestTerm.schoolYear} ${latestTerm.semester}`,
 						preparedBy: item.preparer,
 					},
+					...(carRun?.runId ? { computationRunId: carRun.runId } : {}),
 					...demoExtraFormData(item.code),
 				},
 				createdAt,
