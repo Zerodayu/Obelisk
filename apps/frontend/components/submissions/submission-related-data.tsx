@@ -3,10 +3,10 @@
 import { ChevronDownIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { FormLayoutView } from "@/components/forms/form-layout";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/lib/api-client";
-
-import { SubmissionValue } from "./submission-value";
+import { genericFiledLayout } from "@/lib/forms/layouts/generic";
 
 /**
  * Fetches the form's own GET-by-id endpoint (the same data the form screen
@@ -116,9 +116,11 @@ export function SubmissionRelatedData({
 					Form content could not be loaded.
 				</p>
 			) : open ? (
-				<div className="text-sm">
-					<SubmissionValue value={data} />
-				</div>
+				<FormLayoutView
+					data={data}
+					layout={genericFiledLayout("Form content", data)}
+					strict
+				/>
 			) : null}
 		</section>
 	);

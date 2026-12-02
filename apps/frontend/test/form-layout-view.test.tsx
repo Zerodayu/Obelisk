@@ -163,4 +163,24 @@ describe("filed form layout", () => {
 		expect(html).toContain("CLO1 · 1");
 		expect(html).toContain("D / CLO1");
 	});
+
+	it("hides database ids from the diagnostic extra-data list", () => {
+		const layout: FormLayout = {
+			title: "Extra data",
+			sections: [{ title: "Details" }],
+		};
+		const html = renderToStaticMarkup(
+			<FormLayoutView
+				data={{
+					formSubmissionId: "sub-123",
+					nested: { computationRunId: "run-456", note: "keep me" },
+				}}
+				layout={layout}
+			/>,
+		);
+
+		expect(html).not.toContain("sub-123");
+		expect(html).not.toContain("run-456");
+		expect(html).toContain("keep me");
+	});
 });

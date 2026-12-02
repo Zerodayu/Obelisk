@@ -1,10 +1,12 @@
-import { layoutForCode } from "@/lib/forms/layouts";
+import { layoutForCode, type FormLayout } from "@/lib/forms/layouts";
 import { applyManualData } from "@/lib/forms/manual-data";
 import {
 	type SourceValues,
+	buildSignatureNames,
 	buildSourceSeed,
 	deletePath,
-	signatureSeedPaths,
+	getPath,
+	signatureNamePaths,
 } from "@/lib/forms/source-hydration";
 import type { FormSubmissionRecord } from "@/lib/store/atoms/forms";
 import { actionApi } from "@/server/api-client";
@@ -35,7 +37,7 @@ async function sourceValuesFor(
 	};
 
 	try {
-		const [entities, sections, roleNames] = await Promise.all([
+		const [entities, sections, roleNames, departments] = await Promise.all([
 			actionApi.get<{
 				clos: Array<{ code: string; description: string }>;
 				plos: Array<{ code: string; description: string }>;
@@ -59,7 +61,18 @@ async function sourceValuesFor(
 				aqau: string[];
 				vpaa: string[];
 			}>("/auth/role-names"),
+			submission.program?.departmentId
+				? actionApi.get<Array<{ id: string; name: string }>>(
+						"/academic/departments",
+					)
+				: Promise.resolve([]),
 		]);
+		const department = departments.find(
+			(item) => item.id === submission.program?.departmentId,
+		)?.name;
+		values.department = department;
+		values.college = department;
+		// TODO: counts have no canonical endpoint; carried columns stay blank until a source form supplies them.
 		values.dean =
 			roleNames.deans.find(
 				(item) => item.departmentId === submission.program?.departmentId,
@@ -80,15 +93,51 @@ async function sourceValuesFor(
 			values.section = section.sectionCode;
 			values.facultyName = section.faculty?.name ?? undefined;
 		}
-	} catch {
+	} catch (error) {
 		// NOTE: reference lookups are best-effort; other carried values still seed.
+		console.warn(
+			`form hydration: reference lookup failed for ${submission.id}`,
+			error,
+		);
 	}
 	return values;
 }
 
+/** One-shot carried snapshot from source submissions visible to the caller. */
+async function carriedSeed(
+	submission: SubmissionWithSources,
+	layout: FormLayout,
+	values: SourceValues,
+): Promise<Record<string, unknown>> {
+	const rows = await actionApi.get<
+		Array<{
+			formType?: { code?: string };
+			programId?: string | null;
+			termId?: string | null;
+			formData?: unknown;
+		}>
+	>("/forms?scope=visible");
+	const sourcePayloads: Record<string, unknown> = {};
+	for (const row of rows) {
+		const sourceCode = row.formType?.code;
+		if (!sourceCode) continue;
+		if (
+			submission.programId &&
+			row.programId &&
+			row.programId !== submission.programId
+		)
+			continue;
+		if (submission.termId && row.termId && row.termId !== submission.termId)
+			continue;
+		if (!sourcePayloads[sourceCode])
+			sourcePayloads[sourceCode] = row.formData ?? {};
+	}
+	return buildSourceSeed(layout, values, sourcePayloads);
+}
+
 /**
- * Build + persist the carried-value snapshot once for any form, from canonical
- * DB values and the newest matching source submissions visible to the caller.
+ * Seed carried values once, then refresh role-name signatures on every load.
+ * Only paths this module wrote are replaced; user-typed edits stay.
  */
 async function seedFormSnapshot(
 	submission: SubmissionWithSources,
@@ -98,36 +147,24 @@ async function seedFormSnapshot(
 	if (!code || !layout || submission.formData == null)
 		return submission.formData;
 	const existing = submission.formData as Record<string, unknown>;
-	if (existing.__sourcesSeeded) return submission.formData;
 
 	try {
-		const rows = await actionApi.get<
-			Array<{
-				formType?: { code?: string };
-				programId?: string | null;
-				termId?: string | null;
-				formData?: unknown;
-			}>
-		>("/forms?scope=visible");
-		const sourcePayloads: Record<string, unknown> = {};
-		for (const row of rows) {
-			const sourceCode = row.formType?.code;
-			if (!sourceCode) continue;
-			if (
-				submission.programId &&
-				row.programId &&
-				row.programId !== submission.programId
-			)
-				continue;
-			if (submission.termId && row.termId && row.termId !== submission.termId)
-				continue;
-			if (!sourcePayloads[sourceCode])
-				sourcePayloads[sourceCode] = row.formData ?? {};
-		}
-
 		const values = await sourceValuesFor(submission);
-		const seed = buildSourceSeed(layout, values, sourcePayloads);
-		const signaturePaths = signatureSeedPaths(layout, values);
+		const namePaths = signatureNamePaths(layout);
+		const nameSeed = buildSignatureNames(layout, values);
+		const nameValues: Record<string, unknown> = {};
+		for (const path of namePaths) {
+			const value = getPath(nameSeed, path);
+			if (value !== undefined) nameValues[path] = value;
+		}
+		const previousPaths = Array.isArray(existing.__sourceSignatureKeys)
+			? (existing.__sourceSignatureKeys as string[])
+			: [];
+		const previousValues =
+			existing.__sourceSignatureNames &&
+			typeof existing.__sourceSignatureNames === "object"
+				? (existing.__sourceSignatureNames as Record<string, unknown>)
+				: {};
 		const currentManual =
 			existing.__manual && typeof existing.__manual === "object"
 				? ({ ...(existing.__manual as Record<string, unknown>) } as Record<
@@ -135,20 +172,47 @@ async function seedFormSnapshot(
 						unknown
 					>)
 				: {};
-		// NOTE: only names we previously hydrated get replaced — user-typed edits stay.
-		const previousPaths = Array.isArray(existing.__sourceSignatureKeys)
-			? (existing.__sourceSignatureKeys as string[])
-			: [];
-		for (const path of previousPaths) deletePath(currentManual, path);
+		// NOTE: refresh only names still holding the value we wrote — a typed
+		// edit wins. Old key lists also carry dates/designations; leave those.
+		for (const path of previousPaths) {
+			if (
+				namePaths.includes(path) &&
+				Object.hasOwn(previousValues, path) &&
+				getPath(currentManual, path) === previousValues[path]
+			)
+				deletePath(currentManual, path);
+		}
+		let seed = nameSeed;
+		if (!existing.__sourcesSeeded) {
+			seed = { ...(await carriedSeed(submission, layout, values)), ...seed };
+		}
+		const manual = { ...seed, ...currentManual };
+		const unchanged =
+			existing.__sourcesSeeded === true &&
+			JSON.stringify(manual) === JSON.stringify(existing.__manual ?? {}) &&
+			JSON.stringify(namePaths) === JSON.stringify(previousPaths) &&
+			JSON.stringify(nameValues) === JSON.stringify(previousValues);
+		if (unchanged) return submission.formData;
 		const formData = {
 			...existing,
-			__manual: { ...seed, ...currentManual },
-			__sourceSignatureKeys: signaturePaths,
+			__manual: manual,
+			__sourceSignatureKeys: namePaths,
+			__sourceSignatureNames: nameValues,
 			__sourcesSeeded: true,
 		};
-		await actionApi.put(`/forms/${submission.id}`, { formData });
+		// NOTE: persistence is best-effort; the current render still uses the
+		// computed formData even when `PUT` is rejected (e.g. not the owner).
+		try {
+			await actionApi.put(`/forms/${submission.id}`, { formData });
+		} catch (persistError) {
+			console.warn(
+				`form hydration persistence skipped for ${submission.id}`,
+				persistError,
+			);
+		}
 		return formData;
-	} catch {
+	} catch (error) {
+		console.warn(`form hydration failed for ${submission.id}`, error);
 		return submission.formData;
 	}
 }

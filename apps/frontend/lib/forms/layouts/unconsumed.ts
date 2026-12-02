@@ -2,6 +2,20 @@ import type { FormLayout, TableSpec } from "./types";
 
 type RecordValue = Record<string, unknown>;
 
+// NOTE: raw DB ids are plumbing, never form content — hide them at any depth.
+const INTERNAL_ID_KEYS = new Set([
+	"id",
+	"_id",
+	"formSubmissionId",
+	"classSectionId",
+	"programId",
+	"termId",
+	"departmentId",
+	"courseId",
+	"computationRunId",
+	"submittedByUserId",
+]);
+
 function isEmpty(value: unknown) {
 	return (
 		value === null ||
@@ -103,7 +117,8 @@ export function unconsumedFormData(data: unknown, layout: FormLayout) {
 	): RecordValue | undefined {
 		const result: RecordValue = {};
 		for (const [key, value] of Object.entries(record)) {
-			if (allowedKeys?.has(key) || isEmpty(value)) continue;
+			if (INTERNAL_ID_KEYS.has(key) || allowedKeys?.has(key) || isEmpty(value))
+				continue;
 			const childPath = path ? `${path}.${key}` : key;
 			const child = strip(value, childPath);
 			if (child !== undefined && !isEmpty(child)) result[key] = child;

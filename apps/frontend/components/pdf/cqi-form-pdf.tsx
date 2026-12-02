@@ -744,7 +744,7 @@ export function CqiFormPdf({
 		<Document
 			author="Obelisk"
 			subject={submission.formType?.name ?? code}
-			title={`${submission.formType?.name ?? code} - ${submission.id}`}
+			title={submission.formType?.name ?? code}
 		>
 			<Page size="A4" style={styles.page} wrap>
 				<ManualHeader

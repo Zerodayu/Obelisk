@@ -4,7 +4,7 @@
  * form's own payload stores, so the read-only view and the edit screen show the
  * same record.
  *
- * Codes without an entry fall back to the generic `SubmissionDetails` dump —
+ * Codes without an entry fall back to `genericFiledLayout` from stored data —
  * add a layout when the form's payload shape is stable.
  */
 

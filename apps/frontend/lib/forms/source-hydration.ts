@@ -197,12 +197,53 @@ export function signatureNameFor(
 	values: SourceValues,
 ): string | undefined {
 	const label = role.toLowerCase();
+	// NOTE: only offices with a name source are filled; PAC/panel/industry and
+	// President slots stay blank instead of borrowing the preparer's name.
 	if (label.includes("aqau")) return values.aqau;
 	if (label.includes("vpaa")) return values.vpaa;
+	if (label.includes("department chair")) return values.departmentChair;
+	if (label.includes("program chair") || label.includes("progchair"))
+		return values.programChair;
 	if (label.includes("dean")) return values.dean;
-	if (label.includes("chair"))
-		return values.programChair ?? values.departmentChair;
-	return values.preparedBy;
+	if (
+		label.includes("prepared") ||
+		label.includes("submitted") ||
+		label.includes("tabulated") ||
+		label.includes("tallied") ||
+		label.includes("consolidated") ||
+		label.includes("recorded") ||
+		label.includes("accomplished")
+	)
+		return values.preparedBy;
+	return undefined;
+}
+
+/** Signature name paths only — the refreshable subset of a seed. */
+export function signatureNamePaths(layout: FormLayout): string[] {
+	return layout.sections.flatMap((section) =>
+		(section.signatures ?? [])
+			.filter((signature) => signature.nameKey)
+			.map((signature) => signature.nameKey as string),
+	);
+}
+
+/** Name-only seed, refreshed on load without touching dates or designations. */
+export function buildSignatureNames(
+	layout: FormLayout,
+	values: SourceValues,
+): Record<string, unknown> {
+	const seed: Record<string, unknown> = {};
+	for (const section of layout.sections) {
+		for (const signature of section.signatures ?? []) {
+			if (!signature.nameKey) continue;
+			setPath(
+				seed,
+				signature.nameKey,
+				signatureNameFor(signature.role, values),
+			);
+		}
+	}
+	return seed;
 }
 
 /** Paths written by signature seeding, so a re-seed can replace only those. */
@@ -362,12 +403,15 @@ export function buildSourceSeed(
 				}
 			}
 		}
+	}
+
+	// NOTE: names use the shared helper so load-time refreshes use the same rules.
+	const names = buildSignatureNames(layout, values);
+	for (const path of signatureNamePaths(layout)) {
+		setPath(seed, path, getPath(names, path));
+	}
+	for (const section of layout.sections) {
 		for (const signature of section.signatures ?? []) {
-			setPath(
-				seed,
-				signature.nameKey ?? "",
-				signatureNameFor(signature.role, values),
-			);
 			setPath(seed, signature.designationKey ?? "", signature.role);
 			setPath(seed, signature.dateKey ?? "", values.preparedDate);
 		}

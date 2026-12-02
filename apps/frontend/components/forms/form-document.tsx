@@ -4,13 +4,13 @@ import { useAtomValue } from "jotai";
 import { useSearchParams } from "next/navigation";
 import { Fragment, useCallback, useEffect, useState } from "react";
 
-import { SubmissionDetails } from "@/components/submissions/submission-details";
 import { SubmissionEvidence } from "@/components/submissions/submission-evidence";
 import { SubmissionJustification } from "@/components/submissions/submission-justification";
 import { SubmissionRelatedData } from "@/components/submissions/submission-related-data";
 import { Spinner } from "@/components/ui/spinner";
 import { applyDerivedFields } from "@/lib/forms/coverage";
 import { layoutForCode } from "@/lib/forms/layouts";
+import { genericFiledLayout } from "@/lib/forms/layouts/generic";
 import {
 	programsAtom,
 	selectedClassSectionAtom,
@@ -215,7 +215,11 @@ function FiledSubmission({
 				/>
 			) : (
 				<>
-					<SubmissionDetails formData={submission.formData} />
+					<FormLayoutView
+						data={submission.formData}
+						layout={genericFiledLayout(title, submission.formData)}
+						strict
+					/>
 					<SubmissionRelatedData
 						formCode={submission.formType?.code ?? code}
 						submissionId={submission.id}
