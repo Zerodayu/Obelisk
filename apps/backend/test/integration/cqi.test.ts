@@ -305,6 +305,36 @@ describe.skipIf(!db)("CQI / ACT loop chain (integration)", () => {
 		}
 	}, 60000);
 
+	it("gap analysis reads only the latest computation run after a re-upload", async () => {
+		await resetCqiData();
+		await seedAcademicChain();
+		await seedStudents();
+		try {
+			await attainmentService.persistAttainment(classRecord(), IDS.section);
+
+			// Re-upload with every score at 90%. The first run must not be
+			// averaged in, or the cohort mean falls to 83.75 instead of 90.
+			const improved = classRecord();
+			improved.attainments = improved.attainments.map((row) => ({
+				...row,
+				direct_clo_attainment_pct: 0.9,
+				met_threshold: true,
+			}));
+			await attainmentService.persistAttainment(improved, IDS.section);
+
+			const payload = await ploGapAnalysisService.generate(
+				IDS.program,
+				IDS.term,
+				IDS.user,
+			);
+			expect(payload.plos).toHaveLength(1);
+			expect(payload.plos[0]?.programAvgPct).toBe(90);
+			expect(payload.gapRows).toHaveLength(0);
+		} finally {
+			await resetCqiData();
+		}
+	}, 60000);
+
 	it("exit check: a gap is traced from analysis → CQI plan → loop closure with computed CLOSED", async () => {
 		await resetCqiData();
 		await seedAcademicChain();

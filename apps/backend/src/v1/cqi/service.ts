@@ -290,8 +290,23 @@ export class PloGapAnalysisService {
 		sectionIds: string[],
 	): Promise<CohortAttainmentInput[]> {
 		if (sectionIds.length === 0) return [];
+		// NOTE: a re-upload creates a new computation run per section; only the
+		// latest run is current, or the same student/CLO is counted once per run.
+		const runs = await prisma.computationRun.findMany({
+			where: { scope: { in: sectionIds } },
+			orderBy: { runAt: "desc" },
+			select: { id: true, scope: true },
+		});
+		const latestRunBySection = new Map<string, string>();
+		for (const run of runs) {
+			if (!latestRunBySection.has(run.scope)) {
+				latestRunBySection.set(run.scope, run.id);
+			}
+		}
+		const runIds = [...latestRunBySection.values()];
+		if (runIds.length === 0) return [];
 		const attainments = await prisma.cloAttainment.findMany({
-			where: { classSectionId: { in: sectionIds } },
+			where: { computationRunId: { in: runIds } },
 			include: {
 				clo: {
 					select: {
