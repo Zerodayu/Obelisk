@@ -3,6 +3,19 @@
 export type RoleUserKind = "chair" | "dean" | "aqau" | "vpaa";
 export type RoleUserOption = { value: string; label: string; group?: string };
 
+/**
+ * Role-name fields whose key ends in an office get a user dropdown.
+ * NOTE: dates, notes and panel/chair labels stay text — they are not office names.
+ */
+export function fieldRoleKind(key: string): RoleUserKind | null {
+	const leaf = key.split(".").at(-1) ?? "";
+	if (leaf === "dean") return "dean";
+	if (leaf === "programChair") return "chair";
+	if (leaf === "aqau") return "aqau";
+	if (leaf === "vpaa") return "vpaa";
+	return null;
+}
+
 /** Printed group heading for each role kind. */
 export const ROLE_LABELS: Record<RoleUserKind, string> = {
 	chair: "Program Chair",

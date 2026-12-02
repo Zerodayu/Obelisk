@@ -23,7 +23,7 @@ import type {
 	TableSpec,
 } from "@/lib/forms/layouts";
 import { unconsumedFormData } from "@/lib/forms/layouts/unconsumed";
-import { roleUserOptionsFor } from "@/lib/forms/role-users";
+import { fieldRoleKind, roleUserOptionsFor } from "@/lib/forms/role-users";
 import { roleUserOptionsAtom } from "@/lib/store/atoms/role-users";
 
 import {
@@ -424,6 +424,22 @@ function FieldEditor({
 	fieldOptions?: FieldOptions;
 	onChange: (path: string, value: unknown) => void;
 }) {
+	const roleOptions = useAtomValue(roleUserOptionsAtom);
+	const kind = fieldRoleKind(field.key);
+	const current = getPath(data, field.key);
+	// NOTE: a seeded/typed name outside the role list stays selectable.
+	const roleChoices = kind
+		? [
+				...(current != null &&
+				current !== "" &&
+				!(roleOptions[kind] ?? []).some(
+					(option) => option.value === String(current),
+				)
+					? [{ value: String(current), label: String(current) }]
+					: []),
+				...(roleOptions[kind] ?? []),
+			]
+		: undefined;
 	return (
 		<div className="flex items-start gap-4 py-1.5">
 			<label className="text-muted-foreground w-48 shrink-0 text-sm font-medium">
@@ -435,7 +451,9 @@ function FieldEditor({
 			<div className="min-w-0 flex-1 text-sm">
 				<EditorValue
 					onChange={(next) => onChange(field.key, next)}
-					options={fieldOptions?.[field.key]}
+					options={
+						roleChoices?.length ? roleChoices : fieldOptions?.[field.key]
+					}
 					spec={field}
 					value={getPath(data, field.key)}
 				/>
