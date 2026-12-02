@@ -172,9 +172,10 @@ export const APPROVAL_ROUTES: Record<string, ApprovalRoute> = {
 		chain: ascendToVpaa(["program_chair"]),
 	},
 	clo_perception_survey: {
-		// "Program Office → Program Chair"
+		// "Program Office → Program Chair" — the dean rung stops a
+		// chair-prepared row from auto-filing as its own approval.
 		preparerRoles: ["program_chair", "faculty"],
-		chain: ["program_chair"],
+		chain: ["program_chair", "dean"],
 	},
 
 	// --- CHECK / roll-up chain -------------------------------------------------

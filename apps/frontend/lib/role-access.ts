@@ -232,7 +232,7 @@ export const FORM_ACCESS: Record<string, FormAccessRoute> = {
 	},
 	clo_perception_survey: {
 		preparers: ["program_chair", "faculty"],
-		chain: ["program_chair"],
+		chain: ["program_chair", "dean"],
 	},
 
 	// --- CHECK / roll-up chain ---

@@ -153,14 +153,15 @@ describe("approval routes registry", () => {
 		expect(chainSteps([])).toEqual([]);
 	});
 
-	it("routes faculty-prepared forms past the chair where the manual names it", () => {
-		// These four list the chair as a preparer as well; a chair-prepared row
+	it("routes chair-prepared forms past the chair to the dean", () => {
+		// These list the chair as a preparer as well; a chair-prepared row
 		// skips the chair rung at submit time (`chainStepsFor`).
 		for (const code of [
 			"alumni_tracer",
 			"employer_satisfaction_survey",
 			"student_exit_survey",
 			"cohort_tracking",
+			"clo_perception_survey",
 		]) {
 			expect(approvalRouteFor(code).chain, code).toEqual([
 				"program_chair",
