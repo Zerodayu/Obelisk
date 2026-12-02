@@ -967,7 +967,6 @@ export class CqiInstitutionalReportService {
 			orderBy: { computationRun: { runAt: "desc" } },
 			select: {
 				ploId: true,
-				attainedPct: true,
 				plo: {
 					select: {
 						code: true,
@@ -1003,7 +1002,10 @@ export class CqiInstitutionalReportService {
 					programCode: row.plo.program.code,
 					courseCode: null,
 					targetPct,
-					compositePct: Number(row.attainedPct),
+					// NOTE: derive from the current CLO means, not the stored
+					// attainedPct — a stale PLO row must not disagree with the
+					// direct/indirect values recomputed below (Formula 7A).
+					compositePct: mean(values),
 					directPct: mean(
 						mapped.map((outcome) => outcome.directPct).filter(finite),
 					),

@@ -20,6 +20,7 @@ const IDS = {
 	course: "it-cqi-rpt-course",
 	section: "it-cqi-rpt-section",
 	clo: "it-cqi-rpt-clo",
+	plo: "it-cqi-rpt-plo",
 	run: "it-cqi-rpt-run",
 	user: "it-cqi-rpt-user",
 	students: Array.from({ length: 10 }, (_, i) => `it-cqi-rpt-stu-${i}`),
@@ -27,6 +28,9 @@ const IDS = {
 
 async function resetData() {
 	await prisma.aiRecommendation.deleteMany({ where: { termId: IDS.term } });
+	await prisma.ploAttainment.deleteMany({ where: { ploId: IDS.plo } });
+	await prisma.cloToPloMap.deleteMany({ where: { ploId: IDS.plo } });
+	await prisma.plo.deleteMany({ where: { id: IDS.plo } });
 	await prisma.cloAttainment.deleteMany({
 		where: { classSectionId: IDS.section },
 	});
@@ -211,6 +215,55 @@ describe.skipIf(!db)("CQI institutional report (integration)", () => {
 			expect(report.termId).not.toBe(emptyTermId);
 		} finally {
 			await prisma.academicTerm.deleteMany({ where: { id: emptyTermId } });
+			await resetData();
+		}
+	});
+
+	it("derives the PLO composite from current CLO means, not a stale stored row", async () => {
+		await resetData();
+		await seed();
+		try {
+			await prisma.plo.create({
+				data: {
+					id: IDS.plo,
+					programId: IDS.program,
+					code: "PLO1",
+					description: "Report test PLO",
+				},
+			});
+			await prisma.cloToPloMap.create({
+				data: {
+					id: "it-cqi-rpt-map",
+					cloId: IDS.clo,
+					ploId: IDS.plo,
+					weight: 1,
+				},
+			});
+			// A row from an earlier mapping (72.70) must not override the current
+			// CLO mean (80) that the report derives.
+			await prisma.ploAttainment.create({
+				data: {
+					id: "it-cqi-rpt-plo-att",
+					ploId: IDS.plo,
+					programId: IDS.program,
+					termId: IDS.term,
+					attainedPct: 72.7,
+					computationRunId: IDS.run,
+				},
+			});
+
+			const service = new CqiInstitutionalReportService(async () =>
+				narrativeResponse("error"),
+			);
+			const report = await service.getReport(IDS.term);
+			const plo = report.outcomes.find((row) => row.outcomeType === "PLO");
+			expect(plo).toMatchObject({
+				code: "CQIRPT/PLO1",
+				compositePct: 80,
+				directPct: 80,
+				indirectPct: 80,
+			});
+		} finally {
 			await resetData();
 		}
 	});
