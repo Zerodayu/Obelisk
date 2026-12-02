@@ -35,6 +35,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast, toastError } from "@/components/ui/toast";
 import { api } from "@/lib/api-client";
 import { formNeedsApproval } from "@/lib/form-tags";
+import { responsiblePartyLabel } from "@/lib/forms/responsible-party";
 import { ARCHIVE_ROLES, FORM_ACCESS } from "@/lib/role-access";
 import { roleLabel, type UserRole } from "@/lib/roles";
 import {
@@ -276,10 +277,10 @@ export function FormWorkflow({
 			: [];
 
 	const responsiblePartyLine = formMeta
-		? [
-				...formMeta.responsibleParty.preparers.map(label),
-				...formMeta.responsibleParty.chain.map(label),
-			].join(" → ")
+		? responsiblePartyLabel(
+				formMeta.responsibleParty.preparers,
+				formMeta.responsibleParty.chain,
+			)
 		: null;
 
 	const totalSteps = steps.length > 0 ? steps.length : previewChain.length;
