@@ -10,6 +10,7 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { ReactNode } from "react";
 
+import { responsiblePartyLabel } from "@/lib/forms/responsible-party";
 import { roleLabel, type UserRole } from "@/lib/roles";
 import {
 	FORM_STATUS_LABELS,
@@ -224,9 +225,10 @@ export function SubmissionPdf({
 	);
 
 	const responsibleParty = meta
-		? [...meta.responsibleParty.preparers, ...meta.responsibleParty.chain]
-				.map((role) => roleLabel(role as UserRole))
-				.join(" -> ")
+		? responsiblePartyLabel(
+				meta.responsibleParty.preparers,
+				meta.responsibleParty.chain,
+			)
 		: "";
 
 	const metaItems = [
@@ -257,7 +259,7 @@ export function SubmissionPdf({
 		<Document
 			author="Obelisk"
 			subject={formType?.name ?? "Form data"}
-			title={`${formType?.name ?? "Form"} - ${submission.id.slice(0, 8)}`}
+			title={formType?.name ?? "Form"}
 		>
 			<Page size="A4" style={styles.page} wrap>
 				<Text style={styles.brand}>Obelisk · Outcome-Based Education</Text>

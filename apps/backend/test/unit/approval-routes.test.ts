@@ -10,9 +10,11 @@ import {
 	assertCanSubmit,
 	assertNotSelfApproval,
 	chainSteps,
+	chainStepsFor,
 	DEFAULT_APPROVAL_ROUTE,
 	NotOwnerError,
 } from "@lib/forms/approval-routes";
+import { MANUAL_FORMS } from "@lib/forms/manual-catalog";
 import {
 	APPROVAL_CHAIN,
 	validateApprovalChain,
@@ -66,11 +68,13 @@ describe("approval routes registry", () => {
 		for (const code of ALL_FORM_CODES) {
 			expect(APPROVAL_ROUTES[code]).toBeDefined();
 		}
+		for (const form of MANUAL_FORMS) {
+			expect(APPROVAL_ROUTES[form.code], form.code).toBeDefined();
+		}
 	});
 
 	it("registers only valid roles in every route", () => {
 		for (const [code, route] of Object.entries(APPROVAL_ROUTES)) {
-			expect(route.chain.length).toBeGreaterThan(0);
 			for (const role of route.chain) {
 				expect(APPROVAL_CHAIN).toContain(role);
 			}
@@ -85,20 +89,26 @@ describe("approval routes registry", () => {
 		}
 	});
 
-	it("ends every chain at the VPAA (contiguous ladder from its entry role)", () => {
+	it("keeps manual approval depth separate from filing-only roles", () => {
 		for (const [code, route] of Object.entries(APPROVAL_ROUTES)) {
-			const entry = APPROVAL_CHAIN.indexOf(route.chain[0]);
-			expect(
-				entry,
-				`${code} must start on the canonical ladder`,
-			).toBeGreaterThan(-1);
-			// Contiguous: the chain is exactly the canonical tail from its entry
-			// role, so no rung between the entry point and the VPAA is skipped.
-			expect(route.chain, `${code} must climb to vpaa without gaps`).toEqual(
-				APPROVAL_CHAIN.slice(entry),
+			expect(() => validateApprovalChain(chainSteps(route.chain))).not.toThrow(
+				`${code} chain must be ascending`,
 			);
-			expect(route.chain.at(-1)).toBe("vpaa");
+			for (const role of route.filingRoles ?? []) {
+				expect(VALID_USER_ROLES).toContain(role);
+				expect(route.chain, `${code} filer must not decide`).not.toContain(
+					role,
+				);
+			}
 		}
+		expect(approvalRouteFor("curriculum_map").chain).toEqual([]);
+		expect(approvalRouteFor("curriculum_map").filingRoles).toEqual(["aqau"]);
+		expect(approvalRouteFor("course_assessment_report").chain).toEqual([
+			"program_chair",
+		]);
+		expect(approvalRouteFor("course_assessment_report").filingRoles).toEqual([
+			"aqau",
+		]);
 		expect(DEFAULT_APPROVAL_ROUTE.chain).toEqual(APPROVAL_CHAIN);
 	});
 
@@ -127,33 +137,48 @@ describe("approval routes registry", () => {
 		]);
 	});
 
-	it("keeps the manual's entry point and climbs to the VPAA", () => {
-		// "Faculty → Program Chair" → chair enters, ladder runs to the VPAA.
-		expect(approvalRouteFor("clo_raw_data").chain).toEqual([
-			"program_chair",
-			"dean",
-			"aqau",
-			"vpaa",
-		]);
-		// "Faculty → Program Chair → AQAU" + the VPAA's final review.
+	it("stops each manual chain at its stated digital approval depth", () => {
+		expect(approvalRouteFor("clo_raw_data").chain).toEqual(["program_chair"]);
 		expect(approvalRouteFor("course_assessment_report").chain).toEqual([
 			"program_chair",
-			"dean",
-			"aqau",
-			"vpaa",
 		]);
-		// "Dean → VPAA (copy AQAU)" — AQAU is copied only, not a step.
 		expect(approvalRouteFor("assessment_budget").chain).toEqual(["vpaa"]);
-		// "Program Chair → Dean → VPAA" — AQAU reviews in between.
 		expect(approvalRouteFor("annual_program_report").chain).toEqual([
 			"dean",
-			"aqau",
 			"vpaa",
 		]);
-		// "Program Chair → AQAU" — dean reviews in between.
-		expect(approvalRouteFor("closing_the_loop").chain).toEqual([
-			"aqau",
-			"vpaa",
+		expect(approvalRouteFor("closing_the_loop").chain).toEqual(["aqau"]);
+		expect(approvalRouteFor("capa_plan").chain).toEqual(["vpaa"]);
+		expect(approvalRouteFor("institutional_review").chain).toEqual(["vpaa"]);
+		expect(chainSteps([])).toEqual([]);
+	});
+
+	it("routes chair-prepared forms past the chair to the dean", () => {
+		// These list the chair as a preparer as well; a chair-prepared row
+		// skips the chair rung at submit time (`chainStepsFor`).
+		for (const code of [
+			"alumni_tracer",
+			"employer_satisfaction_survey",
+			"student_exit_survey",
+			"cohort_tracking",
+			"clo_perception_survey",
+		]) {
+			expect(approvalRouteFor(code).chain, code).toEqual([
+				"program_chair",
+				"dean",
+			]);
+		}
+	});
+
+	it("skips the submitter's own rung when materializing steps", () => {
+		expect(chainStepsFor(["program_chair", "dean"], "program_chair")).toEqual([
+			{ approverRole: "dean", sequenceNo: 1 },
+		]);
+		// The submitter's role was the only approver → nothing left to decide.
+		expect(chainStepsFor(["program_chair"], "program_chair")).toEqual([]);
+		// A role that is not in the chain leaves it untouched.
+		expect(chainStepsFor(["dean"], "faculty")).toEqual([
+			{ approverRole: "dean", sequenceNo: 1 },
 		]);
 	});
 });

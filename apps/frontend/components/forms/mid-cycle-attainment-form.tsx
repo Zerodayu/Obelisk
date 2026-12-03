@@ -3,6 +3,7 @@ import { useAtomValue } from "jotai";
 import { useCallback, useState } from "react";
 
 import { ContextRequired } from "@/components/forms/context-required";
+import { FormLayoutEditor } from "@/components/forms/form-layout-editor";
 import { GeneratingState } from "@/components/forms/generating";
 import { SubmissionStatusCard } from "@/components/forms/submission-status-card";
 import {
@@ -13,11 +14,11 @@ import {
 	FrameTitle,
 } from "@/components/reui/frame";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { FormSelect } from "@/components/ui/form-select";
-import { Input } from "@/components/ui/input";
 import { toast, toastError } from "@/components/ui/toast";
 import type { CheckFormCode } from "@/lib/check-slugs";
+import { layoutForCode } from "@/lib/forms/layouts";
+import { withEditableFormData } from "@/lib/forms/manual-data";
+import { saveWithManualData } from "@/lib/forms/manual-persistence";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import {
 	selectedProgramIdAtom,
@@ -109,12 +110,18 @@ export default function MidCycleAttainmentForm() {
 		if (!payload) return;
 		setSaving(true);
 		try {
-			const result = await saveCheckForm<Payload>(FORM_CODE, payload.id, {
-				header: payload.header,
-				cohortRows: payload.cohortRows.map(({ id, ...rest }) => rest),
-			});
+			const result = await saveWithManualData(
+				FORM_CODE,
+				payload.id,
+				payload,
+				() =>
+					saveCheckForm<Payload>(FORM_CODE, payload.id, {
+						header: payload.header,
+						cohortRows: payload.cohortRows.map(({ id: _id, ...rest }) => rest),
+					}),
+			);
 			if (result.ok) {
-				setPayload(result.data);
+				setPayload(withEditableFormData(FORM_CODE, result.data, payload));
 				toast.create({ title: "Saved successfully", type: "success" });
 			} else {
 				toastError({
@@ -128,60 +135,11 @@ export default function MidCycleAttainmentForm() {
 		}
 	}, [payload]);
 
-	function updateHeader(field: string, value: string | number | undefined) {
-		setPayload((prev) =>
-			prev ? { ...prev, header: { ...prev.header, [field]: value } } : prev,
-		);
-	}
-
-	function updateRow(
-		idx: number,
-		field: keyof CohortRow,
-		value: string | number | undefined,
-	) {
-		setPayload((prev) => {
-			if (!prev) return prev;
-			const newRows = [...prev.cohortRows];
-			newRows[idx] = { ...newRows[idx], [field]: value };
-			return { ...prev, cohortRows: newRows };
-		});
-	}
-
-	function addRow() {
-		setPayload((prev) =>
-			prev
-				? {
-						...prev,
-						cohortRows: [
-							...prev.cohortRows,
-							{
-								yearLevel: 1,
-								cloCode: "",
-								attainmentPct: 0,
-								benchmarkPct: 70,
-								status: "pending",
-								studentCount: 0,
-								belowTargetCount: 0,
-							},
-						],
-					}
-				: prev,
-		);
-	}
-
-	function removeRow(idx: number) {
-		setPayload((prev) =>
-			prev
-				? { ...prev, cohortRows: prev.cohortRows.filter((_, i) => i !== idx) }
-				: prev,
-		);
-	}
-
 	if (!payload) {
 		return (
 			<Frame>
 				<FrameHeader>
-					<FrameTitle>Mid-Cycle CLO Attainment Summary (F08)</FrameTitle>
+					<FrameTitle>Mid-Cycle CLO Attainment Summary</FrameTitle>
 					<FrameDescription>
 						Generated automatically for the current Program and Term.
 					</FrameDescription>
@@ -199,281 +157,19 @@ export default function MidCycleAttainmentForm() {
 
 	// NOTE: mirrors backend EDITABLE_STATUSES — saves are rejected outside draft/returned anyway.
 	const editable = payload.status === "draft" || payload.status === "returned";
+	const layout = layoutForCode(FORM_CODE);
 
 	return (
 		<div className="space-y-6">
 			<SubmissionStatusCard submissionId={payload.id} />
-			<Frame>
-				<FrameHeader>
-					<FrameTitle>Course Information</FrameTitle>
-					<FrameDescription>
-						General details for the course and assessment period.
-					</FrameDescription>
-				</FrameHeader>
-				<FramePanel>
-					<div className="grid grid-cols-4 gap-4">
-						<Field>
-							<FieldLabel>Course Title</FieldLabel>
-							<Input
-								value={payload.header.courseTitle ?? ""}
-								onChange={(e) => updateHeader("courseTitle", e.target.value)}
-							/>
-						</Field>
-						<Field>
-							<FieldLabel>Course Code</FieldLabel>
-							<Input
-								value={payload.header.courseCode ?? ""}
-								onChange={(e) => updateHeader("courseCode", e.target.value)}
-							/>
-						</Field>
-						<Field>
-							<FieldLabel>Academic Year</FieldLabel>
-							<Input
-								value={payload.header.academicYear ?? ""}
-								onChange={(e) => updateHeader("academicYear", e.target.value)}
-							/>
-						</Field>
-						<Field>
-							<FieldLabel>Semester</FieldLabel>
-							<Input
-								value={payload.header.semester ?? ""}
-								onChange={(e) => updateHeader("semester", e.target.value)}
-							/>
-						</Field>
-					</div>
-					<div className="mt-4 grid grid-cols-4 gap-4">
-						<Field>
-							<FieldLabel>Section</FieldLabel>
-							<Input
-								value={payload.header.section ?? ""}
-								onChange={(e) => updateHeader("section", e.target.value)}
-							/>
-						</Field>
-						<Field>
-							<FieldLabel>Students Enrolled</FieldLabel>
-							<Input
-								type="number"
-								min={0}
-								value={payload.header.studentCountEnrolled ?? ""}
-								onChange={(e) =>
-									updateHeader(
-										"studentCountEnrolled",
-										e.target.value === "" ? undefined : Number(e.target.value),
-									)
-								}
-							/>
-						</Field>
-						<Field>
-							<FieldLabel>Program</FieldLabel>
-							<Input
-								value={payload.header.program ?? ""}
-								onChange={(e) => updateHeader("program", e.target.value)}
-							/>
-						</Field>
-						<Field>
-							<FieldLabel>Year Level / Cohort</FieldLabel>
-							<Input
-								value={payload.header.yearLevelCohort ?? ""}
-								onChange={(e) =>
-									updateHeader("yearLevelCohort", e.target.value)
-								}
-							/>
-						</Field>
-					</div>
-					<div className="mt-4 grid grid-cols-4 gap-4">
-						<Field>
-							<FieldLabel>Assessment Week</FieldLabel>
-							<Input
-								value={payload.header.assessmentWeek ?? ""}
-								onChange={(e) => updateHeader("assessmentWeek", e.target.value)}
-							/>
-						</Field>
-						<Field>
-							<FieldLabel>Period Covered</FieldLabel>
-							<Input
-								value={payload.header.periodCovered ?? ""}
-								onChange={(e) => updateHeader("periodCovered", e.target.value)}
-							/>
-						</Field>
-						<Field>
-							<FieldLabel>Date Administered</FieldLabel>
-							<Input
-								type="date"
-								value={payload.header.dateAdministered ?? ""}
-								onChange={(e) =>
-									updateHeader("dateAdministered", e.target.value)
-								}
-							/>
-						</Field>
-						<Field>
-							<FieldLabel>Faculty Name</FieldLabel>
-							<Input
-								value={payload.header.facultyName ?? ""}
-								onChange={(e) => updateHeader("facultyName", e.target.value)}
-							/>
-						</Field>
-					</div>
-					<div className="mt-4 grid grid-cols-4 gap-4">
-						<Field>
-							<FieldLabel>Date Submitted to PC</FieldLabel>
-							<Input
-								type="date"
-								value={payload.header.dateSubmittedToPc ?? ""}
-								onChange={(e) =>
-									updateHeader("dateSubmittedToPc", e.target.value)
-								}
-							/>
-						</Field>
-					</div>
-				</FramePanel>
-			</Frame>
-
-			<Frame>
-				<FrameHeader>
-					<FrameTitle>Cohort Attainment by CLO</FrameTitle>
-					<FrameDescription>
-						Attainment percentages and status for each CLO across cohorts.
-					</FrameDescription>
-				</FrameHeader>
-				<FramePanel>
-					<div className="overflow-x-auto">
-						<table className="w-full text-sm">
-							<thead className="border-b">
-								<tr>
-									<th className="px-3 py-2 text-left font-medium">Year</th>
-									<th className="px-3 py-2 text-left font-medium">CLO Code</th>
-									<th className="px-3 py-2 text-left font-medium">
-										CLO Description
-									</th>
-									<th className="px-3 py-2 text-left font-medium">
-										Attainment %
-									</th>
-									<th className="px-3 py-2 text-left font-medium">
-										Benchmark %
-									</th>
-									<th className="px-3 py-2 text-left font-medium">Status</th>
-									<th className="px-3 py-2 text-left font-medium">Students</th>
-									<th className="px-3 py-2 text-left font-medium">
-										Below Target
-									</th>
-									<th className="px-3 py-2 text-left font-medium"></th>
-								</tr>
-							</thead>
-							<tbody>
-								{payload.cohortRows.map((row, idx) => (
-									<tr key={idx} className="border-b">
-										<td className="px-3 py-2">
-											<FormSelect
-												value={String(row.yearLevel)}
-												onValueChange={(v) =>
-													updateRow(idx, "yearLevel", Number(v))
-												}
-												options={[
-													{ value: "1", label: "1" },
-													{ value: "2", label: "2" },
-													{ value: "3", label: "3" },
-													{ value: "4", label: "4" },
-												]}
-												className="w-full"
-											/>
-										</td>
-										<td className="px-3 py-2">
-											<Input
-												value={row.cloCode}
-												onChange={(e) =>
-													updateRow(idx, "cloCode", e.target.value)
-												}
-											/>
-										</td>
-										<td className="px-3 py-2">
-											<Input
-												className="min-w-50"
-												value={row.cloDescription ?? ""}
-												onChange={(e) =>
-													updateRow(idx, "cloDescription", e.target.value)
-												}
-											/>
-										</td>
-										<td className="px-3 py-2">
-											<Input
-												type="number"
-												min={0}
-												max={100}
-												value={row.attainmentPct}
-												onChange={(e) =>
-													updateRow(
-														idx,
-														"attainmentPct",
-														Number(e.target.value),
-													)
-												}
-											/>
-										</td>
-										<td className="px-3 py-2">
-											<Input
-												type="number"
-												min={0}
-												max={100}
-												value={row.benchmarkPct}
-												onChange={(e) =>
-													updateRow(idx, "benchmarkPct", Number(e.target.value))
-												}
-											/>
-										</td>
-										<td className="px-3 py-2">
-											<FormSelect
-												value={row.status}
-												onValueChange={(v) => updateRow(idx, "status", v)}
-												options={[
-													{ value: "pending", label: "Pending" },
-													{ value: "met", label: "Met" },
-													{ value: "early_warning", label: "Early Warning" },
-													{ value: "not_met", label: "Not Met" },
-												]}
-												className="w-full"
-											/>
-										</td>
-										<td className="px-3 py-2">
-											<Input
-												type="number"
-												min={0}
-												value={row.studentCount}
-												onChange={(e) =>
-													updateRow(idx, "studentCount", Number(e.target.value))
-												}
-											/>
-										</td>
-										<td className="px-3 py-2">
-											<Input
-												type="number"
-												min={0}
-												value={row.belowTargetCount}
-												onChange={(e) =>
-													updateRow(
-														idx,
-														"belowTargetCount",
-														Number(e.target.value),
-													)
-												}
-											/>
-										</td>
-										<td className="px-3 py-2">
-											<Button variant="ghost" onClick={() => removeRow(idx)}>
-												Remove
-											</Button>
-										</td>
-									</tr>
-								))}
-							</tbody>
-						</table>
-					</div>
-					<div className="mt-3">
-						<Button variant="outline" onClick={addRow}>
-							Add Row
-						</Button>
-					</div>
-				</FramePanel>
-			</Frame>
+			{layout ? (
+				<FormLayoutEditor
+					data={payload}
+					editable={editable}
+					layout={layout}
+					onChange={(next) => setPayload(next as Payload)}
+				/>
+			) : null}
 
 			<div className="flex items-center gap-3">
 				<Button

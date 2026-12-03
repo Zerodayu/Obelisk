@@ -1,6 +1,6 @@
 "use client";
 
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
 	AlertCircle,
 	AlertTriangle,
@@ -10,7 +10,7 @@ import {
 	Sparkles,
 	X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { ContextRequired } from "@/components/forms/context-required";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,15 @@ import {
 	type FileUploadItem,
 } from "@/components/upload/file-upload";
 import { api, isApiError } from "@/lib/api-client";
+<<<<<<< HEAD
 import { setClassSectionContextAtom } from "@/lib/store/atoms/academic";
+=======
+import { refreshScoreBandsAtom } from "@/lib/store/atoms/attainments";
+import {
+	refreshAtRiskAtom,
+	refreshStudentsVsAtRiskAtom,
+} from "@/lib/store/atoms/governance";
+>>>>>>> origin/main
 import {
 	type AutoPreviewResponse,
 	completeIngestAtom,
@@ -33,8 +41,10 @@ import {
 	markProcessingAtom,
 	markReviewAtom,
 	markSavingAtom,
+	refreshComputationRunsAtom,
 	refreshUploadHistoryAtom,
 	resetIngestAtom,
+	sectionAtUploadAtom,
 	type SectionComparisonResult,
 	selectedClassSectionIdAtom,
 	startUploadAtom,
@@ -95,10 +105,9 @@ export function ClassRecordUpload() {
 	// can bind its `clo_raw_data` draft to the same class section.
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
 	const [isMounted, setIsMounted] = useState(false);
-	// NOTE: the section the in-flight job was started with — the dashboard can
-	// change the global section mid-upload, but polling must keep querying the
-	// one the job is bound to or the backend answers 400 (section mismatch).
-	const sectionAtUploadRef = useRef("");
+	// NOTE: the section the in-flight job was started with — an atom survives
+	// the form-shell remount, so polling still queries the job's own section.
+	const [sectionAtUpload, setSectionAtUpload] = useAtom(sectionAtUploadAtom);
 
 	// Verification outcome state for persistent contextual notices
 	const [verificationResult, setVerificationResult] =
@@ -123,7 +132,14 @@ export function ClassRecordUpload() {
 	const setFailIngest = useSetAtom(failIngestAtom);
 	const setResetIngest = useSetAtom(resetIngestAtom);
 	const setRefreshHistory = useSetAtom(refreshUploadHistoryAtom);
+<<<<<<< HEAD
 	const setSectionContext = useSetAtom(setClassSectionContextAtom);
+=======
+	const setRefreshAtRisk = useSetAtom(refreshAtRiskAtom);
+	const setRefreshStudentsVsAtRisk = useSetAtom(refreshStudentsVsAtRiskAtom);
+	const setRefreshScoreBands = useSetAtom(refreshScoreBandsAtom);
+	const setRefreshComputationRuns = useSetAtom(refreshComputationRunsAtom);
+>>>>>>> origin/main
 
 	useEffect(() => {
 		setIsMounted(true);
@@ -145,7 +161,7 @@ export function ClassRecordUpload() {
 		if (status !== "review" || !jobId) return;
 		void api
 			.post(`/ingest/upload/${jobId}/discard`, {
-				classSectionId: sectionAtUploadRef.current,
+				classSectionId: sectionAtUpload,
 			})
 			.catch(() => {
 				/* best-effort — a failed discard only leaves a stale history row */
@@ -153,10 +169,8 @@ export function ClassRecordUpload() {
 	}, [status, jobId]);
 
 	// NOTE: the section is owned by the dashboard picker now — clear stale
-	// verification/ingest state when it changes underneath an idle panel
-	// (replaces the old handleSectionChange on the removed local select).
+	// verification/ingest state on any section change, including mid-upload.
 	useEffect(() => {
-		if (isWorking) return;
 		// A review in progress was never saved — drop it too, or the history row
 		// would stay `queued`.
 		discardReviewed();
@@ -196,6 +210,10 @@ export function ClassRecordUpload() {
 			patchItem({ status: "success", progress: 100 });
 			setCompleteIngest(summary ?? null);
 			setRefreshHistory();
+			setRefreshAtRisk();
+			setRefreshStudentsVsAtRisk();
+			setRefreshScoreBands();
+			setRefreshComputationRuns();
 			setVerificationResult(verification);
 			setMismatchError(null);
 
@@ -234,7 +252,15 @@ export function ClassRecordUpload() {
 				}
 			}
 		},
-		[patchItem, setCompleteIngest, setRefreshHistory],
+		[
+			patchItem,
+			setCompleteIngest,
+			setRefreshHistory,
+			setRefreshAtRisk,
+			setRefreshStudentsVsAtRisk,
+			setRefreshScoreBands,
+			setRefreshComputationRuns,
+		],
 	);
 
 	// Shared failure path for upload, poll and save. `mismatches` renders the
@@ -273,7 +299,7 @@ export function ClassRecordUpload() {
 		if (!jobId || status !== "processing") return;
 
 		let disposed = false;
-		const currentSectionId = sectionAtUploadRef.current;
+		const currentSectionId = sectionAtUpload;
 
 		const interval = setInterval(async () => {
 			try {
@@ -374,7 +400,7 @@ export function ClassRecordUpload() {
 	async function startUploadTo(endpoint: "/ingest/upload" | "/ingest/upload-auto") {
 		if (!file || !classSectionId.trim()) return;
 
-		sectionAtUploadRef.current = classSectionId.trim();
+		setSectionAtUpload(classSectionId.trim());
 		setStartUpload();
 		setVerificationResult(null);
 		setMismatchError(null);
@@ -426,7 +452,7 @@ export function ClassRecordUpload() {
 
 	// Saves the reviewed job — the backend writes the DB rows exactly once.
 	async function handleSave() {
-		if (!jobId || !sectionAtUploadRef.current) return;
+		if (!jobId || !sectionAtUpload) return;
 
 		const jobToSave = jobId;
 		setMarkSaving();
@@ -436,7 +462,7 @@ export function ClassRecordUpload() {
 		try {
 			const res = await api.post<StatusResponse>(
 				`/ingest/upload/${jobToSave}/save`,
-				{ classSectionId: sectionAtUploadRef.current },
+				{ classSectionId: sectionAtUpload },
 			);
 
 			if (res.status === "completed") {
@@ -741,8 +767,8 @@ export function ClassRecordUpload() {
 						<ReviewStat label="CLO rows" value={preview.rows} />
 						<ReviewStat label="At-risk" value={preview.atRisk} />
 						<ReviewStat
-							label="Skipped rows"
-							value={preview.unmatchedClos.reduce((sum, c) => sum + c.rows, 0)}
+							label="New CLOs"
+							value={preview.newClos.reduce((sum, c) => sum + c.rows, 0)}
 						/>
 					</dl>
 
@@ -780,6 +806,7 @@ export function ClassRecordUpload() {
 						</ul>
 					)}
 
+<<<<<<< HEAD
 					{preview.setup_automation_summary && (
 						<p className="text-primary text-xs font-medium">
 							SETUP Auto-Mapping: {preview.setup_automation_summary.clo_count}{" "}
@@ -790,9 +817,12 @@ export function ClassRecordUpload() {
 					)}
 
 					{preview.unmatchedClos.length > 0 && (
+=======
+					{preview.newClos.length > 0 && (
+>>>>>>> origin/main
 						<p className="text-muted-foreground text-xs">
-							Unmatched CLO codes (rows skipped on save):{" "}
-							{preview.unmatchedClos
+							New CLO codes (created on save):{" "}
+							{preview.newClos
 								.map((c) => `${c.cloCode} (${c.rows})`)
 								.join(", ")}
 						</p>

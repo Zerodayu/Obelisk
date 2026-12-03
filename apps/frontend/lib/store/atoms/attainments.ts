@@ -17,9 +17,13 @@ import type {
 } from "@/components/charts/obe-sample-data";
 import { api } from "@/lib/api-client";
 import { atomWithAsyncData } from "@/lib/store/async-atom";
+import {
+	selectedClassSectionIdAtom,
+	selectedProgramIdAtom,
+	selectedTermIdAtom,
+} from "@/lib/store/atoms/academic";
 import { fetchLatestPayload } from "@/lib/store/latest-payload";
 
-const CLO_SUMMARY = "/rollup/clo-attainment-summary";
 const PLO_SUMMARY = "/rollup/plo-attainment-summary";
 const COHORT_TRACKING = "/rollup/cohort-tracking";
 
@@ -56,6 +60,22 @@ interface CohortPayload {
 	}[];
 }
 
+/** Payload subset of `GET /rollup/cohort-tracking/students` (`rollup/model.ts`). */
+interface CohortStudentsPayload {
+	termId: string | null;
+	cloCodes: string[];
+	ploCodes: string[];
+	students: {
+		studentId: string;
+		studentName: string;
+		studentNumber: string;
+		yearLevel: number | null;
+		cloScores: Record<string, number>;
+		ploScores: Record<string, number>;
+		status: "MET" | "NOT MET";
+	}[];
+}
+
 /** `"2025-2026" + "1"` → `"2025-2026-1"`; a named semester keeps its text. */
 function termLabel(schoolYear: string, semester: string): string {
 	return /^[12]$/.test(semester)
@@ -64,7 +84,12 @@ function termLabel(schoolYear: string, semester: string): string {
 }
 
 /**
- * Per-CLO attainment for the newest CLO summary submission.
+ * Per-CLO attainment for the active class section.
+ *
+ * Live read of `GET /rollup/clo-attainment` — the section's newest computation
+ * run, so the dashboard needs no generated summary submission. Passing the
+ * picked section keeps the chart on "active class section"; with none picked
+ * the backend falls back to the unit's newest captured section.
  *
  * TODO(direct-indirect): the summary payload carries the CAR component
  * percentages (exam/AT/TLA/output) and the weighted composite, but no
@@ -76,20 +101,22 @@ export const {
 	dataAtom: cloAttainmentsDataAtom,
 	stateAtom: cloAttainmentsStateAtom,
 	refreshAtom: refreshCloAttainmentsAtom,
-} = atomWithAsyncData<CloAttainmentDatum[]>([], (_get, signal) =>
-	fetchLatestPayload<CloSummaryPayload>(
-		CLO_SUMMARY,
-		(id) => `${CLO_SUMMARY}/${id}`,
-		signal,
-	).then((payload) =>
-		(payload?.rows ?? []).map((row) => ({
-			cloCode: row.cloCode,
-			cloDescription: row.cloDescription,
-			compositeScorePct: row.weightedAvgPct,
-			isBelowThreshold: row.status === "NOT MET",
-		})),
-	),
-);
+} = atomWithAsyncData<CloAttainmentDatum[]>([], (get, signal) => {
+	const classSectionId = get(selectedClassSectionIdAtom).trim();
+	return api
+		.get<CloSummaryPayload>("/rollup/clo-attainment", {
+			signal,
+			query: classSectionId ? { classSectionId } : undefined,
+		})
+		.then((payload) =>
+			(payload?.rows ?? []).map((row) => ({
+				cloCode: row.cloCode,
+				cloDescription: row.cloDescription,
+				compositeScorePct: row.weightedAvgPct,
+				isBelowThreshold: row.status === "NOT MET",
+			})),
+		);
+});
 
 /** Per-PLO attainment vs target for the newest PLO summary submission. */
 export const {
@@ -146,6 +173,26 @@ export const {
 );
 
 /**
+ * Per-student CLO/PLO attainment for the cohort-tracking table
+ * (`GET /rollup/cohort-tracking/students`). One row per student; columns are
+ * the union of the program's CLO/PLO codes, so the grid builds them
+ * dynamically. Keyed to the dashboard's program/term picker.
+ */
+export const {
+	dataAtom: cohortStudentsDataAtom,
+	stateAtom: cohortStudentsStateAtom,
+	refreshAtom: refreshCohortStudentsAtom,
+} = atomWithAsyncData<CohortStudentsPayload | null>(null, (get, signal) => {
+	const programId = get(selectedProgramIdAtom).trim();
+	const termId = get(selectedTermIdAtom).trim();
+	if (!programId) return Promise.resolve(null);
+	return api.get<CohortStudentsPayload>("/rollup/cohort-tracking/students", {
+		signal,
+		query: { programId, ...(termId ? { termId } : {}) },
+	});
+});
+
+/**
  * 4-tier rubric score bands (`GET /rollup/score-bands`).
  *
  * The server owns the band labels and boundaries and counts each student once
@@ -154,14 +201,19 @@ export const {
 export const {
 	dataAtom: scoreBandsDataAtom,
 	refreshAtom: refreshScoreBandsAtom,
-} = atomWithAsyncData<ScoreBandDatum[]>([], (_get, signal) =>
-	api
+} = atomWithAsyncData<ScoreBandDatum[]>([], (get, signal) => {
+	// NOTE: section-bound screens need this chart scoped to the picked section.
+	const classSectionId = get(selectedClassSectionIdAtom);
+	const query = classSectionId
+		? `?classSectionId=${encodeURIComponent(classSectionId)}`
+		: "";
+	return api
 		.get<{ band: ScoreBandDatum["band"]; studentCount: number }[]>(
-			"/rollup/score-bands",
+			`/rollup/score-bands${query}`,
 			{ signal },
 		)
-		.then((rows) => rows.map((r) => ({ ...r }))),
-);
+		.then((rows) => rows.map((r) => ({ ...r })));
+});
 
 /**
  * Biennial PEO attainment (`GET /rollup/peo-attainment`).

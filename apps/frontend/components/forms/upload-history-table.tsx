@@ -26,6 +26,7 @@ import { DataGridPagination } from "@/components/reui/data-grid/data-grid-pagina
 import { DataGridScrollArea } from "@/components/reui/data-grid/data-grid-scroll-area";
 import { DataGridTable } from "@/components/reui/data-grid/data-grid-table";
 import { Button } from "@/components/ui/button";
+import { selectedClassSectionIdAtom } from "@/lib/store/atoms/academic";
 import {
 	type UploadHistoryRecord,
 	uploadsHistoryDataAtom,
@@ -37,8 +38,13 @@ function formatDate(value: string): string {
 }
 
 export function UploadHistoryTable() {
-	const history = useAtomValue(uploadsHistoryDataAtom);
+	const allHistory = useAtomValue(uploadsHistoryDataAtom);
+	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
 	const state = useAtomValue(uploadsHistoryStateAtom);
+	// NOTE: /ingest/history has no section filter, so narrow rows to the picked section here.
+	const history = classSectionId
+		? allHistory.filter((row) => row.classSectionId === classSectionId)
+		: allHistory;
 
 	const [pagination, setPagination] = useState<PaginationState>({
 		pageIndex: 0,

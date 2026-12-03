@@ -84,7 +84,7 @@ model PortfolioCriterionRow {
   cloCode               String   @map("clo_code")
   cloDescription        String?  @map("clo_description")
   criterionName         String   @map("criterion_name")
-  maxScore              Int      @default(5) @map("max_score")
+  maxScore              Int      @default(10) @map("max_score")
   assessor1Score        Int?     @map("assessor1_score")
   assessor2Score        Int?     @map("assessor2_score")
   industryScore         Int?     @map("industry_score")

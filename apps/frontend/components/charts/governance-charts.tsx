@@ -2,7 +2,10 @@
 
 import { useAtomValue } from "jotai";
 
-import { ChartEmptyState } from "@/components/charts/chart-empty-state";
+import {
+	ChartEmptyState,
+	ChartLoadingState,
+} from "@/components/charts/chart-empty-state";
 import type {
 	ApprovalFlowDatum,
 	AtRiskDatum,
@@ -23,6 +26,7 @@ import {
 import {
 	approvalFlowDataAtom,
 	atRiskDataAtom,
+	atRiskStateAtom,
 	auditActivityDataAtom,
 	clusterCompositionDataAtom,
 	clusterStatusesDataAtom,
@@ -30,6 +34,8 @@ import {
 	formStatusCountsAtom,
 	formTypeStagesDataAtom,
 	recommendationsDataAtom,
+	studentsVsAtRiskAtom,
+	studentsVsAtRiskStateAtom,
 	userRolesDataAtom,
 } from "@/lib/store/atoms/governance";
 
@@ -72,18 +78,21 @@ const auditConfig = {
 	count: { label: "Events", colors: { light: ["var(--primary)"] } },
 } satisfies ChartConfig;
 
-const riskConfig = {
-	"Below 70% in direct CLO score": {
-		label: "Direct <70%",
-		colors: { light: ["var(--warning)"] },
-	},
-	"Below 70% in indirect CLO score": {
-		label: "Indirect <70%",
+// NOTE: the watchlist is a count-per-CLO distribution of below-70 flags; a solid
+// horizontal bar reads it clearly. The series is keyed by `count`, matching the
+// other category-count bars in this file.
+const atRiskConfig = {
+	count: { label: "Flags", colors: { light: ["var(--destructive)"] } },
+} satisfies ChartConfig;
+
+const studentsAtRiskConfig = {
+	at_risk: {
+		label: "At risk",
 		colors: { light: ["var(--destructive)"] },
 	},
-	"Multiple CLOs under threshold": {
-		label: "Multiple CLOs <70%",
-		colors: { light: ["var(--chart-3)"] },
+	not_at_risk: {
+		label: "Not at risk",
+		colors: { light: ["var(--success)"] },
 	},
 } satisfies ChartConfig;
 
@@ -224,18 +233,73 @@ export function AuditActivityBars({
 	);
 }
 
-/** Donut of the at-risk watchlist grouped by flag reason. */
-export function AtRiskDonut({ data: override }: { data?: AtRiskDatum[] }) {
+/** "Below 70% on CLO1" / "Below institutional threshold on CLO1: 52.0%" → "CLO1". */
+function cloCodeOf(reason: string): string {
+	const match = reason.match(/CLO\s*\d+/i);
+	return match ? match[0].replace(/\s+/g, "") : reason;
+}
+
+/** Solid horizontal bars of the at-risk watchlist — flags folded onto their CLO code. */
+export function AtRiskBars({ data: override }: { data?: AtRiskDatum[] }) {
+	const state = useAtomValue(atRiskStateAtom);
 	const atomData = useAtomValue(atRiskDataAtom);
+	if (state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
-	const rows = data.map((r) => ({ reason: r.reason, count: r.studentCount }));
+	// NOTE: ingest writes one reason per (CLO, score); folding onto the CLO code
+	// keeps the chart at "flags per CLO" instead of a bar per distinct score.
+	const byClo = new Map<string, number>();
+	for (const row of data) {
+		const code = cloCodeOf(row.reason);
+		byClo.set(code, (byClo.get(code) ?? 0) + row.studentCount);
+	}
+	const rows = [...byClo].map(([clo, count]) => ({ clo, count }));
+	if (rows.length === 0) return <ChartEmptyState />;
+	const total = rows.reduce((sum, row) => sum + row.count, 0);
+	return (
+		<div className="flex h-full w-full flex-col">
+			<p className="text-muted-foreground text-xs">
+				Total flags: <span className="font-semibold">{total}</span>
+			</p>
+			<div className="min-h-0 flex-1">
+				<EChartsBarChart
+					data={rows}
+					config={atRiskConfig}
+					xDataKey="clo"
+					layout="horizontal"
+					className="h-full w-full"
+				>
+					<EChartsBarChart.Grid />
+					<EChartsBarChart.XAxis label="Flags" />
+					<EChartsBarChart.YAxis dataKey="clo" />
+					<EChartsBarChart.Tooltip />
+					<EChartsBarChart.Bar dataKey="count" />
+				</EChartsBarChart>
+			</div>
+		</div>
+	);
+}
+
+/** Donut of total students vs at-risk students (unit-scoped). */
+export function StudentsAtRiskDonut({
+	data: override,
+}: {
+	data?: { total: number; atRisk: number };
+}) {
+	const atomData = useAtomValue(studentsVsAtRiskAtom);
+	const state = useAtomValue(studentsVsAtRiskStateAtom);
+	if (state.status === "loading") return <ChartLoadingState />;
+	const { total, atRisk } = override ?? atomData;
+	const rows = [
+		{ status: "at_risk", count: atRisk },
+		{ status: "not_at_risk", count: Math.max(0, total - atRisk) },
+	];
 	return (
 		<PieDonutLayout
 			data={rows}
-			config={riskConfig}
+			config={studentsAtRiskConfig}
 			dataKey="count"
-			nameKey="reason"
-			caption="At-risk students"
+			nameKey="status"
+			caption="Total students"
 		/>
 	);
 }

@@ -37,6 +37,9 @@ describe("frontend role-access mirror", () => {
 			expect(mirror, `missing FORM_ACCESS entry for ${code}`).toBeDefined();
 			expect([...mirror.preparers]).toEqual([...route.preparerRoles]);
 			expect([...mirror.chain]).toEqual([...route.chain]);
+			expect([...(mirror.filers ?? [])]).toEqual([
+				...(route.filingRoles ?? []),
+			]);
 		}
 	});
 
@@ -55,21 +58,24 @@ describe("frontend role-access mirror", () => {
 		expect(source).not.toMatch(/^\s*import\s/m);
 	});
 
-	it("gates the class-record upload screen to faculty + system_admin", () => {
-		// `/forms/clo-raw-data` renders the upload panel, so its route gate is
-		// narrower than the form's approval route — program_chair stays a
-		// preparer in FORM_ACCESS/APPROVAL_ROUTES (mirrored above) but no
-		// longer opens the screen. The backend keeps the broader
-		// `captureClassRecords` list for its `/ingest/*` reads.
-		expect([...screenRoles("clo_raw_data")]).toEqual([
-			"faculty",
-			"system_admin",
-		]);
+	it("allows filed approvers while keeping raw-data upload capture-only", () => {
+		// The page gates edit mode to capture roles; the wider screen roles only
+		// let the approval chain open `?submission=<id>` on the same route.
+		expect(new Set(screenRoles("clo_raw_data"))).toEqual(
+			new Set([
+				"faculty",
+				"system_admin",
+				...FRONTEND_FORM_ACCESS.clo_raw_data.preparers,
+				...FRONTEND_FORM_ACCESS.clo_raw_data.chain,
+				...(FRONTEND_FORM_ACCESS.clo_raw_data.filers ?? []),
+			]),
+		);
 		// Every other screen still resolves to the route gate (preparers ∪
-		// chain ∪ admin), so approvers keep their "Open form screen" links.
+		// chain ∪ admin), so approvers keep their inline form links.
 		expect([...screenRoles("course_assessment_report")]).toEqual([
 			...FRONTEND_FORM_ACCESS.course_assessment_report.preparers,
 			...FRONTEND_FORM_ACCESS.course_assessment_report.chain,
+			...(FRONTEND_FORM_ACCESS.course_assessment_report.filers ?? []),
 			"system_admin",
 		]);
 	});

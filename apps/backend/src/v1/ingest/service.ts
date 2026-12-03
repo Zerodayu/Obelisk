@@ -111,8 +111,8 @@ export interface UploadPreview {
 	students: number;
 	rows: number;
 	atRisk: number;
-	/** CLO codes the section's course does not define — rows a save skips. */
-	unmatchedClos: { cloCode: string; rows: number }[];
+	/** CLO codes the course doesn't define yet — created (no description) on save. */
+	newClos: { cloCode: string; rows: number }[];
 	setup: EtlSetupInfo | null;
 	setup_automation_summary?: SetupAutomationSummary | null;
 	setup_clos?: SetupCloDefinition[] | null;
@@ -308,10 +308,12 @@ export class AttainmentService {
 		});
 		summary.computationRunId = computationRun.id;
 
-		const cloCache = new Map<string, { id: string } | null>();
+		const cloCache = new Map<string, { id: string }>();
 		const studentCache = new Map<string, { id: string }>();
 		// NOTE: students seen this run — enrollment upserted once each so noEnrolled is non-zero (testing_results 6.5)
 		const enrolledCache = new Set<string>();
+		// NOTE: the workbook section code carries the year level (e.g. "BSR 3A" → 3).
+		const sectionYearLevel = etlLoadedData.section?.year_level ?? null;
 
 		for (const record of etlLoadedData.attainments) {
 			summary.studentsProcessed++;
@@ -324,6 +326,7 @@ export class AttainmentService {
 					record.student_name,
 					record.student_id,
 					programId,
+					sectionYearLevel,
 				);
 				if (!resolved) {
 					console.warn(
@@ -360,33 +363,26 @@ export class AttainmentService {
 				enrolledCache.add(student.id);
 			}
 
-			let clo: { id: string } | null;
+			let clo: { id: string };
 			const cachedClo = cloCache.get(record.clo_code);
 			if (cachedClo !== undefined) {
 				clo = cachedClo;
 			} else {
-				const dbClo = await prisma.clo.findFirst({
-					where: {
-						courseId: courseId,
+				// NOTE: upsert — a workbook CLO code the course doesn't define yet
+				// is created (no description on the sheet) instead of skipping rows.
+				const resolved = await prisma.clo.upsert({
+					where: { courseId_code: { courseId, code: record.clo_code } },
+					create: {
+						id: crypto.randomUUID(),
+						courseId,
 						code: record.clo_code,
+						description: "(no description)",
 					},
+					update: {},
 					select: { id: true },
 				});
-				cloCache.set(record.clo_code, dbClo);
-				clo = dbClo;
-			}
-
-			if (!clo) {
-				const failure = {
-					cloCode: record.clo_code,
-					studentName: record.student_name,
-					reason: `CLO code '${record.clo_code}' not found for the course associated with ClassSection '${classSectionId}'.`,
-				};
-				summary.cloMatchFailures.push(failure);
-				console.warn(
-					`Skipping attainment record for student '${record.student_name}'. Reason: ${failure.reason}`,
-				);
-				continue;
+				cloCache.set(record.clo_code, resolved);
+				clo = resolved;
 			}
 
 			const directScore = record.direct_clo_attainment_pct * 100;
@@ -458,7 +454,7 @@ export class AttainmentService {
 		);
 
 		const students = new Set<string>();
-		const unmatched = new Map<string, number>();
+		const newClos = new Map<string, number>();
 		let atRisk = 0;
 
 		for (const record of etlLoadedData.attainments) {
@@ -468,10 +464,7 @@ export class AttainmentService {
 			if (!record.met_threshold) atRisk++;
 			const code = String(record.clo_code).toUpperCase();
 			if (!knownClos.has(code)) {
-				unmatched.set(
-					record.clo_code,
-					(unmatched.get(record.clo_code) ?? 0) + 1,
-				);
+				newClos.set(record.clo_code, (newClos.get(record.clo_code) ?? 0) + 1);
 			}
 		}
 
@@ -480,7 +473,7 @@ export class AttainmentService {
 			students: students.size,
 			rows: etlLoadedData.attainments.length,
 			atRisk,
-			unmatchedClos: [...unmatched].map(([cloCode, rows]) => ({
+			newClos: [...newClos].map(([cloCode, rows]) => ({
 				cloCode,
 				rows,
 			})),
@@ -876,21 +869,45 @@ export class AttainmentService {
 		studentName: string,
 		studentId: string | null,
 		programId: string | null,
+		yearLevel: number | null = null,
 	): Promise<{
 		id: string;
 		firstName: string;
 		lastName: string;
 		created: boolean;
 	} | null> {
+		// NOTE: only a real year band is persisted — the same 1–4 gate car/service.ts uses.
+		const validYearLevel =
+			yearLevel !== null && yearLevel >= 1 && yearLevel <= 4 ? yearLevel : null;
 		const cleanStudentId = studentId?.trim() || null;
+
+		// NOTE: a re-upload backfills a student that predates year-level capture.
+		const backfill = async (existing: {
+			id: string;
+			firstName: string;
+			lastName: string;
+			yearLevel: number | null;
+		}) => {
+			if (existing.yearLevel === null && validYearLevel !== null) {
+				await prisma.student.update({
+					where: { id: existing.id },
+					data: { yearLevel: validYearLevel },
+				});
+			}
+			return {
+				id: existing.id,
+				firstName: existing.firstName,
+				lastName: existing.lastName,
+				created: false,
+			};
+		};
+
 		if (cleanStudentId) {
 			const existing = await prisma.student.findUnique({
 				where: { studentNumber: cleanStudentId },
-				select: { id: true, firstName: true, lastName: true },
+				select: { id: true, firstName: true, lastName: true, yearLevel: true },
 			});
-			if (existing) {
-				return { ...existing, created: false };
-			}
+			if (existing) return backfill(existing);
 		}
 
 		const { lastName, firstName } = parseStudentName(studentName);
@@ -901,14 +918,14 @@ export class AttainmentService {
 				lastName: { contains: lastName, mode: "insensitive" },
 				...(programId ? { programId } : {}),
 			},
-			select: { id: true, firstName: true, lastName: true },
+			select: { id: true, firstName: true, lastName: true, yearLevel: true },
 		});
 		for (const candidate of potentialMatches) {
 			if (
 				normalizeName(candidate.firstName + candidate.lastName) ===
 				normalizedRecordName
 			) {
-				return { ...candidate, created: false };
+				return backfill(candidate);
 			}
 		}
 
@@ -937,6 +954,7 @@ export class AttainmentService {
 						lastName,
 						studentNumber,
 						anonymizedId: crypto.randomUUID(),
+						yearLevel: validYearLevel,
 						program: { connect: { id: programId } },
 					},
 					select: { id: true, firstName: true, lastName: true },

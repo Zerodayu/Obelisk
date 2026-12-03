@@ -7,6 +7,7 @@
 
 import { ApiError } from "@/lib/api-client";
 import { actionApi } from "@/server/api-client";
+import { hydrateGeneratedFormPayload } from "@/server/form-payload";
 
 export type ActionResult<TData = void> =
 	| { ok: true; data: TData }
@@ -31,7 +32,7 @@ export async function generateCloSummary(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/rollup/clo-attainment-summary/generate", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,
@@ -58,7 +59,7 @@ export async function generatePloSummary(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/rollup/plo-attainment-summary/generate", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,
@@ -85,7 +86,7 @@ export async function generateCohortTracking(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/rollup/cohort-tracking/generate", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,

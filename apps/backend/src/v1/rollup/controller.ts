@@ -1,18 +1,26 @@
 import { cached } from "@lib/cache";
-import { assertSubmissionInScope, unitScopeOf } from "@lib/unit-scope";
+import {
+	assertProgramInScope,
+	assertSubmissionInScope,
+	unitScopeOf,
+} from "@lib/unit-scope";
 import { authPlugin } from "@v1/auth/controller";
 import { Elysia } from "elysia";
 
 import {
+	CloAttainmentQuerySchema,
 	CloSummaryParamsSchema,
 	CohortAnnotationsSchema,
 	CohortParamsSchema,
+	CohortStudentsQuerySchema,
 	PloSummaryParamsSchema,
 	RollupListQuerySchema,
+	ScoreBandsQuerySchema,
 } from "./model";
 import {
 	cloSummaryService,
 	cohortTrackingService,
+	listCloAttainment,
 	listRollupSubmissions,
 	listPeoAttainment,
 	listScoreBands,
@@ -47,17 +55,40 @@ export const rollupPlugin = new Elysia({
 	)
 	.get(
 		"/score-bands",
-		cached(300, async ({ user }) => listScoreBands(unitScopeOf(user))),
+		cached(300, async ({ user, query }) =>
+			listScoreBands(unitScopeOf(user), query.classSectionId),
+		),
 		{
 			auth: true,
+			query: ScoreBandsQuerySchema,
 			detail: {
 				summary: "Students distributed across the 4-tier rubric bands",
 				description:
-					"Unit-scoped. Each student is counted once, in the band of their lowest composite CLO score (the same any-CLO-below-the-floor rule the at-risk flag uses). All four bands are always returned, zeros included, so the chart axis is stable.",
+					"Unit-scoped, or section-scoped with `classSectionId`. Each student is counted once, in the band of their lowest composite CLO score (the same any-CLO-below-the-floor rule the at-risk flag uses). All four bands are always returned, zeros included, so the chart axis is stable.",
 				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
 				responses: {
 					200: { description: "Band -> student count" },
 					401: { description: "Unauthorized" },
+				},
+			},
+		},
+	)
+	.get(
+		"/clo-attainment",
+		async ({ query, user }) =>
+			listCloAttainment(unitScopeOf(user), query.classSectionId),
+		{
+			auth: true,
+			query: CloAttainmentQuerySchema,
+			detail: {
+				summary: "Live per-CLO attainment for a class section",
+				description:
+					"Unit-scoped. Reads the section's newest computation run directly — no generated summary submission required. Defaults to the unit's newest captured section. Uncached so an upload is reflected on the next dashboard refresh.",
+				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
+				responses: {
+					200: { description: "Per-CLO rows + section summary" },
+					401: { description: "Unauthorized" },
+					403: { description: "Section outside the caller's unit" },
 				},
 			},
 		},
@@ -127,10 +158,7 @@ export const rollupPlugin = new Elysia({
 			// is refused (403) before the payload is read or cached.
 			await assertSubmissionInScope(unitScopeOf(user), params.id);
 			try {
-				return await cloSummaryService.generateFromSubmission(
-					params.id,
-					user?.id,
-				);
+				return await cloSummaryService.generateFromSubmission(params.id);
 			} catch (error) {
 				if (
 					error instanceof RollupSubmissionNotFoundError ||
@@ -221,10 +249,7 @@ export const rollupPlugin = new Elysia({
 			// is refused (403) before the payload is read or cached.
 			await assertSubmissionInScope(unitScopeOf(user), params.id);
 			try {
-				return await ploSummaryService.generateFromSubmission(
-					params.id,
-					user?.id,
-				);
+				return await ploSummaryService.generateFromSubmission(params.id);
 			} catch (error) {
 				if (
 					error instanceof RollupSubmissionNotFoundError ||
@@ -306,16 +331,47 @@ export const rollupPlugin = new Elysia({
 		},
 	)
 	.get(
+		"/cohort-tracking/students",
+		cached(60, async ({ query, user, set }) => {
+			await assertProgramInScope(unitScopeOf(user), query.programId);
+			try {
+				return await cohortTrackingService.listStudents(
+					query.programId,
+					query.termId,
+				);
+			} catch (error) {
+				if (error instanceof RollupSourceNotFoundError) {
+					set.status = 404;
+					return { error: error.message };
+				}
+				throw error;
+			}
+		}),
+		{
+			auth: true,
+			query: CohortStudentsQuerySchema,
+			detail: {
+				summary: "List per-student CLO/PLO attainment for a program",
+				description:
+					"One row per student in the program's latest (or given) term: mean CLO composite per code and PLO scores derived through the CLO→PLO map.",
+				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
+				responses: {
+					200: { description: "Per-student cohort rows" },
+					401: { description: "Unauthorized" },
+					403: { description: "Program outside the caller's unit" },
+					404: { description: "Program or stored attainment not found" },
+				},
+			},
+		},
+	)
+	.get(
 		"/cohort-tracking/:id",
 		cached(300, async ({ params, user, set }) => {
 			// NOTE: unit gate — a submission id from another program/department
 			// is refused (403) before the payload is read or cached.
 			await assertSubmissionInScope(unitScopeOf(user), params.id);
 			try {
-				return await cohortTrackingService.generateFromSubmission(
-					params.id,
-					user?.id,
-				);
+				return await cohortTrackingService.generateFromSubmission(params.id);
 			} catch (error) {
 				if (
 					error instanceof RollupSubmissionNotFoundError ||

@@ -3,8 +3,9 @@ import {
 	CloAttainmentBars,
 } from "@/components/charts/attainment-charts";
 import {
-	AtRiskDonut,
+	AtRiskBars,
 	FormStatusDonut,
+	StudentsAtRiskDonut,
 } from "@/components/charts/governance-charts";
 import {
 	ComputationRunBars,
@@ -63,7 +64,20 @@ export function FacultyDashboard() {
 					</FrameHeader>
 					<FramePanel>
 						<div className="h-72">
-							<AtRiskDonut />
+							<AtRiskBars />
+						</div>
+					</FramePanel>
+				</Frame>
+				<Frame className="w-full">
+					<FrameHeader>
+						<FrameTitle>Students at risk</FrameTitle>
+						<FrameDescription>
+							Total students vs those with a CLO below 70%.
+						</FrameDescription>
+					</FrameHeader>
+					<FramePanel>
+						<div className="h-72">
+							<StudentsAtRiskDonut />
 						</div>
 					</FramePanel>
 				</Frame>

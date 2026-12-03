@@ -10,7 +10,7 @@ import { requireUser } from "@/server/auth";
  */
 export default async function FormsIndexPage() {
 	const user = await requireUser();
-	const sections = navSectionsFor(user.role);
+	const sections = navSectionsFor(user.role, "forms");
 
 	return (
 		<div className="space-y-8 px-4 lg:px-6">

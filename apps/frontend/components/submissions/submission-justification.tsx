@@ -175,13 +175,13 @@ function AssessmentEvidenceTable({
 }
 
 /**
- * `/submissions/[id]` — read-only pedagogical justification for the approval
+ * Inline filed view — read-only pedagogical justification for the approval
  * chain: Bloom's Taxonomy, I-P-D stage and assessment evidence as plain text,
  * so an approver can sign off on alignment instead of raw numbers
  * (system-docs/testing_results §2).
  *
- * Sits above the workflow card on purpose — display only, it never gates the
- * Approve action. Data comes from `GET /forms/:id/evidence.justification`,
+ * Part of the inline filed form view, below the layout and workflow — display
+ * only, it never gates the Approve action. Data comes from `GET /forms/:id/evidence.justification`,
  * resolved server-side per form code.
  */
 export function SubmissionJustification({

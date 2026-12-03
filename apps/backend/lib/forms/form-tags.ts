@@ -16,17 +16,18 @@ export type FormTag = "setup" | "record" | "submit" | "live";
 
 /** Manual tags for every registered stable form code (explicit, no inference). */
 export const FORM_TAGS: Record<string, FormTag> = {
-	// --- Setup — filed once, read by everything else, no approval ---
+	// --- Setup — offline validation; files directly ---
+	program_outcomes_matrix: "setup",
+	plo_peo_matrix: "setup",
 	curriculum_map: "setup",
-	portfolio_roadmap: "setup",
-	assessment_calendar: "setup",
 	target_setting_matrix: "setup",
 
-	// --- Record — retained for accreditation, no approval ---
-	clo_raw_data: "record",
+	// --- Record — retained evidence; files directly ---
+	clo_achievement_survey: "record",
+	student_exit_interview: "record",
+	industry_partner_survey: "record",
+	employer_validation_survey: "record",
 	exhibition_feedback: "record",
-	clo_attainment_summary: "record",
-	cohort_tracking: "record",
 	portfolio_assessment_record: "record",
 	capstone_panel_evaluation: "record",
 
@@ -34,9 +35,28 @@ export const FORM_TAGS: Record<string, FormTag> = {
 	cqi_action_plan: "live",
 	capa_plan: "live",
 
-	// --- Submit — full approval chain ---
+	// --- Submit — registered digital approval/receipt chain ---
+	portfolio_roadmap: "submit",
+	assessment_calendar: "submit",
+	rubric_test_bank_registry: "submit",
+	clo_raw_data: "submit",
+	ojt_supervisor_evaluation: "submit",
+	student_exit_questionnaire: "submit",
+	alumni_attainment_survey: "submit",
+	clo_attainment_summary: "submit",
+	cohort_tracking: "submit",
+	cqi_implementation_monitoring: "submit",
+	curriculum_evaluation_summary: "submit",
+	ojt_satisfactory_summary: "submit",
+	multi_section_clo_consolidation: "submit",
+	exit_interview_tabulation: "submit",
+	student_plo_profile: "submit",
+	peo_attainment_report: "submit",
+	pac_validation_record: "submit",
+	college_pac_peo_summary: "submit",
 	stakeholder_consultation: "submit",
 	assessment_budget: "submit",
+	plo_management: "submit",
 	mid_cycle_attainment: "submit",
 	resource_monitoring: "submit",
 	peer_observation: "submit",
@@ -51,8 +71,7 @@ export const FORM_TAGS: Record<string, FormTag> = {
 	closing_the_loop: "submit",
 	systemic_gap_report: "submit",
 	institutional_review: "submit",
-	// NOTE: not in the manual — the at-risk Action-Taken Record; its final
-	// approval clears `AtRiskFlag`s, so it must stay approval-bound.
+	// NOTE: not in the manual; final approval clears the selected AtRiskFlag rows.
 	action_taken: "submit",
 };
 

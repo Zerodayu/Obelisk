@@ -26,7 +26,7 @@ Purpose, usage, and expected result for each faculty-, Program-Chair-, Dean-, AQ
 
 - **Purpose:** The term-level hub that consolidates attainment into 7 parts.
 - **How to use:** Generate it from your upload (parts 2–4 auto-fill), complete the editable parts (1, 5, 6, 7), then submit.
-- **Expected result:** The CAR routes Chair → Dean → AQAU → VPAA, and its data feeds the CLO/PLO roll-ups.
+- **Expected result:** The CAR routes Faculty → Program Chair, with AQAU filing-only (not the full chair→dean→AQAU→VPAA ladder), and its data feeds the CLO/PLO roll-ups.
 
 ### Action-Taken Record (`/forms/cqi/action-taken`)
 
@@ -112,9 +112,9 @@ Purpose, usage, and expected result for each faculty-, Program-Chair-, Dean-, AQ
 
 ### PLO Management (`/plo-management`)
 
-- **Purpose:** The dean-only place to create, edit, and retire Program Learning Outcomes.
-- **How to use:** Pick the program, add or edit PLOs (codes continue sequentially: PLO1, PLO2, …), keep targets at or above 70%, and use the CLO–PLO Connections tab to see mappings.
-- **Expected result:** PLOs are stored per program; retiring a PLO is blocked while it is mapped or carries attainment/gap/CQI history, and faculty map the resulting PLOs to CLOs in the Curriculum Map.
+- **Purpose:** The chair proposes Program Learning Outcomes; the dean approves them (or authors PLOs directly). Only approved PLOs become active.
+- **How to use:** The chair drafts a proposal and submits it to the dean; the dean approves or returns it. The dean can also add PLOs directly. Codes continue sequentially (PLO1, PLO2, …) and targets stay at or above 70%; the CLO–PLO Connections tab shows mappings.
+- **Expected result:** Approved PLOs are stored per program; retiring a PLO is blocked while it is mapped or carries attainment/gap/CQI history, and faculty map the active PLOs to CLOs in the Curriculum Map.
 
 ### Resource Monitoring (`/forms/periodic/resource-monitoring`)
 
@@ -138,9 +138,9 @@ Purpose, usage, and expected result for each faculty-, Program-Chair-, Dean-, AQ
 
 ### Pending Approvals (`/approvals`)
 
-- **Purpose:** Your accreditation-readiness checkpoint — you sit after the Dean on nearly every chain before data reaches the VPAA.
-- **How to use:** Sidebar → **Pending Approvals** → open a form → verify the evidence → **Approve** or **Return** with a comment.
-- **Expected result:** Approval moves the form up to the VPAA (the final rung); Return sends it back down the chain. You verify submissions, you never create program data.
+- **Purpose:** Your accreditation-readiness checkpoint for forms that include AQAU in their digital route; other forms may grant filing-only access.
+- **How to use:** Sidebar → **Pending Approvals** → open a form → verify the evidence → **Approve/Receive** or **Return** with a comment.
+- **Expected result:** The form moves to its next registered step, or files directly when no approval is required. Return sends it back to the owner.
 
 ### Closing-the-Loop and CAPA Validation (`/forms/cqi/closing-the-loop`, `/forms/periodic/capa-plan`)
 

@@ -87,6 +87,7 @@ type NormalizedRow = CloRowLike & {
 
 type CarFormData = {
 	part1?: SaveCarParts["part1"];
+	part4?: SaveCarParts["part4"];
 	part5?: SaveCarParts["part5"];
 	part6?: SaveCarParts["part6"];
 	part7?: SaveCarParts["part7"];
@@ -128,8 +129,8 @@ export class CarService {
 
 	/**
 	 * Generates the full 7-part CAR for a class section by rolling up the stored
-	 * attainment of the section's computation run. Computed parts (2/3/4) derive
-	 * live; user-entered parts (1/5/6/7) merge from the section's CAR
+	 * attainment of the section's computation run. Computed parts (2/3) derive
+	 * live; user-entered parts (1/4/5/6/7) merge from the section's CAR
 	 * `FormSubmission.formData` (or fall back to empty defaults).
 	 */
 	async generate(
@@ -204,7 +205,7 @@ export class CarService {
 			),
 			part2: this.buildPart2(rows),
 			part3: this.buildPart3(rows),
-			part4: this.buildPart4(rows),
+			part4: this.buildPart4(rows, saved.part4),
 			part5: this.buildPart5(rows, saved.part5),
 			part6: this.buildPart6(rows, saved.part6),
 			part7: this.buildPart7(saved.part7, section.faculty?.name ?? null),
@@ -634,7 +635,10 @@ export class CarService {
 		};
 	}
 
-	private buildPart4(rows: NormalizedRow[]): {
+	private buildPart4(
+		rows: NormalizedRow[],
+		saved?: SaveCarParts["part4"],
+	): {
 		count: number;
 		dateReportedToProgramChair: string | null;
 		rows: AtRiskRow[];
@@ -647,6 +651,9 @@ export class CarService {
 			byStudent.set(row.studentId, bucket);
 		}
 
+		const savedByStudent = new Map(
+			(saved?.rows ?? []).map((entry) => [entry.studentNumber, entry]),
+		);
 		const atRiskRows: AtRiskRow[] = [];
 		for (const [studentId, cloRows] of byStudent) {
 			const first = cloRows[0];
@@ -663,13 +670,14 @@ export class CarService {
 						assessmentType: bestAssessmentType(means),
 					};
 				}),
-				intervention: null,
+				intervention:
+					savedByStudent.get(first.studentNumber)?.intervention ?? null,
 			});
 		}
 
 		return {
 			count: atRiskRows.length,
-			dateReportedToProgramChair: null,
+			dateReportedToProgramChair: saved?.dateReportedToProgramChair ?? null,
 			rows: atRiskRows.sort((a, b) =>
 				a.studentName.localeCompare(b.studentName),
 			),
@@ -734,7 +742,7 @@ export class CarService {
 	): CarPart7 {
 		const disposition = saved?.programChairDisposition;
 		return {
-			facultyCertification: false,
+			facultyCertification: saved?.facultyCertification ?? false,
 			submittedBy: facultyName,
 			receivedBy: null,
 			programChairDisposition: disposed(disposition),

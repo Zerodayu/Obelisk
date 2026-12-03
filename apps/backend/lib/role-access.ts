@@ -12,7 +12,8 @@ import type { UserRole } from "@prisma/generated/prisma/enums";
  *
  * Every list is the **effective** allow-list: `system_admin` is included where
  * it holds a bypass. `managePlos` deliberately has **no** admin bypass — PLO
- * entity mutations are dean-only by institutional rule (SYSTEM-DESIGN §3).
+ * entities are proposed by the program chair and approved by the dean
+ * (SYSTEM-DESIGN §3).
  */
 export const FEATURE_ACCESS = {
 	/** Class-record capture: upload, roster edit/re-import, history, job status. */
@@ -23,8 +24,12 @@ export const FEATURE_ACCESS = {
 	viewArchives: ["aqau", "vpaa", "system_admin"],
 	/** Sit on the approval inbox / decide an approval step. */
 	approveForms: ["program_chair", "dean", "aqau", "vpaa", "system_admin"],
-	/** Create/update/delete PLO entities — dean only, no admin bypass. */
-	managePlos: ["dean"],
+	/**
+	 * Manage PLO entities — the program chair proposes, the dean approves (and
+	 * may author directly). No admin bypass: the screen and both roles' verbs
+	 * are role-checked in the plan service.
+	 */
+	managePlos: ["program_chair", "dean"],
 	/** List/approve/deny role requests. */
 	manageRoleRequests: ["system_admin"],
 	/** Create the institution's reference data — departments and programs. */
@@ -35,6 +40,12 @@ export const FEATURE_ACCESS = {
 	 * capture roles must be able to bring their own section into existence.
 	 */
 	manageClassSections: ["faculty", "program_chair", "system_admin"],
+	/**
+	 * Create/edit/delete CLO entities (code + description) for their own
+	 * program's courses. Uploads can auto-create CLOs without a description;
+	 * this lets capture roles fill those in afterwards.
+	 */
+	manageClos: ["faculty", "program_chair", "system_admin"],
 	/** Create a user account and grant it a role (admin-provisioned accounts). */
 	manageUsers: ["system_admin"],
 	/** Confirm a graduation cluster for compile. */
@@ -53,6 +64,12 @@ export const FEATURE_ACCESS = {
 	 * names students.
 	 */
 	viewAiInsights: ["aqau", "vpaa", "system_admin"],
+	/**
+	 * Read the assembled CQI institutional report (`GET /reports/cqi-institutional`).
+	 * Aggregate attainment only — no student names. Kept separate from
+	 * `viewAiInsights`, which also unlocks the at-risk table that names students.
+	 */
+	viewCqiInstitutionalReport: ["aqau", "vpaa", "system_admin"],
 	/**
 	 * Read every user's audit trail (`GET /audit/logs` full waterfall).
 	 * Self-scoped reads (own entries only) stay open to every role.
@@ -76,7 +93,7 @@ export const CLASS_RECORD_ROLES: readonly string[] =
 	FEATURE_ACCESS.captureClassRecords;
 /** Roles allowed to archive an approved submission. */
 export const ARCHIVE_ROLES: readonly string[] = FEATURE_ACCESS.archive;
-/** Roles that may create/edit/delete PLO entities. */
+/** Roles that may open the PLO-management screen (propose or approve PLOs). */
 export const PLO_MANAGEMENT_ROLES: readonly string[] =
 	FEATURE_ACCESS.managePlos;
 /** Roles that may list/approve/deny role requests. */
@@ -88,6 +105,9 @@ export const REFERENCE_DATA_ROLES: readonly string[] =
 /** Roles that may create class sections (scoped to their own program). */
 export const CLASS_SECTION_ROLES: readonly string[] =
 	FEATURE_ACCESS.manageClassSections;
+/** Roles that may create/edit/delete CLO entities (their program's courses). */
+export const CLO_MANAGEMENT_ROLES: readonly string[] =
+	FEATURE_ACCESS.manageClos;
 /** Roles that may create user accounts and grant them a role. */
 export const USER_MANAGEMENT_ROLES: readonly string[] =
 	FEATURE_ACCESS.manageUsers;
@@ -160,6 +180,15 @@ export function assertCanManageClassSections(role: string | undefined): void {
 	}
 }
 
+/** May `role` create/edit/delete CLO entities? (program scope is enforced separately) */
+export function assertCanManageClos(role: string | undefined): void {
+	if (!hasRole(role, CLO_MANAGEMENT_ROLES)) {
+		throw new RoleAccessForbiddenError(
+			`Your role (${role ?? "unauthenticated"}) may not manage CLOs — expected one of: ${CLO_MANAGEMENT_ROLES.join(", ")}`,
+		);
+	}
+}
+
 /** May `role` create user accounts and grant them a role? */
 export function assertCanManageUsers(role: string | undefined): void {
 	if (!hasRole(role, USER_MANAGEMENT_ROLES)) {
@@ -187,6 +216,21 @@ export function assertCanViewAiInsights(role: string | undefined): void {
 	if (!hasRole(role, AI_INSIGHT_VIEW_ROLES)) {
 		throw new RoleAccessForbiddenError(
 			`Your role (${role ?? "unauthenticated"}) may not view institutional CQI reports — expected one of: ${AI_INSIGHT_VIEW_ROLES.join(", ")}`,
+		);
+	}
+}
+
+/** Roles that may read the assembled CQI institutional report. */
+export const CQI_INSTITUTIONAL_REPORT_VIEW_ROLES: readonly string[] =
+	FEATURE_ACCESS.viewCqiInstitutionalReport;
+
+/** May `role` read the assembled CQI institutional report? */
+export function assertCanViewCqiInstitutionalReport(
+	role: string | undefined,
+): void {
+	if (!hasRole(role, CQI_INSTITUTIONAL_REPORT_VIEW_ROLES)) {
+		throw new RoleAccessForbiddenError(
+			`Your role (${role ?? "unauthenticated"}) may not view the CQI institutional report — expected one of: ${CQI_INSTITUTIONAL_REPORT_VIEW_ROLES.join(", ")}`,
 		);
 	}
 }

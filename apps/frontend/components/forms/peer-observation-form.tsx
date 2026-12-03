@@ -21,6 +21,8 @@ import { toast, toastError } from "@/components/ui/toast";
 import type { CheckFormCode } from "@/lib/check-slugs";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import {
+	selectedClassSectionAtom,
+	selectedClassSectionIdAtom,
 	selectedProgramIdAtom,
 	selectedTermIdAtom,
 } from "@/lib/store/atoms/academic";
@@ -112,11 +114,14 @@ export default function PeerObservationForm() {
 	// NOTE: academic context comes from the dashboard picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
+	const sectionId = useAtomValue(selectedClassSectionIdAtom);
+	const section = useAtomValue(selectedClassSectionAtom);
 	const [payload, setPayload] = useState<Payload | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [saving, setSaving] = useState(false);
 
 	const handleInit = useCallback(async () => {
+		if (!programId || !termId) return;
 		setLoading(true);
 		try {
 			const result = await initCheckForm(FORM_CODE, { programId, termId });
@@ -126,7 +131,28 @@ export default function PeerObservationForm() {
 					result.data.id,
 				);
 				if (payloadResult.ok) {
-					setPayload(payloadResult.data);
+					// NOTE: back-fill the observed course/section from the picked context,
+					// never overwriting a draft the user has already edited.
+					setPayload({
+						...payloadResult.data,
+						header: {
+							...payloadResult.data.header,
+							course:
+								payloadResult.data.header.course ||
+								(section
+									? `${section.course.code} — ${section.course.title}`
+									: undefined),
+							sectionYear:
+								payloadResult.data.header.sectionYear ||
+								section?.sectionCode ||
+								"",
+							semesterAyu:
+								payloadResult.data.header.semesterAyu ||
+								(section
+									? `${section.term.schoolYear} · Sem ${section.term.semester}`
+									: undefined),
+						},
+					});
 					toast.create({ title: "Form initialized", type: "success" });
 				} else {
 					toastError({
@@ -145,9 +171,9 @@ export default function PeerObservationForm() {
 		} finally {
 			setLoading(false);
 		}
-	}, [programId, termId]);
+	}, [programId, termId, sectionId, section]);
 
-	const auto = useAutoGenerate([programId, termId], handleInit);
+	const auto = useAutoGenerate([programId, termId, sectionId], handleInit);
 
 	const handleSave = useCallback(async () => {
 		if (!payload) return;

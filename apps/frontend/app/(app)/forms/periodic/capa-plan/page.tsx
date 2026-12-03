@@ -11,7 +11,7 @@ export default async function CapaPlanPage() {
 			code="capa_plan"
 			pdcaStage="ACT"
 			description="The structural fix for a systemic gap: up to 8 owner-assigned actions with progress reviews, monitored by AQAU and authorized by the VPAA."
-			details="Submission is gated server-side until the referenced Systemic Gap Report (F26) is approved."
+			details="Submission is gated server-side until the referenced Systemic Gap Report is approved."
 		>
 			<CapaPlanForm />
 		</FormPlaceholder>

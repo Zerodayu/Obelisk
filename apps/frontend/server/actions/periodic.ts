@@ -1,6 +1,6 @@
 /**
- * Periodic / institutional server actions — F09 resource_monitoring,
- * F26 systemic_gap_report, F27 capa_plan, F28 institutional_review.
+ * Periodic / institutional server actions for resource monitoring,
+ * systemic gap reporting, CAPA planning, and institutional review.
  *
  * Same two-step flow as CHECK: the backend `POST /<slug>/init` returns the
  * draft FormSubmission row, so the frontend does init → get.
@@ -14,6 +14,7 @@ import {
 	type PeriodicFormCode,
 } from "@/lib/periodic-slugs";
 import { actionApi, serverApi } from "@/server/api-client";
+import { hydrateFormPayload } from "@/server/form-payload";
 
 export type ActionResult<TData = void> =
 	| { ok: true; data: TData }
@@ -66,7 +67,7 @@ export async function getPeriodicForm<T>(
 	const slug = PERIODIC_FORM_SLUGS[formCode];
 	try {
 		const data = await serverApi.get<T>(`/periodic/${slug}/${id}`);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateFormPayload(id, data) };
 	} catch (err) {
 		return {
 			ok: false,

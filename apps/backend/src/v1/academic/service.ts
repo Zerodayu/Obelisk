@@ -2,16 +2,22 @@ import { prisma } from "@lib/prisma";
 import {
 	assertProgramInScope,
 	classSectionUnitWhere,
+	courseUnitWhere,
 	departmentUnitWhere,
 	programUnitWhere,
 	studentUnitWhere,
 	type UnitScope,
 } from "@lib/unit-scope";
+import type { Prisma } from "@prisma/generated/prisma/client";
 
 import type {
 	CreateClassSection,
+	CreateClo,
 	CreateDepartment,
 	CreateProgram,
+	UpdateClo,
+	UpdateDepartment,
+	UpdateProgram,
 } from "./model";
 
 /**
@@ -94,8 +100,23 @@ export async function listAssessmentTypeCounts(unit: UnitScope) {
 	return rows.map((row) => ({ type: row.type, itemCount: row._count._all }));
 }
 
+/**
+ * The class sections a caller may pick. Faculty is scoped to its **own
+ * sections** (what it actually teaches); chairs/deans keep their unit scope.
+ */
+function classSectionWhereForPicker(
+	unit: UnitScope,
+	role: string,
+): Prisma.ClassSectionWhereInput {
+	if (role === "faculty") {
+		return { facultyId: unit.userId };
+	}
+	return classSectionUnitWhere(unit);
+}
+
 export async function listClassSections(
 	unit: UnitScope,
+	role: string,
 	programId?: string,
 	termId?: string,
 ) {
@@ -107,7 +128,7 @@ export async function listClassSections(
 	return prisma.classSection.findMany({
 		where: {
 			AND: [
-				classSectionUnitWhere(unit),
+				classSectionWhereForPicker(unit, role),
 				programId ? { course: { programId } } : {},
 				termId ? { termId } : {},
 			],
@@ -125,6 +146,201 @@ export async function listClassSections(
 		},
 		orderBy: [{ sectionCode: "asc" }],
 	});
+}
+
+// --- CLO management ---------------------------------------------------------
+
+/**
+ * The courses a caller may manage CLOs on. Faculty is scoped to the courses of
+ * its **own sections** (what it actually teaches) rather than the whole
+ * program; chairs/deans keep their unit scope.
+ */
+function cloCourseWhere(
+	unit: UnitScope,
+	role: string,
+): Prisma.CourseWhereInput {
+	if (role === "faculty") {
+		return { classSections: { some: { facultyId: unit.userId } } };
+	}
+	return courseUnitWhere(unit);
+}
+
+/** 403/404 guard — is `courseId` one the caller may manage CLOs on? */
+async function assertCourseInCloScope(
+	unit: UnitScope,
+	role: string,
+	courseId: string,
+): Promise<void> {
+	if (role === "faculty") {
+		const section = await prisma.classSection.findFirst({
+			where: { courseId, facultyId: unit.userId },
+			select: { id: true },
+		});
+		if (!section) {
+			throw new ReferenceDataError(
+				"You can only manage CLOs for courses you teach.",
+				403,
+			);
+		}
+		return;
+	}
+	const course = await prisma.course.findUnique({
+		where: { id: courseId },
+		select: { programId: true },
+	});
+	if (!course) {
+		throw new ReferenceDataError(`Course '${courseId}' not found.`, 404);
+	}
+	await assertProgramInScope(unit, course.programId);
+}
+
+/** Courses in the caller's unit — the picker for adding a CLO to a course. */
+export async function listCourses(unit: UnitScope, role: string) {
+	return prisma.course.findMany({
+		where: cloCourseWhere(unit, role),
+		select: { id: true, code: true, title: true, programId: true },
+		orderBy: { code: "asc" },
+	});
+}
+
+/**
+ * CLOs for a course, or every CLO in the caller's scope when no `courseId` is
+ * given — a faculty sees only its own sections' courses; a chair its program.
+ */
+export async function listClos(
+	unit: UnitScope,
+	role: string,
+	courseId?: string,
+) {
+	if (courseId) {
+		await assertCourseInCloScope(unit, role, courseId);
+	}
+
+	return prisma.clo.findMany({
+		where: {
+			course: cloCourseWhere(unit, role),
+			...(courseId ? { courseId } : {}),
+		},
+		select: {
+			id: true,
+			code: true,
+			description: true,
+			course: {
+				select: {
+					id: true,
+					code: true,
+					title: true,
+					programId: true,
+					// NOTE: program is surfaced so the client can group CLOs per
+					// program (the chair/dean management lists).
+					program: { select: { id: true, code: true, name: true } },
+				},
+			},
+		},
+		orderBy: [
+			{ course: { program: { code: "asc" } } },
+			{ course: { code: "asc" } },
+			{ code: "asc" },
+		],
+	});
+}
+
+/** Load a CLO and 403 when its course is outside the caller's CLO scope. */
+async function resolveCloInScope(unit: UnitScope, role: string, cloId: string) {
+	const clo = await prisma.clo.findUnique({
+		where: { id: cloId },
+		select: {
+			id: true,
+			code: true,
+			courseId: true,
+			course: { select: { programId: true } },
+		},
+	});
+	if (!clo) throw new ReferenceDataError(`CLO '${cloId}' not found.`, 404);
+	await assertCourseInCloScope(unit, role, clo.courseId);
+	return clo;
+}
+
+export async function createClo(
+	unit: UnitScope,
+	role: string,
+	input: CreateClo,
+) {
+	const code = input.code.trim();
+	if (!code) throw new ReferenceDataError("CLO code is required.", 400);
+
+	await assertCourseInCloScope(unit, role, input.courseId);
+
+	const duplicate = await prisma.clo.findUnique({
+		where: { courseId_code: { courseId: input.courseId, code } },
+		select: { id: true },
+	});
+	if (duplicate) {
+		throw new ReferenceDataError(
+			`CLO code '${code}' already exists for this course.`,
+			409,
+		);
+	}
+
+	return prisma.clo.create({
+		data: {
+			id: crypto.randomUUID(),
+			courseId: input.courseId,
+			code,
+			description: input.description,
+		},
+		select: { id: true, code: true, description: true, courseId: true },
+	});
+}
+
+export async function updateClo(
+	unit: UnitScope,
+	role: string,
+	cloId: string,
+	input: UpdateClo,
+) {
+	const clo = await resolveCloInScope(unit, role, cloId);
+
+	const data: { code?: string; description?: string } = {};
+	if (input.code !== undefined) {
+		const code = input.code.trim();
+		if (!code) throw new ReferenceDataError("CLO code is required.", 400);
+		const duplicate = await prisma.clo.findUnique({
+			where: { courseId_code: { courseId: clo.courseId, code } },
+			select: { id: true },
+		});
+		if (duplicate && duplicate.id !== cloId) {
+			throw new ReferenceDataError(
+				`CLO code '${code}' already exists for this course.`,
+				409,
+			);
+		}
+		data.code = code;
+	}
+	if (input.description !== undefined) data.description = input.description;
+
+	return prisma.clo.update({
+		where: { id: cloId },
+		data,
+		select: { id: true, code: true, description: true, courseId: true },
+	});
+}
+
+export async function deleteClo(unit: UnitScope, role: string, cloId: string) {
+	const clo = await resolveCloInScope(unit, role, cloId);
+
+	const [maps, attainments] = await Promise.all([
+		prisma.cloToPloMap.count({ where: { cloId } }),
+		prisma.cloAttainment.count({ where: { cloId } }),
+	]);
+	if (maps > 0 || attainments > 0) {
+		throw new ReferenceDataError(
+			`CLO '${clo.code}' is mapped to a PLO or has attainment history and cannot be deleted.`,
+			409,
+		);
+	}
+
+	await prisma.clo.delete({ where: { id: cloId } });
 }
 
 // --- Reference-data writes (system admin) ----------------------------------
@@ -196,6 +412,132 @@ export async function createProgram(input: CreateProgram) {
 		},
 		select: { id: true, code: true, name: true, departmentId: true },
 	});
+}
+
+/** Update a department's code/name. Code stays globally unique (excluding self). */
+export async function updateDepartment(id: string, input: UpdateDepartment) {
+	const code = input.code.trim();
+	const name = input.name.trim();
+	if (!code || !name) {
+		throw new ReferenceDataError("Department code and name are required.", 400);
+	}
+
+	const existing = await prisma.department.findUnique({
+		where: { code },
+		select: { id: true },
+	});
+	if (existing && existing.id !== id) {
+		throw new ReferenceDataError(
+			`Department code '${code}' already exists.`,
+			409,
+		);
+	}
+
+	return prisma.department.update({
+		where: { id },
+		data: { code, name },
+		select: { id: true, code: true, name: true },
+	});
+}
+
+/**
+ * Delete a department. Blocked while it has programs or assigned users — a
+ * program delete would cascade (see `03-academic.prisma`), and a user would
+ * otherwise be left scoped to nothing.
+ */
+export async function deleteDepartment(id: string) {
+	const department = await prisma.department.findUnique({
+		where: { id },
+		select: { _count: { select: { programs: true, users: true } } },
+	});
+	if (!department) {
+		throw new ReferenceDataError("Department not found.", 404);
+	}
+	if (department._count.programs > 0) {
+		throw new ReferenceDataError(
+			"Department has programs — move or delete them first.",
+			409,
+		);
+	}
+	if (department._count.users > 0) {
+		throw new ReferenceDataError(
+			"Department has assigned users — reassign them first.",
+			409,
+		);
+	}
+	await prisma.department.delete({ where: { id } });
+}
+
+/** Update a program's code/name/department. Code stays globally unique; department must exist. */
+export async function updateProgram(id: string, input: UpdateProgram) {
+	const code = input.code.trim();
+	const name = input.name.trim();
+	if (!code || !name) {
+		throw new ReferenceDataError("Program code and name are required.", 400);
+	}
+
+	const department = await prisma.department.findUnique({
+		where: { id: input.departmentId },
+		select: { id: true },
+	});
+	if (!department) {
+		throw new ReferenceDataError(
+			`Department '${input.departmentId}' not found.`,
+			404,
+		);
+	}
+
+	const existing = await prisma.program.findUnique({
+		where: { code },
+		select: { id: true },
+	});
+	if (existing && existing.id !== id) {
+		throw new ReferenceDataError(`Program code '${code}' already exists.`, 409);
+	}
+
+	return prisma.program.update({
+		where: { id },
+		data: { code, name, departmentId: input.departmentId },
+		select: { id: true, code: true, name: true, departmentId: true },
+	});
+}
+
+/**
+ * Delete a program. Blocked while anything references it — most relations are
+ * `onDelete: Cascade`, so an unchecked delete would wipe courses, PLOs, forms,
+ * attainments, AI reports and graduation clusters in one statement.
+ */
+export async function deleteProgram(id: string) {
+	const program = await prisma.program.findUnique({
+		where: { id },
+		select: {
+			_count: {
+				select: {
+					courses: true,
+					students: true,
+					users: true,
+					plos: true,
+					peos: true,
+					formSubmissions: true,
+					ploAttainments: true,
+					peoAttainments: true,
+					aiRecommendations: true,
+					graduationClusters: true,
+				},
+			},
+		},
+	});
+	if (!program) {
+		throw new ReferenceDataError("Program not found.", 404);
+	}
+	const inUse = Object.entries(program._count).some(([, count]) => count > 0);
+	if (inUse) {
+		throw new ReferenceDataError(
+			"Program is in use (courses, students, forms, or records) and cannot be deleted.",
+			409,
+		);
+	}
+	await prisma.program.delete({ where: { id } });
 }
 
 // --- Class sections (capture roles, own program) -----------------------------
@@ -318,15 +660,8 @@ export async function createClassSection(
 			});
 		}
 
-		// NOTE: an upload can only produce attainment for CLOs the course
-		// defines, so a CLO-less course is refused here (no silent empty upload).
-		const existingClos = await tx.clo.count({ where: { courseId: course.id } });
-		if (existingClos === 0 && clos.length === 0) {
-			throw new ReferenceDataError(
-				`Course '${courseCode}' has no CLOs — add at least one.`,
-				400,
-			);
-		}
+		// NOTE: CLOs are optional now — uploads upsert missing codes on save, so a
+		// course can start with none. Any `clos` passed in are seeded below.
 		for (const clo of clos) {
 			const exists = await tx.clo.findFirst({
 				where: { courseId: course.id, code: clo.code },

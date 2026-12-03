@@ -124,8 +124,8 @@ export interface UploadPreview {
 	students: number;
 	rows: number;
 	atRisk: number;
-	/** CLO codes the course does not define — rows a save skips. */
-	unmatchedClos: { cloCode: string; rows: number }[];
+	/** CLO codes the course doesn't define yet — created on save. */
+	newClos: { cloCode: string; rows: number }[];
 	setup: {
 		course_code?: string | null;
 		course_title?: string | null;
@@ -161,6 +161,9 @@ export interface UploadHistoryRecord {
 export const ingestStatusAtom = atom<IngestStatus>("idle");
 
 export const ingestJobIdAtom = atom<string | null>(null);
+
+/** NOTE: job's section lives in an atom so a remount cannot lose its binding. */
+export const sectionAtUploadAtom = atom("");
 
 export const persistenceSummaryAtom = atom<PersistenceSummary | null>(null);
 
@@ -215,6 +218,7 @@ export const failIngestAtom = atom(null, (_get, set, error: string) => {
 
 /** Back to a clean slate (used for retries / re-uploads). */
 export const resetIngestAtom = atom(null, (_get, set) => {
+	set(sectionAtUploadAtom, "");
 	set(ingestJobIdAtom, null);
 	set(ingestStatusAtom, "idle");
 	set(persistenceSummaryAtom, null);

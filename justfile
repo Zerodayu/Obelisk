@@ -66,7 +66,7 @@ db-generate:
 db-seed:
     @just _bun apps/backend db:seed
 
-# seed the dev-only demo dataset that makes every dashboard graph render: demo terms, 24 students, class records/attainment runs, roll-up + CQI + PLAN submissions, approval chains, uploads, audit logs, AI statuses and an archived cluster. Run `just db-seed` first; only `demo-*` rows are reset. The PLO attainment chart needs python-server, so view it with `just dev` (not `just dev-backend`).
+# seed the dev-only demo dataset that makes every dashboard graph render: demo terms, 40 demo students, class records/attainment runs, roll-up + CQI + PLAN submissions, approval chains, uploads, audit logs, AI statuses and an archived cluster. Run `just db-seed` first; only `demo-*` rows are reset. The PLO attainment chart needs python-server, so view it with `just dev` (not `just dev-backend`).
 [group('setup')]
 db-seed-demo:
     @just _bun apps/backend db:seed-demo
@@ -75,6 +75,16 @@ db-seed-demo:
 [group('setup')]
 db-inject file:
     @just _bun apps/backend "db:inject $(realpath '{{file}}')"
+
+# seed the committed reference data (departments/programs/PLOs) into the dev DB — additive upserts, never deletes, separate from the demo `just db-seed`
+[group('setup')]
+db-seed-program-plos:
+    @just _bun apps/backend db:seed-program-plos
+
+# seed dummy accounts (`<program>-faculty1..5` / `<program>-progchair1..5` / `<department>-dean` @jmc.edu.test / password123) into the dev DB — additive: existing accounts count toward the cap and existing emails are skipped, programs/PLOs/content untouched
+[group('setup')]
+db-seed-accounts:
+    @just _bun apps/backend db:seed-accounts
 
 # export the whole dev database to per-table CSVs (header row + rows; one file per
 # table, e.g. exports/user.csv) for later seeding — dev-only, reads DATABASE_URL
@@ -328,6 +338,16 @@ db-inject-prod file:
     docker compose exec -T backend sh -c 'cat > /tmp/db-inject.json' < '{{file}}'
     docker compose exec backend bun run db:inject-prod /tmp/db-inject.json
 
+# seed the committed reference data (departments/programs/PLOs) into the deployed DB — additive upserts inside the backend container (needs `just docker-update` first so the seed + JSON are baked into the image)
+[group('deploy')]
+db-seed-program-plos-prod:
+    docker compose exec backend bun run db:seed-program-plos-prod
+
+# seed dummy accounts into the deployed DB — additive only (no deletes/updates to existing rows, no program/PLO/content writes), skips existing emails and fills each program to 5 faculty + 5 chairs and each department to 1 dean; needs `just docker-update` first so the script is baked into the image
+[group('deploy')]
+db-seed-accounts-prod:
+    docker compose exec backend bun run db:seed-accounts-prod
+
 # NOTE: bunx directly, not a package script — a script wrapper only exists in the image after a rebuild
 # check for pending Prisma migrations without applying them (read-only; no rows from `just db-check` = the DB was never migrated)
 [group('deploy')]
@@ -348,6 +368,12 @@ docker-db-shell db="obelisk":
 [group('deploy')]
 docker-down:
     docker compose down --remove-orphans
+
+# full reset: remove containers, networks, and volumes (WIPES the DB + uploads), then drop all unused images + build cache — `just docker-deploy` rebuilds from scratch. DESTRUCTIVE: deletes all data.
+[group('deploy')]
+docker-reset:
+    docker compose down -v --remove-orphans
+    docker system prune -a -f
 
 # follow logs of all services (Ctrl+C detaches, containers keep running)
 [group('deploy')]

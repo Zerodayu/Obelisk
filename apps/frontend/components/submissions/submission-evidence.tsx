@@ -1,15 +1,11 @@
 "use client";
 
-import { useAtomValue } from "jotai";
-import { ArrowUpRightIcon, ChevronDownIcon } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { FormLayoutView } from "@/components/forms/form-layout";
 import { Spinner } from "@/components/ui/spinner";
-import { formPathForCode } from "@/config/navigation";
 import { api } from "@/lib/api-client";
-import { userAtom } from "@/lib/store/atoms/user";
+import { genericFiledLayout } from "@/lib/forms/layouts/generic";
 
 import type { SubmissionJustificationRecord } from "./submission-justification";
 
@@ -34,41 +30,15 @@ export interface SubmissionEvidenceRecord {
 	} | null;
 }
 
-function Stat({
-	label,
-	value,
-	highlight = false,
-}: {
-	label: string;
-	value: number;
-	highlight?: boolean;
-}) {
-	return (
-		<div className="bg-muted/30 rounded-lg border px-3 py-2">
-			<p
-				className={`text-lg font-semibold tabular-nums ${
-					highlight && value > 0 ? "text-destructive" : ""
-				}`}
-			>
-				{value}
-			</p>
-			<p className="text-muted-foreground text-xs">{label}</p>
-		</div>
-	);
-}
-
 export function SubmissionEvidence({ submissionId }: { submissionId: string }) {
 	const [evidence, setEvidence] = useState<SubmissionEvidenceRecord | null>(
 		null,
 	);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState(false);
-	const [showPayload, setShowPayload] = useState(false);
-	const user = useAtomValue(userAtom);
 
 	const load = useCallback(async () => {
 		setLoading(true);
-		setShowPayload(false);
 		try {
 			setEvidence(
 				await api.get<SubmissionEvidenceRecord>(
@@ -87,33 +57,30 @@ export function SubmissionEvidence({ submissionId }: { submissionId: string }) {
 		void load();
 	}, [load]);
 
-	const formPath = evidence
-		? formPathForCode(evidence.code, user?.role)
-		: undefined;
-	const payload = evidence ? Object.entries(evidence.formData ?? {}) : [];
-	const section = evidence?.classSection ?? null;
-	const capture = evidence?.capture ?? null;
+	// NOTE: same strict renderer as the manual forms; raw ids never enter the view.
+	const view: Record<string, unknown> = {
+		...(evidence?.classSection
+			? {
+					"Class section": `${evidence.classSection.course.code} · Section ${evidence.classSection.sectionCode}`,
+					Course: evidence.classSection.course.title,
+					"Academic year": `${evidence.classSection.term.schoolYear} ${evidence.classSection.term.semester}`,
+				}
+			: {}),
+		...(evidence?.capture
+			? {
+					"Attainment rows": evidence.capture.attainmentRows,
+					Students: evidence.capture.students,
+					"Below 70% rows": evidence.capture.belowThresholdRows,
+					"At-risk students": evidence.capture.atRiskStudents,
+					"Latest computation": evidence.capture.runAt ?? "",
+				}
+			: {}),
+		...evidence?.formData,
+	};
 
 	return (
 		<section className="bg-card space-y-4 rounded-xl border p-5 shadow-sm sm:p-6">
-			<div className="flex flex-wrap items-center justify-between gap-3">
-				<div className="flex flex-wrap items-center gap-2">
-					<h3 className="text-base font-semibold">Evidence</h3>
-					{evidence ? (
-						<span className="text-muted-foreground font-mono text-xs">
-							{evidence.code}
-						</span>
-					) : null}
-				</div>
-				{formPath ? (
-					<Button asChild size="sm" variant="ghost">
-						<Link href={formPath}>
-							Open form screen <ArrowUpRightIcon />
-						</Link>
-					</Button>
-				) : null}
-			</div>
-
+			<h3 className="text-base font-semibold">Evidence</h3>
 			{loading && !evidence ? (
 				<div className="text-muted-foreground flex items-center gap-2 text-sm">
 					<Spinner className="size-4" /> Loading evidence…
@@ -123,83 +90,11 @@ export function SubmissionEvidence({ submissionId }: { submissionId: string }) {
 					Evidence could not be loaded for this submission.
 				</p>
 			) : (
-				<div className="space-y-4">
-					{section ? (
-						<div className="space-y-3">
-							<div className="flex flex-wrap items-center gap-2">
-								<span className="text-sm font-medium">
-									{section.course.code} · Section {section.sectionCode}
-								</span>
-								<span className="text-muted-foreground text-xs">
-									{section.course.title} — {section.term.schoolYear},{" "}
-									{section.term.semester} semester
-								</span>
-							</div>
-							{capture ? (
-								<div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-									<Stat
-										label="Attainment rows"
-										value={capture.attainmentRows}
-									/>
-									<Stat label="Students" value={capture.students} />
-									<Stat
-										highlight
-										label="Below 70% rows"
-										value={capture.belowThresholdRows}
-									/>
-									<Stat
-										highlight
-										label="At-risk students"
-										value={capture.atRiskStudents}
-									/>
-								</div>
-							) : (
-								<p className="text-muted-foreground text-sm">
-									No class records captured for this section yet.
-								</p>
-							)}
-							{capture?.computationRunId ? (
-								<p className="text-muted-foreground text-xs">
-									Latest computation{" "}
-									<span className="font-mono">
-										{capture.computationRunId.slice(0, 8)}
-									</span>
-									{capture.runAt
-										? ` · ${new Date(capture.runAt).toLocaleString()}`
-										: ""}
-								</p>
-							) : null}
-						</div>
-					) : (
-						<p className="text-muted-foreground text-sm">
-							No class section bound to this submission.
-						</p>
-					)}
-
-					{payload.length > 0 ? (
-						<div className="space-y-2">
-							<Button
-								aria-expanded={showPayload}
-								className="-ml-2 h-7 px-2"
-								onClick={() => setShowPayload((open) => !open)}
-								type="button"
-								variant="ghost"
-							>
-								Stored payload (raw JSON)
-								<ChevronDownIcon
-									className={`transition-transform duration-200 ${
-										showPayload ? "rotate-180" : ""
-									}`}
-								/>
-							</Button>
-							{showPayload ? (
-								<pre className="bg-muted/30 max-h-80 overflow-auto rounded-lg border p-3 text-xs">
-									{JSON.stringify(evidence.formData, null, 2)}
-								</pre>
-							) : null}
-						</div>
-					) : null}
-				</div>
+				<FormLayoutView
+					data={view}
+					layout={genericFiledLayout("Evidence", view)}
+					strict
+				/>
 			)}
 		</section>
 	);

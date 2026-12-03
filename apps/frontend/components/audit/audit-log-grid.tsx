@@ -7,6 +7,7 @@ import {
 	useTable,
 } from "@tanstack/react-table";
 import Avatar from "boring-avatars";
+import { useAtomValue } from "jotai";
 import {
 	BracesIcon,
 	FunnelXIcon,
@@ -16,7 +17,7 @@ import {
 	UserIcon,
 	ZapIcon,
 } from "lucide-react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
 import { Badge } from "@/components/reui/badge";
@@ -41,8 +42,13 @@ import {
 	DialogContent,
 	DialogHeader,
 } from "@/components/ui/dialog";
+import { toastError } from "@/components/ui/toast";
+import { formPathForCode } from "@/config/navigation";
+import { api } from "@/lib/api-client";
 import { roleLabel, type UserRole } from "@/lib/roles";
+import type { FormSubmissionRecord } from "@/lib/store/atoms/forms";
 import type { AuditLogEntry } from "@/lib/store/atoms/governance";
+import { userAtom } from "@/lib/store/atoms/user";
 import { cn } from "@/lib/utils";
 
 /**
@@ -125,6 +131,11 @@ export function AuditLogGrid({
 	 */
 	showActor: boolean;
 }) {
+	const router = useRouter();
+	const user = useAtomValue(userAtom);
+	const [openingSubmissionId, setOpeningSubmissionId] = useState<string | null>(
+		null,
+	);
 	const [pagination, setPagination] = useState<PaginationState>({
 		pageIndex: 0,
 		pageSize: 10,
@@ -134,6 +145,35 @@ export function AuditLogGrid({
 	]);
 	const [filters, setFilters] = useState<Filter[]>([]);
 	const [detail, setDetail] = useState<AuditRow | null>(null);
+
+	const openSubmission = useCallback(
+		async (id: string) => {
+			setOpeningSubmissionId(id);
+			try {
+				const submission = await api.get<FormSubmissionRecord>(`/forms/${id}`);
+				const path = formPathForCode(
+					submission.formType?.code ?? "",
+					user?.role,
+				);
+				if (!path) {
+					toastError({
+						scope: "audit-open-form",
+						title: "This form is not available to your role",
+					});
+					return;
+				}
+				router.push(`${path}?submission=${id}`);
+			} catch {
+				toastError({
+					scope: "audit-open-submission",
+					title: "Unable to open this submission",
+				});
+			} finally {
+				setOpeningSubmissionId(null);
+			}
+		},
+		[router, user?.role],
+	);
 
 	const rows = useMemo<AuditRow[]>(
 		() =>
@@ -302,12 +342,16 @@ export function AuditLogGrid({
 						</span>
 					);
 					return row.original.moduleAffected === "forms" ? (
-						<Link
-							className="hover:text-foreground underline-offset-4 hover:underline"
-							href={`/submissions/${row.original.targetRecordId}`}
+						<button
+							className="hover:text-foreground underline-offset-4 hover:underline disabled:opacity-50"
+							disabled={openingSubmissionId === row.original.targetRecordId}
+							onClick={() => void openSubmission(row.original.targetRecordId)}
+							type="button"
 						>
-							{text}
-						</Link>
+							{openingSubmissionId === row.original.targetRecordId
+								? "Opening…"
+								: text}
+						</button>
 					) : (
 						text
 					);

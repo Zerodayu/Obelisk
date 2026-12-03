@@ -1,12 +1,12 @@
 "use client";
 
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useState } from "react";
 
 import { ContextRequired } from "@/components/forms/context-required";
+import { FormLayoutEditor } from "@/components/forms/form-layout-editor";
 import { GeneratingState } from "@/components/forms/generating";
 import { SubmissionStatusCard } from "@/components/forms/submission-status-card";
-import { Badge } from "@/components/reui/badge";
 import {
 	Frame,
 	FrameDescription,
@@ -16,11 +16,14 @@ import {
 } from "@/components/reui/frame";
 import { Button } from "@/components/ui/button";
 import { toast, toastError } from "@/components/ui/toast";
+import { layoutForCode } from "@/lib/forms/layouts";
+import { saveWithManualData } from "@/lib/forms/manual-persistence";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import {
 	selectedProgramIdAtom,
 	selectedTermIdAtom,
 } from "@/lib/store/atoms/academic";
+import { refreshPloAttainmentsAtom } from "@/lib/store/atoms/attainments";
 import { generatePloSummary } from "@/server/actions/rollup";
 
 interface PloSummaryRow {
@@ -54,6 +57,9 @@ export function PloSummaryForm() {
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
 	const [loading, setLoading] = useState(false);
+	const [dirty, setDirty] = useState(false);
+	const [saving, setSaving] = useState(false);
+	const refreshPlo = useSetAtom(refreshPloAttainmentsAtom);
 
 	const handleGenerate = useCallback(async () => {
 		if (!programId.trim() || !termId.trim()) return;
@@ -65,6 +71,8 @@ export function PloSummaryForm() {
 			});
 			if (result.ok) {
 				setPayload(result.data.payload as unknown as PloSummaryPayload);
+				setDirty(false);
+				refreshPlo();
 				toast.create({ title: "PLO summary generated", type: "success" });
 			} else {
 				toastError({
@@ -76,7 +84,7 @@ export function PloSummaryForm() {
 		} finally {
 			setLoading(false);
 		}
-	}, [programId, termId]);
+	}, [programId, termId, refreshPlo]);
 
 	const auto = useAutoGenerate([programId, termId], handleGenerate);
 
@@ -101,107 +109,60 @@ export function PloSummaryForm() {
 		);
 	}
 
+	const layout = layoutForCode("plo_attainment_summary");
+
+	const saveManualFields = async () => {
+		setSaving(true);
+		try {
+			const result = await saveWithManualData(
+				"plo_attainment_summary",
+				payload.formSubmissionId,
+				payload,
+				async () => ({ ok: true as const, data: undefined }),
+			);
+			if (!result.ok) {
+				toastError({
+					title: "Save failed",
+					description: result.error,
+					scope: "plo-summary:save",
+				});
+				return;
+			}
+			setDirty(false);
+			toast.create({ title: "Summary annotations saved", type: "success" });
+		} finally {
+			setSaving(false);
+		}
+	};
+
 	return (
 		<div className="space-y-4">
 			<SubmissionStatusCard submissionId={payload.formSubmissionId} />
-			<Frame>
-				<FrameHeader>
-					<FrameTitle>{payload.program.name}</FrameTitle>
-					<FrameDescription>
-						{payload.term.schoolYear} {payload.term.semester} ·{" "}
-						{payload.feed.sections} sections · {payload.feed.fed} fed
-					</FrameDescription>
-				</FrameHeader>
-				<FramePanel>
-					<div className="grid gap-4 sm:grid-cols-3">
-						<div>
-							<span className="text-muted-foreground text-xs">
-								Program Average
-							</span>
-							<p className="text-lg font-semibold">
-								{payload.summary.averagePct !== null
-									? `${payload.summary.averagePct.toFixed(1)}%`
-									: "—"}
-							</p>
-						</div>
-						<div>
-							<span className="text-muted-foreground text-xs">
-								PLOs Below Target
-							</span>
-							<p className="text-destructive text-lg font-semibold">
-								{payload.summary.belowCount}
-							</p>
-						</div>
-						<div>
-							<span className="text-muted-foreground text-xs">Generated</span>
-							<p className="text-sm">
-								{new Date(payload.generatedAt).toLocaleString()}
-							</p>
-						</div>
-					</div>
-				</FramePanel>
-			</Frame>
+			{layout ? (
+				<FormLayoutEditor
+					data={payload}
+					editable={Boolean(payload.formSubmissionId)}
+					layout={layout}
+					onChange={(next) => {
+						setPayload(next as PloSummaryPayload);
+						setDirty(true);
+					}}
+				/>
+			) : null}
 
-			<Frame>
-				<FramePanel>
-					<div className="overflow-x-auto">
-						<table className="w-full text-sm">
-							<thead>
-								<tr className="text-muted-foreground border-b text-left">
-									<th className="py-2 pr-4">PLO</th>
-									<th className="py-2 pr-4">Description</th>
-									<th className="py-2 pr-4 text-right">Target</th>
-									<th className="py-2 pr-4 text-right">Attained</th>
-									<th className="py-2 pr-4 text-right">Students Below</th>
-									<th className="py-2 pr-4">Rule 3</th>
-									<th className="py-2 pr-4">Status</th>
-									<th className="py-2 pr-4">Mapped CLOs</th>
-								</tr>
-							</thead>
-							<tbody>
-								{payload.plos.map((row) => (
-									<tr key={row.ploCode} className="border-b last:border-0">
-										<td className="py-2 pr-4 font-medium">{row.ploCode}</td>
-										<td className="max-w-50 truncate py-2 pr-4">
-											{row.ploDescription}
-										</td>
-										<td className="py-2 pr-4 text-right">{row.targetPct}%</td>
-										<td className="py-2 pr-4 text-right font-medium">
-											{row.attainedPct !== null
-												? `${row.attainedPct.toFixed(1)}%`
-												: "—"}
-										</td>
-										<td className="py-2 pr-4 text-right">
-											{row.studentsBelow}
-										</td>
-										<td className="py-2 pr-4">
-											<Badge variant={row.rule3Met ? "success" : "destructive"}>
-												{row.rule3Met ? "MET" : "NOT MET"}
-											</Badge>
-										</td>
-										<td className="py-2 pr-4">
-											<Badge variant={row.achieved ? "success" : "destructive"}>
-												{row.achieved ? "ACHIEVED" : "NOT ACHIEVED"}
-											</Badge>
-										</td>
-										<td className="text-muted-foreground py-2 pr-4">
-											{row.mappedClos.join(", ")}
-										</td>
-									</tr>
-								))}
-							</tbody>
-						</table>
-					</div>
-				</FramePanel>
-			</Frame>
-
-			<div className="flex justify-end">
+			<div className="flex justify-end gap-2">
 				<Button
 					variant="outline"
 					onClick={auto.retry}
-					disabled={loading || auto.busy}
+					disabled={loading || auto.busy || saving}
 				>
 					Re-generate
+				</Button>
+				<Button
+					onClick={saveManualFields}
+					disabled={!dirty || !payload.formSubmissionId || saving}
+				>
+					Save annotations
 				</Button>
 			</div>
 		</div>

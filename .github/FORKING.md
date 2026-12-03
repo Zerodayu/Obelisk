@@ -60,17 +60,17 @@ bunx dotenvx keypair       # prints a DOTENV_PUBLIC_KEY / DOTENV_PRIVATE_KEY pai
 
 All of these live in the root env files ([`CONTRIBUTING.md` §2](CONTRIBUTING.md) has the full template):
 
-| Key | Why |
-| :--- | :--- |
-| `ORG_EMAIL_DOMAIN` | **Google sign-in is restricted to this hosted domain** (the `hd` claim is checked in `apps/backend/src/v1/auth/service.ts`) — set your institution's email domain or nobody can sign in |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Your own Google OAuth client (register your deployment's redirect URI in the Google Cloud console) |
-| `BETTER_AUTH_SECRET` | Generate a fresh long random string — never reuse upstream's |
-| `DATABASE_URL` / `DIRECT_URL` | Your Postgres database — dev uses the compose `db` service (`just db-up`); in `.env.prod` leave placeholders, the compose file overrides both in-network |
-| `BETTER_AUTH_URL`, `FRONTEND_URL`, `NEXT_PUBLIC_API_URL` | Your domains — localhost for dev, your public origin for prod |
-| `UMAMI_WEBSITE_ID` (`.env.docker`) | Optional — umami tracker website key; leave empty to ship no analytics script (see `DEPLOYMENT.md`) |
-| `OBELISK_ALLOWED_ORIGINS` | Your frontend origin(s), for the ETL CORS check |
-| `OBELISK_LLM_API_KEYS`, `OBELISK_WEBAPP_SHARED_SECRET` | Optional — your own keys, see `CONTRIBUTING.md` §2 |
-| `APP_DOMAIN`, `DOZZLE_DOMAIN`, `UMAMI_DOMAIN`, `TS_AUTHKEY` (`.env.docker`) | Your deployment domain, log-viewer domain, analytics domain and the Tailscale auth key for the admin surfaces, see `DEPLOYMENT.md` |
+| Key                                                                            | Why                                                                                                                                                                                          |
+| :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORG_EMAIL_DOMAIN`                                                             | **Google sign-in is restricted to this hosted domain** (the `hd` claim is checked in `apps/backend/src/v1/auth/service.ts`) — set your institution's email domain or nobody can sign in      |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`                                    | Your own Google OAuth client (register your deployment's redirect URI in the Google Cloud console)                                                                                           |
+| `BETTER_AUTH_SECRET`                                                           | Generate a fresh long random string — never reuse upstream's                                                                                                                                 |
+| `DATABASE_URL` / `DIRECT_URL`                                                  | Your Postgres database — dev uses the compose `db` service (`just db-up`); in `.env.prod` leave placeholders, the compose file overrides both in-network                                     |
+| `BETTER_AUTH_URL`, `FRONTEND_URL`, `NEXT_PUBLIC_API_URL`                       | Your domains — localhost for dev, your public origin for prod                                                                                                                                |
+| `UMAMI_WEBSITE_ID` (`.env.docker`)                                             | Optional — umami tracker website key; leave empty to ship no analytics script (see `DEPLOYMENT.md`)                                                                                          |
+| `OBELISK_ALLOWED_ORIGINS`                                                      | Your frontend origin(s), for the ETL CORS check                                                                                                                                              |
+| `OBELISK_LLM_API_KEYS`, `OBELISK_WEBAPP_SHARED_SECRET`                         | Optional — your own keys, see `CONTRIBUTING.md` §2                                                                                                                                           |
+| `APP_DOMAIN`, `DOZZLE_DOMAIN`, `UMAMI_DOMAIN`, `TS_AUTHKEY` (`.env.docker`)    | Your deployment domain, log-viewer domain, analytics domain and the Tailscale auth key for the admin surfaces, see `DEPLOYMENT.md`                                                           |
 | `OBELISK_DB_PASSWORD`, `UMAMI_DB_PASSWORD`, `UMAMI_APP_SECRET` (`.env.docker`) | Postgres passwords (`db` + `umami-db` — URL-safe, letters/digits) + umami's signing secret (or delete the `umami`/`umami-db` services if you don't self-host analytics), see `DEPLOYMENT.md` |
 
 ---
@@ -81,7 +81,7 @@ These are hardcoded to the original institution — adjust them to taste (all sa
 
 - **Branding** — [`packages/app-info/index.ts`](../packages/app-info/index.ts) is the single source of truth: product title, description, legal title, `organization` / `organizationAbbr`, and logo paths (logo files live in `apps/frontend/public/metadata/`).
 - **Seed accounts** — `just db-seed` creates `<id>@jmcfi.edu.ph` / `password123` (one per role, plus a second `<role>1` account for `faculty`, `program_chair`, `dean`, `aqau`, `vpaa`); the account list appears in `apps/backend/prisma/seed.ts` and is mirrored in `apps/frontend/lib/dev-accounts.ts` (**keep the two in sync** — the dev-session route signs in against them, and `just dev-as <id>` validates against the same list). Change both if you want your own dev-login domain.
-- **Institutional docs** — everything in [`system-docs/`](../system-docs/README.md) describes the JMCFI WIN-OBE manual (37 forms, role names, approval policies). Use them as a reference for what the code implements, not as your institution's documentation.
+- **Institutional docs** — everything in [`system-docs/`](../system-docs/README.md) describes the JMCFI WIN-OBE manual (41 cross-reference forms, role names, approval policies). Use them as a reference for what the code implements, not as your institution's documentation.
 
 ### Larger adaptations (real code changes)
 
@@ -94,4 +94,4 @@ These are hardcoded to the original institution — adjust them to taste (all sa
 
 1. [`CONTRIBUTING.md`](CONTRIBUTING.md) — env setup, running the services, quality checks, dev mode.
 2. [`DEPLOYMENT.md`](DEPLOYMENT.md) — self-hosted Docker stack on your VPS (remember your own `.env.keys` if you chose Option A).
-3. [`system-docs/roadmap.md`](../system-docs/roadmap.md) — what's built and what's still pending.
+3. [`ROADMAP.md`](../ROADMAP.md) — what's built and what's still pending.

@@ -70,6 +70,41 @@ export const RollupListQuerySchema = t.Object({
 
 export type RollupListQuery = typeof RollupListQuerySchema.static;
 
+/** `GET /rollup/clo-attainment` — live per-CLO read for the dashboard chart. */
+export const CloAttainmentQuerySchema = t.Object({
+	classSectionId: t.Optional(
+		t.String({
+			description:
+				"Class section to read (defaults to the unit's newest section with stored attainment)",
+		}),
+	),
+});
+
+export type CloAttainmentQuery = typeof CloAttainmentQuerySchema.static;
+
+/** `GET /rollup/score-bands` — optional section scope for section-bound screens. */
+export const ScoreBandsQuerySchema = t.Object({
+	classSectionId: t.Optional(
+		t.String({
+			description: "Class section to count (defaults to the whole unit)",
+		}),
+	),
+});
+
+export const CohortStudentsQuerySchema = t.Object({
+	programId: t.String({
+		description: "Program whose per-student CLO/PLO attainment to list",
+	}),
+	termId: t.Optional(
+		t.String({
+			description:
+				"Optional term filter; defaults to the latest term with data",
+		}),
+	),
+});
+
+export type CohortStudentsQuery = typeof CohortStudentsQuerySchema.static;
+
 // --- Assembled payload types (returned by generate/get) --------------------
 
 export type CloSummaryRow = {
@@ -93,6 +128,14 @@ export type CloSectionSummary = {
 	level: CloLevel | null;
 	belowCount: number;
 	totalCount: number;
+};
+
+/** Live per-CLO attainment for a section's newest computation run (no submission needed). */
+export type CloAttainmentPayload = {
+	classSectionId: string | null;
+	computationRunId: string | null;
+	rows: CloSummaryRow[];
+	summary: CloSectionSummary | null;
 };
 
 export type CloSummaryPayload = {
@@ -151,6 +194,26 @@ export type CohortPayload = {
 		attainmentPct: number;
 		achieved: boolean;
 	}[];
+};
+
+export type CohortStudentRow = {
+	studentId: string;
+	studentName: string;
+	studentNumber: string;
+	yearLevel: number | null;
+	cloScores: Record<string, number>;
+	ploScores: Record<string, number>;
+	status: "MET" | "NOT MET";
+};
+
+export type CohortStudentsPayload = {
+	programId: string;
+	termId: string | null;
+	program: { code: string; name: string };
+	term: { schoolYear: string; semester: string } | null;
+	cloCodes: string[];
+	ploCodes: string[];
+	students: CohortStudentRow[];
 };
 
 export type RollupSubmissionListItem = {

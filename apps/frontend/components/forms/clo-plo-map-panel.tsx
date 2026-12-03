@@ -1,6 +1,7 @@
 "use client";
 
 import { createListCollection } from "@ark-ui/react";
+import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -27,6 +28,14 @@ import {
 } from "@/components/ui/select";
 import { toast, toastError } from "@/components/ui/toast";
 import { isDevMode } from "@/lib/dev-mode";
+import {
+	selectedClassSectionAtom,
+	selectedClassSectionIdAtom,
+} from "@/lib/store/atoms/academic";
+import {
+	type ClassSection,
+	listClassSections,
+} from "@/server/actions/academic";
 import {
 	type CloEntity,
 	type CloPloMapDto,
@@ -153,11 +162,21 @@ const SAMPLE_MAPS: CloPloMapDto[] = [
 
 interface CloPloMapPanelProps {
 	programId: string;
+	termId?: string;
 }
 
-export function CloPloMapPanel({ programId }: CloPloMapPanelProps) {
+export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
+	// NOTE: a CLO belongs to a course, so the picked section narrows this panel
+	// to that course; two sections of one course still share the same mappings.
+	const section = useAtomValue(selectedClassSectionAtom);
+	const sectionId = useAtomValue(selectedClassSectionIdAtom);
+	const selectedCourseId =
+		!isDevMode && sectionId && section && termId && section.term.id === termId
+			? section.course.id
+			: undefined;
 	const [maps, setMaps] = useState<CloPloMapDto[]>([]);
 	const [clos, setClos] = useState<CloEntity[]>([]);
+	const [sections, setSections] = useState<ClassSection[]>([]);
 	const [plos, setPlos] = useState<PloEntity[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [dialogOpen, setDialogOpen] = useState(false);
@@ -173,9 +192,15 @@ export function CloPloMapPanel({ programId }: CloPloMapPanelProps) {
 		setLoading(true);
 
 		// In dev mode, use sample data if API fails
-		const [mapsResult, entitiesResult] = await Promise.all([
-			listCloPloMaps(programId),
+		const [mapsResult, entitiesResult, sectionsResult] = await Promise.all([
+			// NOTE: the backend already accepts a course filter — avoid fetching
+			// another section's connections in the first place.
+			listCloPloMaps(programId, selectedCourseId),
 			listCloPloEntities(programId),
+			// NOTE: only live data has matching CLO/section course ids; dev samples don't.
+			!selectedCourseId && termId && !isDevMode
+				? listClassSections(programId, termId)
+				: Promise.resolve(null),
 		]);
 
 		if (mapsResult.ok) {
@@ -204,8 +229,9 @@ export function CloPloMapPanel({ programId }: CloPloMapPanelProps) {
 			});
 		}
 
+		setSections(sectionsResult?.ok ? sectionsResult.data : []);
 		setLoading(false);
-	}, [programId]);
+	}, [programId, termId, selectedCourseId]);
 
 	useEffect(() => {
 		fetchData();
@@ -282,7 +308,7 @@ export function CloPloMapPanel({ programId }: CloPloMapPanelProps) {
 				setDialogOpen(false);
 				fetchData();
 			} else if (isDevMode) {
-				const clo = clos.find((c) => c.id === selectedCloId);
+				const clo = visibleClos.find((c) => c.id === selectedCloId);
 				const plo = plos.find((p) => p.id === selectedPloId);
 				if (clo && plo) {
 					const newMap: CloPloMapDto = {
@@ -327,8 +353,22 @@ export function CloPloMapPanel({ programId }: CloPloMapPanelProps) {
 		}
 	};
 
+	// NOTE: never widen back to the whole program — without a picked section,
+	// chairs see the term's courses; faculty with no section see nothing.
+	const termCourseIds = isDevMode
+		? null
+		: selectedCourseId
+			? new Set([selectedCourseId])
+			: new Set(sections.map((section) => section.course.id));
+	const visibleClos = termCourseIds
+		? clos.filter((clo) => termCourseIds.has(clo.courseId))
+		: clos;
+	const visibleMaps = termCourseIds
+		? maps.filter((map) => termCourseIds.has(map.clo.courseId))
+		: maps;
+
 	// Group clos by course for the dropdown
-	const closByCourse = clos.reduce(
+	const closByCourse = visibleClos.reduce(
 		(acc, clo) => {
 			const key = `${clo.courseCode} - ${clo.courseTitle}`;
 			if (!acc[key]) acc[key] = [];
@@ -339,7 +379,7 @@ export function CloPloMapPanel({ programId }: CloPloMapPanelProps) {
 	);
 
 	const cloCollection = createListCollection({
-		items: clos,
+		items: visibleClos,
 		itemToValue: (item) => item.id,
 		itemToString: (item) => `${item.code} - ${item.description}`,
 	});
@@ -386,7 +426,7 @@ export function CloPloMapPanel({ programId }: CloPloMapPanelProps) {
 				<div className="text-muted-foreground py-4 text-center text-sm">
 					Loading...
 				</div>
-			) : maps.length === 0 ? (
+			) : visibleMaps.length === 0 ? (
 				<div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
 					No CLO-PLO connections yet. Click "Add Connection" to create one.
 				</div>
@@ -403,7 +443,7 @@ export function CloPloMapPanel({ programId }: CloPloMapPanelProps) {
 							</tr>
 						</thead>
 						<tbody>
-							{maps.map((map) => (
+							{visibleMaps.map((map) => (
 								<tr
 									key={map.id}
 									className="hover:bg-muted/30 border-b last:border-0"

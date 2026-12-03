@@ -4,9 +4,9 @@ import { useAtomValue } from "jotai";
 import { useCallback, useState } from "react";
 
 import { ContextRequired } from "@/components/forms/context-required";
+import { FormLayoutEditor } from "@/components/forms/form-layout-editor";
 import { GeneratingState } from "@/components/forms/generating";
 import { SubmissionStatusCard } from "@/components/forms/submission-status-card";
-import { Badge } from "@/components/reui/badge";
 import {
 	Frame,
 	FrameDescription,
@@ -15,8 +15,9 @@ import {
 	FrameTitle,
 } from "@/components/reui/frame";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { toast, toastError } from "@/components/ui/toast";
+import { layoutForCode } from "@/lib/forms/layouts";
+import { saveWithManualData } from "@/lib/forms/manual-persistence";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import {
 	selectedProgramIdAtom,
@@ -46,17 +47,10 @@ interface AssessmentCalendarPayload {
 	events: CalendarEvent[];
 }
 
-const SECTIONS = [
-	{ value: "semester1", label: "Semester 1" },
-	{ value: "annual_and_semester2", label: "Annual & Sem 2" },
-	{ value: "program_specific", label: "Program-Specific" },
-] as const;
-
 export function AssessmentCalendarForm() {
 	const [payload, setPayload] = useState<AssessmentCalendarPayload | null>(
 		null,
 	);
-	const [events, setEvents] = useState<CalendarEvent[]>([]);
 	// NOTE: academic context comes from the dashboard picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
@@ -74,7 +68,6 @@ export function AssessmentCalendarForm() {
 			if (result.ok) {
 				const p = result.data.payload as unknown as AssessmentCalendarPayload;
 				setPayload(p);
-				setEvents(p.events || []);
 				toast.create({
 					title: "Assessment calendar initialized",
 					type: "success",
@@ -97,18 +90,25 @@ export function AssessmentCalendarForm() {
 		if (!payload?.formSubmissionId) return;
 		setSaving(true);
 		try {
-			const result = await saveAssessmentCalendar(payload.formSubmissionId, {
-				events: events.map((e) => ({
-					id: e.isTemplate ? undefined : e.id,
-					section: e.section,
-					templateKey: e.templateKey,
-					periodWeeks: e.periodWeeks,
-					activity: e.activity,
-					cohortYears: e.cohortYears,
-					responsibleParty: e.responsibleParty,
-					outputForms: e.outputForms,
-				})),
-			});
+			const result = await saveWithManualData(
+				"assessment_calendar",
+				payload.formSubmissionId,
+				payload,
+				() =>
+					saveAssessmentCalendar(payload.formSubmissionId, {
+						header: payload.header,
+						events: (payload.events ?? []).map((e) => ({
+							id: e.isTemplate ? undefined : e.id,
+							section: e.section,
+							templateKey: e.templateKey,
+							periodWeeks: e.periodWeeks,
+							activity: e.activity,
+							cohortYears: e.cohortYears,
+							responsibleParty: e.responsibleParty,
+							outputForms: e.outputForms,
+						})),
+					}),
+			);
 			if (result.ok) {
 				toast.create({ title: "Calendar saved", type: "success" });
 			} else {
@@ -121,34 +121,7 @@ export function AssessmentCalendarForm() {
 		} finally {
 			setSaving(false);
 		}
-	}, [payload, events]);
-
-	const addProgramEvent = () => {
-		setEvents([
-			...events,
-			{
-				id: `new-${Date.now()}`,
-				section: "program_specific",
-				templateKey: "",
-				periodWeeks: "",
-				activity: "",
-				cohortYears: [],
-				responsibleParty: "",
-				outputForms: [],
-				isTemplate: false,
-			},
-		]);
-	};
-
-	const updateEvent = (idx: number, field: string, value: unknown) => {
-		const next = [...events];
-		next[idx] = { ...next[idx], [field]: value };
-		setEvents(next);
-	};
-
-	const removeEvent = (idx: number) => {
-		setEvents(events.filter((_, i) => i !== idx));
-	};
+	}, [payload]);
 
 	if (!payload) {
 		return (
@@ -171,149 +144,39 @@ export function AssessmentCalendarForm() {
 		);
 	}
 
+	const layout = layoutForCode("assessment_calendar");
+
 	return (
 		<div className="space-y-4">
 			<SubmissionStatusCard submissionId={payload.formSubmissionId} />
-			{SECTIONS.map((section) => {
-				const sectionEvents = events.filter((e) => e.section === section.value);
-				return (
-					<Frame key={section.value}>
-						<FrameHeader>
-							<FrameTitle>{section.label}</FrameTitle>
-							<FrameDescription>
-								{sectionEvents.filter((e) => e.isTemplate).length} templates ·{" "}
-								{sectionEvents.filter((e) => !e.isTemplate).length} custom
-							</FrameDescription>
-						</FrameHeader>
-						<FramePanel>
-							<div className="overflow-x-auto">
-								<table className="w-full text-sm">
-									<thead>
-										<tr className="text-muted-foreground border-b text-left">
-											<th className="py-2 pr-2">Period</th>
-											<th className="py-2 pr-2">Activity</th>
-											<th className="py-2 pr-2">Cohorts</th>
-											<th className="py-2 pr-2">Responsible</th>
-											<th className="py-2 pr-2">Output Forms</th>
-											<th className="py-2 pr-2" />
-										</tr>
-									</thead>
-									<tbody>
-										{sectionEvents.map((event, idx) => {
-											const globalIdx = events.indexOf(event);
-											return (
-												<tr key={event.id} className="border-b last:border-0">
-													<td className="py-1 pr-2">
-														{event.isTemplate ? (
-															<span className="text-muted-foreground text-xs">
-																{event.periodWeeks}
-															</span>
-														) : (
-															<Input
-																value={event.periodWeeks}
-																onChange={(e) =>
-																	updateEvent(
-																		globalIdx,
-																		"periodWeeks",
-																		e.target.value,
-																	)
-																}
-																className="h-8 w-24 text-xs"
-																placeholder="Weeks"
-															/>
-														)}
-													</td>
-													<td className="py-1 pr-2">
-														{event.isTemplate ? (
-															<span className="text-xs">{event.activity}</span>
-														) : (
-															<Input
-																value={event.activity}
-																onChange={(e) =>
-																	updateEvent(
-																		globalIdx,
-																		"activity",
-																		e.target.value,
-																	)
-																}
-																className="h-8 text-xs"
-															/>
-														)}
-													</td>
-													<td className="py-1 pr-2">
-														<div className="flex gap-1">
-															{[1, 2, 3, 4].map((y) => (
-																<Badge
-																	key={y}
-																	variant={
-																		event.cohortYears.includes(y)
-																			? "info"
-																			: "outline"
-																	}
-																	className="cursor-pointer text-xs"
-																	onClick={() => {
-																		if (event.isTemplate) return;
-																		const yrs = event.cohortYears.includes(y)
-																			? event.cohortYears.filter(
-																					(yr) => yr !== y,
-																				)
-																			: [...event.cohortYears, y];
-																		updateEvent(globalIdx, "cohortYears", yrs);
-																	}}
-																>
-																	Y{y}
-																</Badge>
-															))}
-														</div>
-													</td>
-													<td className="py-1 pr-2">
-														{event.isTemplate ? (
-															<span className="text-muted-foreground text-xs">
-																{event.responsibleParty}
-															</span>
-														) : (
-															<Input
-																value={event.responsibleParty}
-																onChange={(e) =>
-																	updateEvent(
-																		globalIdx,
-																		"responsibleParty",
-																		e.target.value,
-																	)
-																}
-																className="h-8 w-32 text-xs"
-															/>
-														)}
-													</td>
-													<td className="text-muted-foreground py-1 pr-2 text-xs">
-														{event.outputForms?.join(", ") || "—"}
-													</td>
-													<td className="py-1 pr-2">
-														{!event.isTemplate && (
-															<Button
-																variant="ghost"
-																onClick={() => removeEvent(globalIdx)}
-																className="text-destructive h-8 px-2"
-															>
-																✕
-															</Button>
-														)}
-													</td>
-												</tr>
-											);
-										})}
-									</tbody>
-								</table>
-							</div>
-						</FramePanel>
-					</Frame>
-				);
-			})}
+			{layout ? (
+				<FormLayoutEditor
+					data={payload}
+					editable
+					layout={layout}
+					onChange={(next) => {
+						const nextPayload = next as AssessmentCalendarPayload;
+						// NOTE: shared blank rows need custom-event defaults and numeric cohort years.
+						setPayload({
+							...nextPayload,
+							events: (nextPayload.events ?? []).map((event) => ({
+								...event,
+								section: event.section || "program_specific",
+								templateKey: event.templateKey ?? "",
+								cohortYears: Array.isArray(event.cohortYears)
+									? event.cohortYears.map(Number)
+									: [],
+								outputForms: Array.isArray(event.outputForms)
+									? event.outputForms
+									: [],
+								isTemplate: event.isTemplate ?? false,
+							})),
+						});
+					}}
+				/>
+			) : null}
 
 			<div className="flex justify-end gap-2">
-				<Button variant="outline" onClick={addProgramEvent}>
-					+ Add Program Event
-				</Button>
 				<Button
 					variant="outline"
 					onClick={auto.retry}

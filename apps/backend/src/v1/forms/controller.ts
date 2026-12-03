@@ -12,10 +12,12 @@ import { Elysia, t } from "elysia";
 
 import {
 	CreateFormSubmissionSchema,
+	InitFormSubmissionSchema,
 	SubmitFormSchema,
 	UpdateFormSubmissionSchema,
 } from "./model";
 import {
+	FormTypeNotFoundError,
 	NoPendingApprovalError,
 	SubmissionForbiddenError,
 	SubmissionNotFoundError,
@@ -40,7 +42,10 @@ function mapFormsError(
 	error: unknown,
 	set: { status?: string | number },
 ): unknown {
-	if (error instanceof SubmissionNotFoundError) {
+	if (
+		error instanceof SubmissionNotFoundError ||
+		error instanceof FormTypeNotFoundError
+	) {
 		set.status = 404;
 		return { error: error.message };
 	}
@@ -92,8 +97,8 @@ export const formsPlugin = new Elysia({
 	)
 	.get(
 		"/",
-		async ({ query, user }) =>
-			submissionService.list({
+		async ({ query, user }) => {
+			const rows = await submissionService.list({
 				...(query.formTypeId ? { formTypeId: query.formTypeId } : {}),
 				...(query.classSectionId
 					? { classSectionId: query.classSectionId }
@@ -103,7 +108,16 @@ export const formsPlugin = new Elysia({
 				// or approval queue they are listing. `scopeWhere` additionally
 				// narrows every scope to the caller's unit (program/department).
 				...scopeWhere(query.scope, user),
-			}),
+			});
+			// NOTE: audit-trail dates in one query, not one per row.
+			const submittedAt = await submissionService.submittedAtFor(
+				rows.map((row) => row.id),
+			);
+			return rows.map((row) => ({
+				...row,
+				submittedAt: submittedAt.get(row.id) ?? null,
+			}));
+		},
 		{
 			auth: true,
 			query: t.Object({
@@ -136,7 +150,7 @@ export const formsPlugin = new Elysia({
 			detail: {
 				summary: "List form submissions",
 				description:
-					"Filtered by formTypeId/classSectionId/status on top of a session-derived scope: omitted/`mine` = the caller's own submissions, `visible` = chain-entitled read (own + forms whose chain contains their role), `pending` = awaiting the caller's role, `all` = institution-wide (archive roles only).",
+					"Filtered by formTypeId/classSectionId/status on top of a session-derived scope: omitted/`mine` = the caller's own submissions, `visible` = chain-entitled read (own + forms whose chain contains their role), `pending` = awaiting the caller's role, `all` = institution-wide (archive roles only). Every row carries `submittedAt` from the audit trail (null while a draft).",
 				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
 				responses: {
 					200: { description: "List of form submissions" },
@@ -157,6 +171,30 @@ export const formsPlugin = new Elysia({
 				responses: {
 					201: { description: "Created form submission" },
 					401: { description: "Unauthorized" },
+				},
+			},
+		},
+	)
+	.post(
+		"/init",
+		async ({ body, user, set }) => {
+			try {
+				return await submissionService.init(body, user.id);
+			} catch (error) {
+				return mapFormsError(error, set);
+			}
+		},
+		{
+			auth: true,
+			body: InitFormSubmissionSchema,
+			detail: {
+				summary: "Start a manual form draft by stable code",
+				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
+				responses: {
+					201: { description: "Created form submission" },
+					401: { description: "Unauthorized" },
+					403: { description: "Role may not prepare this form" },
+					404: { description: "Unknown form code" },
 				},
 			},
 		},

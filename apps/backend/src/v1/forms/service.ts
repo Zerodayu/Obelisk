@@ -2,12 +2,13 @@ import { runApprovalEffects } from "@lib/forms/approval-effects";
 import {
 	APPROVAL_ROUTES,
 	APPROVER_ROLES,
+	ApprovalForbiddenError,
 	approvalRouteFor,
 	assertCanArchive,
 	assertCanDecide,
 	assertCanSubmit,
 	assertNotSelfApproval,
-	chainSteps,
+	chainStepsFor,
 	NotOwnerError,
 } from "@lib/forms/approval-routes";
 import { needsApproval } from "@lib/forms/form-tags";
@@ -15,6 +16,7 @@ import {
 	resolveJustification,
 	type SubmissionJustification,
 } from "@lib/forms/justification";
+import { manualFormDefinition, MANUAL_FORMS } from "@lib/forms/manual-catalog";
 import {
 	assertEditable,
 	assertTransition,
@@ -40,6 +42,7 @@ import type { ApproverRole, Prisma } from "@prisma/generated/prisma/client";
 import type {
 	CreateFormSubmission,
 	DecideApprovalStep,
+	InitFormSubmission,
 	UpdateFormSubmission,
 } from "./model";
 
@@ -57,6 +60,17 @@ const SUBMISSION_INCLUDE = {
 	},
 	formType: { select: { code: true, name: true, pdcaStage: true } },
 	submittedBy: { select: { id: true, name: true, role: true } },
+	// NOTE: the approval screen's program-identification block reads these
+	// derived values so they are never re-typed on the form.
+	program: {
+		select: {
+			code: true,
+			name: true,
+			departmentId: true,
+			programChair: { select: { name: true } },
+		},
+	},
+	term: { select: { schoolYear: true, semester: true } },
 } as const;
 
 export type FormSubmissionWithSteps = Prisma.FormSubmissionGetPayload<{
@@ -71,7 +85,7 @@ export type ListScope = "mine" | "visible" | "pending" | "all";
 /**
  * Translate an inbox scope into a Prisma where-clause for the caller.
  * `mine` — and **no scope at all** — → the caller's own submissions; `visible`
- * → the chain-entitled read (own + every form whose server-derived chain
+ * → the route-entitled read (own + every form whose server-derived approval/filing route
  * contains the caller's role, i.e. the data of the roles at or below theirs
  * that must reach their step); `pending` → submitted records waiting on the
  * caller's role (a `system_admin` sees every pending step); `all` → every
@@ -82,12 +96,12 @@ export type ListScope = "mine" | "visible" | "pending" | "all";
  * now per-user like `mine`, so no caller can list another user's submissions
  * by omitting the parameter. Institution-wide reads stay explicit via
  * `scope=all` (archive roles only) or implicit through `scope=visible` for the
- * roles that sit in (nearly) every chain.
+ * roles that hold institution-wide read access.
  *
  * **Unit narrowing** (`lib/unit-scope.ts`): whatever the inbox scope resolves
  * to is additionally intersected with the caller's unit — a `program_chair`
  * never sees another program's rows and a `dean` never sees another
- * department's, even for the chain-entitled `visible`/`pending` scopes.
+ * department's, even for the route-entitled `visible`/`pending` scopes.
  */
 export function scopeWhere(
 	scope: ListScope | undefined,
@@ -105,23 +119,18 @@ function inboxWhere(
 	caller: NormalizedCaller,
 ): Prisma.FormSubmissionWhereInput {
 	if (scope === "visible") {
-		// NOTE: archive roles are in every chain anyway — short-circuit to the
-		// institution-wide list (`vpaa` is the final rung of every chain,
-		// `system_admin` overrides everything in `canReadSubmission`).
+		// NOTE: archive roles keep the institution-wide list; system_admin
+		// overrides every per-record read.
 		if (ARCHIVE_ROLES.includes(caller.role)) return {};
-		// NOTE: chain-entitled visibility — own submissions plus every form
-		// whose registered chain contains the caller's role. Chains are
-		// contiguous from their entry role up to `vpaa`
-		// (lib/forms/approval-routes.ts#ascendToVpaa), so this is exactly "the
-		// data of the roles at or below mine that has to reach my step":
-		// faculty (never an approver) sees only its own, program_chair sees
-		// everything entered at/below chair, and so on up. It mirrors
-		// `canReadSubmission`, so a list can never expose a row that the
-		// per-record read would refuse.
+		// NOTE: own submissions plus forms whose approval or filing route names
+		// the caller. Filing-only roles can read receipts without deciding them.
 		const codes = Object.keys(APPROVAL_ROUTES);
-		const ownChain = codes.filter((code) =>
-			APPROVAL_ROUTES[code]?.chain.some((role) => role === caller.role),
-		);
+		const ownChain = codes.filter((code) => {
+			const route = APPROVAL_ROUTES[code];
+			return [...route.chain, ...(route.filingRoles ?? [])].some(
+				(role) => role === caller.role,
+			);
+		});
 		const clauses: Prisma.FormSubmissionWhereInput[] = [
 			{ submittedByUserId: caller.id },
 			{ formType: { code: { in: ownChain } } },
@@ -185,6 +194,14 @@ export class SubmissionNotFoundError extends Error {
 	}
 }
 
+/** 404 — the requested stable form code is not in the manual catalog. */
+export class FormTypeNotFoundError extends Error {
+	constructor(code: string) {
+		super(`Unknown form type: ${code}`);
+		this.name = "FormTypeNotFoundError";
+	}
+}
+
 /** 403 — caller may read neither this submission nor its evidence. */
 export class SubmissionForbiddenError extends Error {
 	constructor() {
@@ -225,9 +242,8 @@ export interface SubmissionEvidence {
 }
 
 /**
- * May `caller` read this submission? The owner, a `system_admin`, or a role in
- * the form's server-derived chain — chain-derived rather than status-derived so
- * a shared draft still opens for the approvers who will see it.
+ * May `caller` read this submission? The owner, an admin, or a role in the
+ * form's approval/filing route — route-derived rather than status-derived.
  */
 function canViewSubmission(
 	submission: Pick<FormSubmissionWithSteps, "submittedByUserId" | "formType">,
@@ -236,7 +252,9 @@ function canViewSubmission(
 	if (submission.submittedByUserId === caller.id) return true;
 	if (caller.role === "system_admin") return true;
 	const route = approvalRouteFor(submission.formType.code);
-	return (route.chain as readonly string[]).includes(caller.role);
+	return (
+		[...route.chain, ...(route.filingRoles ?? [])] as readonly string[]
+	).includes(caller.role);
 }
 
 export class SubmissionService {
@@ -264,7 +282,7 @@ export class SubmissionService {
 	 * `sequenceNo` so the client renders the manual's order.
 	 */
 	async listTypes() {
-		return prisma.formType.findMany({
+		const rows = await prisma.formType.findMany({
 			select: {
 				id: true,
 				code: true,
@@ -274,6 +292,87 @@ export class SubmissionService {
 			},
 			orderBy: { sequenceNo: "asc" },
 		});
+		const byCode = new Map(rows.map((row) => [row.code, row]));
+		return MANUAL_FORMS.map(
+			(form) =>
+				byCode.get(form.code) ?? {
+					id: `manual:${form.code}`,
+					code: form.code,
+					name: form.title,
+					pdcaStage: form.phase,
+					sequenceNo: form.sequenceNo,
+				},
+		)
+			.concat(rows.filter((row) => !manualFormDefinition(row.code)))
+			.sort((a, b) => a.sequenceNo - b.sequenceNo);
+	}
+
+	/** Materialize a catalog form once; upsert also handles concurrent first use. */
+	private async ensureFormType(code: string) {
+		const form = manualFormDefinition(code);
+		if (!form) throw new FormTypeNotFoundError(code);
+		return prisma.formType.upsert({
+			where: { code },
+			create: {
+				id: newId(),
+				code: form.code,
+				name: form.title,
+				pdcaStage: form.phase,
+				sequenceNo: form.sequenceNo,
+			},
+			update: {
+				name: form.title,
+				pdcaStage: form.phase,
+				sequenceNo: form.sequenceNo,
+			},
+		});
+	}
+
+	/** Start a draft by stable code, enforcing the form's preparer role. */
+	async init(
+		data: InitFormSubmission,
+		userId: string,
+	): Promise<FormSubmissionWithSteps> {
+		const form = manualFormDefinition(data.code);
+		if (!form) throw new FormTypeNotFoundError(data.code);
+		const user = await prisma.user.findUnique({
+			where: { id: userId },
+			select: { role: true },
+		});
+		const route = approvalRouteFor(form.code);
+		const role = user?.role ?? "user";
+		if (
+			role !== "system_admin" &&
+			!(route.preparerRoles as readonly string[]).includes(role)
+		) {
+			throw new ApprovalForbiddenError("Your role may not prepare this form");
+		}
+		const formType = await this.ensureFormType(form.code);
+		// NOTE: re-initializing returns the caller's editable draft, so one
+		// program/term/section never accumulates parallel drafts.
+		const existing = await prisma.formSubmission.findFirst({
+			where: {
+				formTypeId: formType.id,
+				submittedByUserId: userId,
+				programId: data.programId ?? null,
+				termId: data.termId,
+				classSectionId: data.classSectionId ?? null,
+				status: { in: ["draft", "returned"] },
+			},
+			orderBy: { createdAt: "desc" },
+			...APPROVAL_STEP_INCLUDE,
+		});
+		if (existing) return existing;
+		return this.create(
+			{
+				formTypeId: formType.id,
+				classSectionId: data.classSectionId,
+				programId: data.programId,
+				termId: data.termId,
+				formData: data.formData,
+			},
+			userId,
+		);
 	}
 
 	/**
@@ -315,6 +414,26 @@ export class SubmissionService {
 			select: { createdAt: true },
 		});
 		return row?.createdAt.toISOString() ?? null;
+	}
+
+	/** `submittedAt` for a whole list in one query (newest entry per record). */
+	async submittedAtFor(ids: string[]): Promise<Map<string, string>> {
+		const stamps = new Map<string, string>();
+		if (ids.length === 0) return stamps;
+		const rows = await prisma.auditLog.findMany({
+			where: {
+				action: "form_submission.submitted",
+				targetRecordId: { in: ids },
+			},
+			orderBy: { createdAt: "desc" },
+			select: { targetRecordId: true, createdAt: true },
+		});
+		for (const row of rows) {
+			if (row.targetRecordId && !stamps.has(row.targetRecordId)) {
+				stamps.set(row.targetRecordId, row.createdAt.toISOString());
+			}
+		}
+		return stamps;
 	}
 
 	/**
@@ -457,18 +576,27 @@ export class SubmissionService {
 			classSectionId: data.classSectionId ?? existing.classSectionId,
 		});
 
+		// NOTE: bespoke services save computed rows separately; manual patches merge.
+		const formData =
+			data.formData === undefined
+				? undefined
+				: {
+						...((existing.formData ?? {}) as Record<string, unknown>),
+						...(data.formData as Record<string, unknown>),
+					};
+
 		const submission = await prisma.formSubmission.update({
 			where: { id },
 			data: {
 				classSectionId: data.classSectionId,
 				programId: data.programId,
-				formData: data.formData as Prisma.InputJsonValue,
+				formData: formData as Prisma.InputJsonValue,
 			},
 			...APPROVAL_STEP_INCLUDE,
 		});
 
 		await this.audit(userId, "form_submission.updated", id, {
-			formData: data.formData,
+			formData,
 		});
 
 		return submission;
@@ -489,8 +617,12 @@ export class SubmissionService {
 		// NOTE: Setup/Record-tagged forms are filed, not approved — no steps,
 		// straight to `approved` (see lib/forms/form-tags.ts).
 		const approvalFree = !needsApproval(existing.formType.code);
-		assertTransition(existing.status, approvalFree ? "approved" : "submitted");
-		const steps = approvalFree ? [] : chainSteps(route.chain);
+		// NOTE: a preparer never signs their own row (assertNotSelfApproval), so
+		// the submitter's own rung is skipped — otherwise a chair-prepared form
+		// waits on a chair approval only another chair could give.
+		const steps = approvalFree ? [] : chainStepsFor(route.chain, callerRole);
+		const filed = approvalFree || steps.length === 0;
+		assertTransition(existing.status, filed ? "approved" : "submitted");
 
 		await assertSubmitGate(existing.formTypeId, {
 			id: existing.id,
@@ -500,6 +632,10 @@ export class SubmissionService {
 			classSectionId: existing.classSectionId,
 			formData: (existing.formData ?? {}) as Record<string, unknown>,
 		});
+
+		// Final-approval side effects (e.g. `action_taken` clearing AtRiskFlags)
+		// are captured inside the transaction and audited after it commits.
+		let effectDetails: Record<string, unknown> = {};
 
 		await prisma.$transaction(async (tx) => {
 			await tx.approvalStep.deleteMany({ where: { formSubmissionId: id } });
@@ -513,19 +649,31 @@ export class SubmissionService {
 			});
 			await tx.formSubmission.update({
 				where: { id },
-				data: approvalFree
+				data: filed
 					? { status: "approved", currentApproverRole: null }
 					: {
 							status: "submitted",
 							currentApproverRole: firstPendingRole(steps),
 						},
 			});
+			// NOTE: only when the chain emptied on its own — approval-free tags
+			// never carried effects before and keep that behaviour.
+			if (filed && !approvalFree) {
+				effectDetails = await runApprovalEffects(tx, {
+					id: existing.id,
+					formTypeCode: existing.formType.code,
+					classSectionId: existing.classSectionId,
+					formData: (existing.formData ?? {}) as Record<string, unknown>,
+				});
+			}
 		});
 
 		const submission = await this.writeThrough(id);
 		await this.audit(userId, "form_submission.submitted", id, {
 			steps,
 			approvalFree,
+			filed,
+			...effectDetails,
 		});
 
 		return submission;

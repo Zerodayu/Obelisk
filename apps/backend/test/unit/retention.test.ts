@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { MANUAL_FORMS } from "@lib/forms/manual-catalog";
 import {
 	PERMANENT_FORM_CODES,
 	RETENTION_FIVE_YEARS,
@@ -14,14 +15,11 @@ describe("retention validators", () => {
 	});
 
 	it("maps longitudinal/audit forms to Permanent", () => {
-		expect(PERMANENT_FORM_CODES).toEqual([
-			"cohort_tracking",
-			"annual_program_report",
-			"closing_the_loop",
-			"systemic_gap_report",
-			"capa_plan",
-			"institutional_review",
-		]);
+		expect(PERMANENT_FORM_CODES).toEqual(
+			MANUAL_FORMS.filter((form) => form.retention === RETENTION_PERMANENT).map(
+				(form) => form.code,
+			),
+		);
 		for (const code of PERMANENT_FORM_CODES) {
 			expect(retentionClassForCode(code)).toBe(RETENTION_PERMANENT);
 		}

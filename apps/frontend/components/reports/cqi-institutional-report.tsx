@@ -28,8 +28,6 @@ import {
 	reviewCqiNarrative,
 } from "@/server/actions/reports";
 
-type TermOption = { id: string; label: string };
-
 function pct(value: number | null | undefined): string {
 	return value === null || value === undefined ? "—" : `${value.toFixed(2)}%`;
 }
@@ -228,8 +226,10 @@ function StatusHeatmap({ report }: { report: CqiReport }) {
 	);
 }
 
-export function CqiInstitutionalReportView({ terms }: { terms: TermOption[] }) {
-	const [termId, setTermId] = useState(terms[0]?.id ?? "");
+export function CqiInstitutionalReportView() {
+	// NOTE: empty = let the backend pick the latest term that has persisted runs,
+	// so an empty current term does not 409 on first load.
+	const [termId, setTermId] = useState("");
 	const [programId, setProgramId] = useState("");
 	const [report, setReport] = useState<CqiReport | null>(null);
 	const [loading, setLoading] = useState(false);
@@ -245,8 +245,11 @@ export function CqiInstitutionalReportView({ terms }: { terms: TermOption[] }) {
 				nextTermId || undefined,
 				nextProgramId || undefined,
 			);
-			if (result.ok) setReport(result.data);
-			else {
+			if (result.ok) {
+				setReport(result.data);
+				// NOTE: reflect the backend-resolved term in the select on first load.
+				setTermId(result.data.termId);
+			} else {
 				setReport(null);
 				setError(result.error);
 			}
@@ -550,11 +553,11 @@ export function CqiInstitutionalReportView({ terms }: { terms: TermOption[] }) {
 											value={report.scope.thresholds.targetSource}
 										/>
 										<Row
-											label="F04 target source"
+											label="Program target source"
 											value={
 												report.scope.thresholds.targetForm
 													? `${report.scope.thresholds.targetForm.id} · recorded ${new Date(report.scope.thresholds.targetForm.createdAt).toLocaleDateString()}`
-													: "No approved F04 matrix"
+													: "No approved program target matrix"
 											}
 										/>
 										<Row
@@ -624,7 +627,8 @@ export function CqiInstitutionalReportView({ terms }: { terms: TermOption[] }) {
 									</p>
 								) : peoRows.every((row) => row.status === "NOT AVAILABLE") ? (
 									<p className="text-muted-foreground text-sm">
-										No evidence captured — PEO assessment is out of scope.
+										No evidence captured — PEO assessment is out of scope for
+										this prototype.
 									</p>
 								) : (
 									<OutcomeTable rows={peoRows} />
@@ -1139,7 +1143,7 @@ export function CqiInstitutionalReportView({ terms }: { terms: TermOption[] }) {
 									value={
 										report.nextCycle.interventionCompletion.ratePct === null
 											? "—"
-											: `${pct(report.nextCycle.interventionCompletion.ratePct)} · ${report.nextCycle.interventionCompletion.completedEquivalent} of ${report.nextCycle.interventionCompletion.tracked} tracked interventions`
+											: `${pct(report.nextCycle.interventionCompletion.ratePct)} · ${report.nextCycle.interventionCompletion.completedEquivalent} of ${report.nextCycle.interventionCompletion.tracked} tracked interventions (${report.nextCycle.interventionCompletion.implemented} implemented, ${report.nextCycle.interventionCompletion.partial} partial at half credit, ${report.nextCycle.interventionCompletion.notImplemented} not implemented, ${report.nextCycle.interventionCompletion.notRecorded} not recorded)`
 									}
 								/>
 								<Metric
@@ -1198,7 +1202,8 @@ export function CqiInstitutionalReportView({ terms }: { terms: TermOption[] }) {
 									Attainment values are read from the latest persisted
 									computation run per section. No 70/30 composite is
 									recalculated in the webapp. Status uses the stricter of the{" "}
-									{report.scope.thresholds.floorPct}% floor and the F04 target.
+									{report.scope.thresholds.floorPct}% floor and the program
+									target.
 								</p>
 							</div>
 							<div>
@@ -1214,7 +1219,7 @@ export function CqiInstitutionalReportView({ terms }: { terms: TermOption[] }) {
 									</li>
 									<li>
 										{report.completeness.missingTargets.length} outcome(s)
-										without an F04 target
+										without an program target
 									</li>
 									<li>
 										{report.scope.computationRunIds.length} computation run(s)

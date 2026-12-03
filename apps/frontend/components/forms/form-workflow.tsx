@@ -35,8 +35,20 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast, toastError } from "@/components/ui/toast";
 import { api } from "@/lib/api-client";
 import { formNeedsApproval } from "@/lib/form-tags";
+import { responsiblePartyLabel } from "@/lib/forms/responsible-party";
 import { ARCHIVE_ROLES, FORM_ACCESS } from "@/lib/role-access";
 import { roleLabel, type UserRole } from "@/lib/roles";
+import {
+	refreshCloAttainmentsAtom,
+	refreshCohortTrendsAtom,
+	refreshPloAttainmentsAtom,
+} from "@/lib/store/atoms/attainments";
+import {
+	refreshCqiActionsAtom,
+	refreshLoopStatusesAtom,
+	refreshPloGapsAtom,
+	refreshRootCausesAtom,
+} from "@/lib/store/atoms/cqi";
 import {
 	type ApprovalStepRecord,
 	FORM_STATUS_LABELS,
@@ -46,6 +58,13 @@ import {
 	refreshMySubmissionsAtom,
 	refreshPendingApprovalsAtom,
 } from "@/lib/store/atoms/forms";
+import {
+	refreshAssessmentTypesAtom,
+	refreshBudgetLinesAtom,
+	refreshCurriculumCoverageAtom,
+	refreshPloToPeoCoverageAtom,
+	refreshTargetSettingsAtom,
+} from "@/lib/store/atoms/plan";
 import { userAtom } from "@/lib/store/atoms/user";
 import {
 	type ApproverRoleValue,
@@ -83,10 +102,21 @@ function signatureLine(step: ApprovalStepRecord): string {
 	if (step.decision === "pending") {
 		return `${step.sequenceNo}. Awaiting ${role}`;
 	}
-	const verb = step.decision === "approved" ? "Approved" : "Returned";
+	const verb =
+		step.decision === "approved"
+			? step.approverRole === "aqau"
+				? "Received"
+				: "Approved"
+			: "Returned";
 	return step.approver?.name
 		? `${step.sequenceNo}. ${verb} by ${step.approver.name} · ${role}`
 		: `${step.sequenceNo}. ${verb} by ${role}`;
+}
+
+function decisionLabel(step: ApprovalStepRecord): string {
+	return step.decision === "approved" && step.approverRole === "aqau"
+		? "Received"
+		: DECISION_LABELS[step.decision];
 }
 
 /**
@@ -101,24 +131,40 @@ function signatureLine(step: ApprovalStepRecord): string {
  * submission, refreshes both inbox atoms + the dashboard donut, and notifies
  * the host via `onChanged` so the screen can reload its payload.
  *
- * `layout="bar"` (default) is the compact strip embedded in form screens and
- * keeps the original role/decision chips; `layout="page"` is the full-size
- * card used by the dedicated approval screen (`/submissions/[id]`) and is the
- * only layout that renders the signature block, metadata, or route preview.
+ * `layout="bar"` (default) is the compact strip embedded in edit screens.
+ * `layout="page"` keeps the full approval card; `layout="filed"` is the compact
+ * status/decision header above a filed manual, whose signatures live in its body.
  */
 export function FormWorkflow({
 	submissionId,
 	onChanged,
 	layout = "bar",
+	approvalSummary,
 }: {
 	submissionId: string | null | undefined;
 	onChanged?: () => void;
-	layout?: "bar" | "page";
+	layout?: "bar" | "page" | "filed";
+	approvalSummary?: string;
 }) {
 	const user = useAtomValue(userAtom);
 	const refreshMine = useSetAtom(refreshMySubmissionsAtom);
 	const refreshPending = useSetAtom(refreshPendingApprovalsAtom);
 	const refreshAll = useSetAtom(refreshFormSubmissionsAtom);
+	// NOTE: every submission-derived dashboard chart re-fetches after a workflow
+	// action, so the dashboards never show stale aggregates (same pattern as the
+	// upload panel's at-risk/score-band refreshes).
+	const refreshClo = useSetAtom(refreshCloAttainmentsAtom);
+	const refreshPlo = useSetAtom(refreshPloAttainmentsAtom);
+	const refreshCohort = useSetAtom(refreshCohortTrendsAtom);
+	const refreshGaps = useSetAtom(refreshPloGapsAtom);
+	const refreshRootCauses = useSetAtom(refreshRootCausesAtom);
+	const refreshCqiActions = useSetAtom(refreshCqiActionsAtom);
+	const refreshLoop = useSetAtom(refreshLoopStatusesAtom);
+	const refreshBudget = useSetAtom(refreshBudgetLinesAtom);
+	const refreshCurriculum = useSetAtom(refreshCurriculumCoverageAtom);
+	const refreshTargets = useSetAtom(refreshTargetSettingsAtom);
+	const refreshPloToPeo = useSetAtom(refreshPloToPeoCoverageAtom);
+	const refreshAssessmentTypes = useSetAtom(refreshAssessmentTypesAtom);
 
 	const [submission, setSubmission] = useState<FormSubmissionRecord | null>(
 		null,
@@ -169,6 +215,18 @@ export function FormWorkflow({
 			refreshMine();
 			refreshPending();
 			refreshAll();
+			refreshClo();
+			refreshPlo();
+			refreshCohort();
+			refreshGaps();
+			refreshRootCauses();
+			refreshCqiActions();
+			refreshLoop();
+			refreshBudget();
+			refreshCurriculum();
+			refreshTargets();
+			refreshPloToPeo();
+			refreshAssessmentTypes();
 			onChanged?.();
 		}
 		setBusy(null);
@@ -195,6 +253,7 @@ export function FormWorkflow({
 	if (!submission) return null;
 
 	const isPage = layout === "page";
+	const isFiled = layout === "filed";
 	const status = submission.status;
 	const steps = submission.approvalSteps ?? [];
 	const pendingStep = steps.find((step) => step.decision === "pending");
@@ -210,7 +269,7 @@ export function FormWorkflow({
 	// Route preview: `ApprovalStep` rows are only materialized on submit, so a
 	// draft/returned submission derives the route from the mirrored registry.
 	const previewChain: readonly UserRole[] =
-		isPage &&
+		(isPage || isFiled) &&
 		!approvalFree &&
 		steps.length === 0 &&
 		(status === "draft" || status === "returned")
@@ -218,10 +277,10 @@ export function FormWorkflow({
 			: [];
 
 	const responsiblePartyLine = formMeta
-		? [
-				...formMeta.responsibleParty.preparers.map(label),
-				...formMeta.responsibleParty.chain.map(label),
-			].join(" → ")
+		? responsiblePartyLabel(
+				formMeta.responsibleParty.preparers,
+				formMeta.responsibleParty.chain,
+			)
 		: null;
 
 	const totalSteps = steps.length > 0 ? steps.length : previewChain.length;
@@ -310,13 +369,15 @@ export function FormWorkflow({
 		>
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div className="flex flex-wrap items-center gap-2">
-					<span
-						className={
-							isPage ? "text-base font-semibold" : "text-sm font-semibold"
-						}
-					>
-						Approval workflow
-					</span>
+					{isFiled ? null : (
+						<span
+							className={
+								isPage ? "text-base font-semibold" : "text-sm font-semibold"
+							}
+						>
+							Approval workflow
+						</span>
+					)}
 					<Badge variant={FORM_STATUS_TONES[status]}>
 						{FORM_STATUS_LABELS[status]}
 					</Badge>
@@ -325,7 +386,7 @@ export function FormWorkflow({
 							{submission.formType.pdcaStage}
 						</Badge>
 					) : null}
-					{isPage && progressLabel ? (
+					{(isPage || isFiled) && progressLabel ? (
 						<Badge radius="full" variant="secondary">
 							{progressLabel}
 						</Badge>
@@ -374,7 +435,9 @@ export function FormWorkflow({
 										void run(
 											"approve",
 											"form-workflow:approve",
-											"Step approved",
+											pendingStep.approverRole === "aqau"
+												? "Filing received"
+												: "Step approved",
 											() =>
 												approveFormAction(
 													submission.id,
@@ -389,7 +452,7 @@ export function FormWorkflow({
 									) : (
 										<CheckIcon />
 									)}
-									Approve
+									{pendingStep.approverRole === "aqau" ? "Receive" : "Approve"}
 								</Button>
 							) : null}
 
@@ -498,6 +561,12 @@ export function FormWorkflow({
 				</div>
 			</div>
 
+			{isFiled && approvalSummary ? (
+				<p className="text-muted-foreground text-xs">
+					Manual approval: {approvalSummary}
+				</p>
+			) : null}
+
 			{metaItems.length > 0 ? (
 				<dl className="bg-muted/30 grid gap-x-6 gap-y-2 rounded-lg border px-4 py-3 sm:grid-cols-3">
 					{metaItems.map((item) => (
@@ -514,7 +583,42 @@ export function FormWorkflow({
 				</dl>
 			) : null}
 
-			{steps.length > 0 ? (
+			{isFiled && steps.length > 0 ? (
+				<ol className="flex flex-wrap gap-2">
+					{steps.map((step) => (
+						<li
+							className="bg-muted/30 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs"
+							key={step.id}
+						>
+							<span className="font-medium">
+								{step.sequenceNo}. {label(step.approverRole)}
+								{step.approver?.name ? ` — ${step.approver.name}` : ""}
+							</span>
+							<Badge radius="full" variant={DECISION_TONES[step.decision]}>
+								{decisionLabel(step)}
+							</Badge>
+							{step.decidedAt ? (
+								<span className="text-muted-foreground">
+									{new Date(step.decidedAt).toLocaleDateString("en-US", {
+										day: "2-digit",
+										month: "2-digit",
+										year: "numeric",
+									})}
+								</span>
+							) : null}
+						</li>
+					))}
+				</ol>
+			) : null}
+
+			{isFiled &&
+			steps.some((step) => step.decision === "returned" && step.comment) ? (
+				<blockquote className="text-warning border-warning/40 border-l-2 pl-3 text-sm">
+					{steps.find((step) => step.decision === "returned")?.comment}
+				</blockquote>
+			) : null}
+
+			{steps.length > 0 && !isFiled ? (
 				<ol className={isPage ? "space-y-3" : "flex flex-wrap gap-2"}>
 					{preparedRow}
 					{steps.map((step) => (
@@ -547,7 +651,7 @@ export function FormWorkflow({
 										) : null}
 									</span>
 									<Badge radius="full" variant={DECISION_TONES[step.decision]}>
-										{DECISION_LABELS[step.decision]}
+										{decisionLabel(step)}
 									</Badge>
 								</div>
 								{step.comment && step.decision === "returned" ? (
@@ -566,6 +670,10 @@ export function FormWorkflow({
 						</li>
 					))}
 				</ol>
+			) : isFiled && previewChain.length > 0 ? (
+				<p className="text-muted-foreground text-xs">
+					Route: {previewChain.map(label).join(" → ")}
+				</p>
 			) : previewChain.length > 0 ? (
 				<div className="space-y-3">
 					<ol className="space-y-3">

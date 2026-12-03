@@ -55,7 +55,7 @@ These are institutional rules from the OBE manual and the forms implementation r
 - **At-risk auto-flag** — a student is at-risk if _any_ CLO score `< 70%`. Computed, never manually entered (see `CloAttainment.isBelowThreshold`, `AtRiskFlag`).
 - **Loop Status is computed, not a free field** — the Closing-the-Loop (CTL) report may only mark a CQI loop `CLOSED` when all five documented conditions are met; otherwise it is `OPEN - Re-assess` or `OPEN - Not Implemented`. Do not accept a manually-forced CLOSED value.
 - **APAR validation gate** — the Annual Program Report is blocked from submission if the Cohort Tracking Sheet is not attached.
-- **Approval chains** descend by role: `faculty → program_chair → dean → aqau → vpaa`, but the **exact chain per form is server-derived** — `lib/forms/approval-routes.ts` registers each stable form code with its preparer roles and ordered approver chain, and the forms service enforces ownership + per-step role match on submit/approve/return/archive (`system_admin` override included). Never accept client-supplied steps or RBAC decisions; `FormSubmission.currentApproverRole` + `ApprovalStep` mirror the registry's state. Two institutional rules are coded there (use `ascendToVpaa(entry)` when adding a form): **every chain runs from its manual entry point up to `vpaa`** — no rung skipped, so VPAA always gives the final review before archive — and **the VPAA never appears in `preparerRoles`** (top of the hierarchy: it reviews, generates the AI report, and archives; it does not originate submissions).
+- **Approval chains** are server-derived per stable form code — `lib/forms/approval-routes.ts` registers preparer roles, the ordered digital chain, and optional filing-only roles; the forms service enforces ownership + per-step role match on submit/approve/return/archive (`system_admin` override included). Never accept client-supplied steps or RBAC decisions. Manual chains stop at the cross-reference's stated approval depth; AQAU/copy recipients use `filingRoles` and do not become approval steps. Offline PAC/Curriculum Committee/panel/President sign-offs stay in the manual layout (VPAA is the existing digital proxy where the President is highest). **The VPAA never appears in `preparerRoles`**; it reviews, generates the AI report, and archives.
 - **Role → feature gates are centralized in `lib/role-access.ts`** (`FEATURE_ACCESS`) — class-record capture (all `/ingest/*` endpoints: `faculty`/`program_chair`/`system_admin`), class-section creation (`POST /academic/class-sections`: same three roles, unit-scoped to the caller's program), archive (`vpaa`/`system_admin`), PLO management (`dean` only — **no** admin bypass), role requests (`system_admin`), cluster confirm (`aqau`/`system_admin`), AI insight generation (`vpaa`/`system_admin` — guards `POST /ai/recommendation/generate`, the python-server LLM call), audit waterfall (`vpaa`/`system_admin`), and platform-wide statistics (`system_admin` only — `GET /auth/users/role-counts` and `GET /reports/exports`, which are deliberately **not** unit-scoped because they aggregate the whole institution rather than one unit). Changing role access = edit that file **and** its frontend mirror `apps/frontend/lib/role-access.ts` in the same change — `test/unit/role-access-sync.test.ts` fails CI on drift.
 - **PLO entity mutations are dean-only** — create/update/delete on `/plan/plos*` throws a 403 `PloForbiddenError` for any other role (faculty map the resulting PLOs to CLOs via the curriculum map); delete is further blocked when the PLO is mapped or carries attainment/gap/CQI history.
 - **Retention classes** — forms are either `5 years` or `Permanent` retention. Permanent-retention records (longitudinal/audit: cohort tracking, APAR, CTL, system gap, CAPA, institutional review) also carry a strict audit-trail requirement.
@@ -82,7 +82,7 @@ assessment_budget         -> Approved Assessment Budget
 clo_raw_data              -> Per-Student CLO Raw Data Sheet
 mid_cycle_attainment      -> Mid-Cycle CLO Attainment Summary
 resource_monitoring       -> Resource Acquisition and Implementation Monitoring
-peer_observation          -> Peer Observation Record
+peer_observation          -> Peer Observation Record (non-canonical legacy; not one of the 41-form xref forms)
 exhibition_feedback       -> Portfolio Exhibition Industry Feedback Record
 clo_perception_survey     -> CLO Achievement Perception Survey Tabulation
 course_assessment_report  -> Course Assessment Report (CAR)
@@ -104,11 +104,13 @@ institutional_review      -> Institutional Management Review Records
 action_taken              -> Action-Taken Record (At-Risk Students)
 ```
 
+**Canonical vs stable:** the 41 canonical xref forms are `MANUAL_FORMS` in `lib/forms/manual-catalog.ts`. This list is not exhaustive and includes stable non-canonical legacy codes (`peer_observation`, `exhibition_feedback`, `action_taken`, `target_setting_matrix`, `assessment_budget`, `stakeholder_consultation`, `resource_monitoring`, …) with approval routes/screens but no xref layout.
+
 **Not-yet-developed forms** (portfolio/consolidation/specialty schedules; no field structure defined yet) have **no stable code** — represent them as titles/topics only, and do not fabricate values.
 
 ## Build Priority
 
-**Backend-first strategy:** the whole backend is built and stabilized before any frontend work resumes (frontend work is consolidated in `../../system-docs/roadmap.md` under a deferred section). When implementing forms incrementally, follow this order (rationale in `SYSTEM-DESIGN.md`):
+**Backend-first strategy:** the whole backend is built and stabilized before any frontend work resumes (frontend work is consolidated in `../../ROADMAP.md` under a deferred section). When implementing forms incrementally, follow this order (rationale in `SYSTEM-DESIGN.md`):
 
 0. **Foundation/stabilization** — `tsconfig` fix (moduleResolution `bundler`), `typecheck`/`lint`/`test` scripts, bun:test harness, shared validators (≥70% floor, `direct×0.70 + indirect×0.30`, 6-category root-cause enum), `forms` module, python-server ingest client.
 1. `clo_raw_data` (per-student raw data entry — everything rolls up from here)

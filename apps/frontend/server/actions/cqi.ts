@@ -7,6 +7,7 @@
 
 import { ApiError } from "@/lib/api-client";
 import { actionApi } from "@/server/api-client";
+import { hydrateGeneratedFormPayload } from "@/server/form-payload";
 
 export type ActionResult<TData = void> =
 	| { ok: true; data: TData }
@@ -31,7 +32,7 @@ export async function generatePloGapAnalysis(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/cqi/plo-gap-analysis/generate", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,
@@ -87,7 +88,7 @@ export async function generateCqiActionPlan(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/cqi/cqi-action-plan/generate", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,
@@ -95,6 +96,71 @@ export async function generateCqiActionPlan(params: {
 				err,
 				"Failed to generate CQI action plan. Please try again.",
 			),
+		};
+	}
+}
+
+/**
+ * Adopt an AI recommendation into the CQI action plan: opens (or reuses) the
+ * program's draft and seeds entries from its open PLO gaps, recording the
+ * recommendation as the source.
+ */
+export async function adoptRecommendationAction(params: {
+	recommendationId: string;
+	programId: string;
+	termId: string;
+}): Promise<
+	ActionResult<{ draft: { id: string }; payload: Record<string, unknown> }>
+> {
+	try {
+		const data = await actionApi.post<{
+			draft: { id: string };
+			payload: Record<string, unknown>;
+		}>("/cqi/cqi-action-plan/adopt-recommendation", params);
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
+	} catch (err) {
+		return {
+			ok: false,
+			error: errorMessage(
+				err,
+				"Failed to adopt the AI recommendation. Please try again.",
+			),
+		};
+	}
+}
+
+export interface CqiLoopStatus {
+	termId: string;
+	term: { schoolYear: string; semester: string } | null;
+	closed: number;
+	openReassess: number;
+	openNotImplemented: number;
+	notRecorded: number;
+	total: number;
+	isClosed: boolean;
+	adoptedRecommendationId: string | null;
+	prior: {
+		termId: string;
+		term: { schoolYear: string; semester: string };
+		openLoops: number;
+		isClosed: boolean;
+	} | null;
+}
+
+/** Read a program's derived CQI loop status for a term (plus prior term). */
+export async function getLoopStatusAction(
+	programId: string,
+	termId: string,
+): Promise<ActionResult<CqiLoopStatus>> {
+	try {
+		const data = await actionApi.get<CqiLoopStatus>(
+			`/cqi/loop-status?programId=${encodeURIComponent(programId)}&termId=${encodeURIComponent(termId)}`,
+		);
+		return { ok: true, data };
+	} catch (err) {
+		return {
+			ok: false,
+			error: errorMessage(err, "Failed to load loop status. Please try again."),
 		};
 	}
 }
@@ -165,7 +231,7 @@ export async function generateCtl(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/cqi/closing-the-loop/generate", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,
@@ -228,7 +294,7 @@ export async function generateApar(params: {
 			draft: { id: string };
 			payload: Record<string, unknown>;
 		}>("/cqi/annual-program-report/generate", params);
-		return { ok: true, data };
+		return { ok: true, data: await hydrateGeneratedFormPayload(data) };
 	} catch (err) {
 		return {
 			ok: false,

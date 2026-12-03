@@ -264,6 +264,77 @@ async function cleanup(draftIds: string[]) {
 }
 
 describe.skipIf(!db)("CQI / ACT loop chain (integration)", () => {
+	it("adopts an AI recommendation into the action plan", async () => {
+		await resetCqiData();
+		await seedAcademicChain();
+		const recId = "it-cqi-rec";
+		const draftIds: string[] = [];
+		try {
+			await prisma.aiRecommendation.create({
+				data: {
+					id: recId,
+					termId: IDS.term,
+					summary: JSON.stringify({ worstPerformingClos: [] }),
+					recommendationText: "## Summary\nEscalate PLO1.",
+					sourceDataSnapshot: {},
+					status: "pending_review",
+				},
+			});
+
+			const { draft, payload } = await cqiActionPlanService.adoptRecommendation(
+				recId,
+				IDS.program,
+				IDS.term,
+				IDS.user,
+			);
+			draftIds.push(draft.id);
+			expect(payload.formSubmissionId).toBe(draft.id);
+
+			const submission = await prisma.formSubmission.findUniqueOrThrow({
+				where: { id: draft.id },
+			});
+			const formData = submission.formData as Record<string, unknown>;
+			expect(formData.adoptedFromRecommendation).toMatchObject({
+				recommendationId: recId,
+			});
+		} finally {
+			await prisma.aiRecommendation
+				.deleteMany({ where: { id: recId } })
+				.catch(() => {});
+			await cleanup(draftIds);
+		}
+	}, 60000);
+
+	it("gap analysis reads only the latest computation run after a re-upload", async () => {
+		await resetCqiData();
+		await seedAcademicChain();
+		await seedStudents();
+		try {
+			await attainmentService.persistAttainment(classRecord(), IDS.section);
+
+			// Re-upload with every score at 90%. The first run must not be
+			// averaged in, or the cohort mean falls to 83.75 instead of 90.
+			const improved = classRecord();
+			improved.attainments = improved.attainments.map((row) => ({
+				...row,
+				direct_clo_attainment_pct: 0.9,
+				met_threshold: true,
+			}));
+			await attainmentService.persistAttainment(improved, IDS.section);
+
+			const payload = await ploGapAnalysisService.generate(
+				IDS.program,
+				IDS.term,
+				IDS.user,
+			);
+			expect(payload.plos).toHaveLength(1);
+			expect(payload.plos[0]?.programAvgPct).toBe(90);
+			expect(payload.gapRows).toHaveLength(0);
+		} finally {
+			await resetCqiData();
+		}
+	}, 60000);
+
 	it("exit check: a gap is traced from analysis → CQI plan → loop closure with computed CLOSED", async () => {
 		await resetCqiData();
 		await seedAcademicChain();
@@ -637,7 +708,7 @@ describe.skipIf(!db)("CQI / ACT loop chain (integration)", () => {
 			await annualProgramReportService.save(apar.id, IDS.user, {
 				attachments: { cohort_tracking: true, closing_the_loop: true },
 			});
-			// Chain derived from the route registry: dean → aqau → vpaa.
+			// Chain derived from the route registry: dean → vpaa; AQAU files a copy.
 			const submitted = await submissionService.submit(
 				apar.id,
 				IDS.user,
@@ -649,11 +720,7 @@ describe.skipIf(!db)("CQI / ACT loop chain (integration)", () => {
 			const steps = await prisma.approvalStep.findMany({
 				where: { formSubmissionId: apar.id },
 			});
-			expect(steps.map((s) => s.approverRole)).toEqual([
-				"dean",
-				"aqau",
-				"vpaa",
-			]);
+			expect(steps.map((s) => s.approverRole)).toEqual(["dean", "vpaa"]);
 		} finally {
 			await cleanup([...draftIds, cohortSubmissionId]);
 		}

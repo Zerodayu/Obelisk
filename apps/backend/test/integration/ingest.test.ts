@@ -149,13 +149,16 @@ describe.skipIf(!db)("ingest attainment persistence (integration)", () => {
 
 			expect(summary.studentsProcessed).toBe(4);
 			expect(summary.studentsCreated).toBe(1);
-			expect(summary.cloAttainmentsCreated).toBe(3);
+			expect(summary.cloAttainmentsCreated).toBe(4);
 			expect(summary.atRiskFlagsCreated).toBe(1);
-			expect(summary.cloMatchFailures).toHaveLength(1);
-			expect(summary.cloMatchFailures[0]).toMatchObject({
-				cloCode: "CLO999",
-				studentName: "Reyes, Maria",
+			// NOTE: an unmatched CLO code is now upserted, not skipped.
+			expect(summary.cloMatchFailures).toHaveLength(0);
+
+			const createdClo = await prisma.clo.findUnique({
+				where: { courseId_code: { courseId: IDS.course, code: "CLO999" } },
 			});
+			expect(createdClo).not.toBeNull();
+			expect(createdClo?.description).toBe("(no description)");
 
 			computationRunId = summary.computationRunId;
 			expect(computationRunId).toBeTruthy();
@@ -210,6 +213,133 @@ describe.skipIf(!db)("ingest attainment persistence (integration)", () => {
 			await prisma.student.deleteMany({
 				where: { programId: IDS.program },
 			});
+			await prisma.clo.deleteMany({ where: { courseId: IDS.course } });
+			await prisma.classSection.delete({ where: { id: IDS.classSection } });
+			await prisma.course.delete({ where: { id: IDS.course } });
+			await prisma.academicTerm.delete({ where: { id: IDS.term } });
+			await prisma.program.delete({ where: { id: IDS.program } });
+			await prisma.department.delete({ where: { id: IDS.department } });
+		}
+	});
+
+	it("captures the workbook section year level onto students (create + backfill)", async () => {
+		await prisma.department.create({
+			data: {
+				id: IDS.department,
+				name: "Integration Test Dept",
+				code: "IT-INGEST",
+			},
+		});
+		await prisma.program.create({
+			data: {
+				id: IDS.program,
+				departmentId: IDS.department,
+				name: "Integration Test Program",
+				code: "IT-INGEST-PROG",
+			},
+		});
+		await prisma.academicTerm.create({
+			data: {
+				id: IDS.term,
+				schoolYear: "2093-2094",
+				semester: "1st",
+				isActive: false,
+			},
+		});
+		await prisma.course.create({
+			data: {
+				id: IDS.course,
+				programId: IDS.program,
+				code: "IT-101",
+				title: "Integration Test Course",
+			},
+		});
+		await prisma.classSection.create({
+			data: {
+				id: IDS.classSection,
+				courseId: IDS.course,
+				termId: IDS.term,
+				sectionCode: "3A",
+			},
+		});
+		await prisma.clo.create({
+			data: {
+				id: "it-ingest-clo-1",
+				courseId: IDS.course,
+				code: "CLO1",
+				description: "CLO 1",
+			},
+		});
+		// NOTE: existing student with no year level — a re-upload should backfill it.
+		await prisma.student.create({
+			data: {
+				id: IDS.existingStudent,
+				studentNumber: IDS.existingStudentNumber,
+				programId: IDS.program,
+				firstName: "John",
+				lastName: "Doe",
+				anonymizedId: "it-ingest-anon-existing",
+			},
+		});
+
+		const etlLoadedData: TypedEtlLoadedData = {
+			header: {},
+			clo_plo_mapping: {},
+			section: {
+				code: "3A",
+				program: "IT-INGEST-PROG",
+				year_level: 3,
+				section_letter: "A",
+				raw: "IT-INGEST-PROG 3A",
+			},
+			attainments: [
+				{
+					student_name: "Doe, John",
+					student_id: IDS.existingStudentNumber,
+					clo_code: "CLO1",
+					direct_clo_attainment_pct: 0.85,
+					met_threshold: true,
+				},
+				{
+					student_name: "Reyes, Maria",
+					student_id: null,
+					clo_code: "CLO1",
+					direct_clo_attainment_pct: 0.8,
+					met_threshold: true,
+				},
+			],
+		};
+
+		let computationRunId = "";
+		try {
+			const summary = await attainmentService.persistAttainment(
+				etlLoadedData,
+				IDS.classSection,
+			);
+			computationRunId = summary.computationRunId;
+
+			const backfilled = await prisma.student.findUniqueOrThrow({
+				where: { id: IDS.existingStudent },
+			});
+			expect(backfilled.yearLevel).toBe(3);
+
+			const created = await prisma.student.findFirstOrThrow({
+				where: {
+					programId: IDS.program,
+					firstName: "Maria",
+					lastName: "Reyes",
+				},
+			});
+			expect(created.yearLevel).toBe(3);
+		} finally {
+			await prisma.atRiskFlag.deleteMany({
+				where: { studentId: IDS.existingStudent },
+			});
+			await prisma.cloAttainment.deleteMany({ where: { computationRunId } });
+			await prisma.computationRun.deleteMany({
+				where: { id: computationRunId },
+			});
+			await prisma.student.deleteMany({ where: { programId: IDS.program } });
 			await prisma.clo.deleteMany({ where: { courseId: IDS.course } });
 			await prisma.classSection.delete({ where: { id: IDS.classSection } });
 			await prisma.course.delete({ where: { id: IDS.course } });
@@ -896,7 +1026,7 @@ describe.skipIf(!db)("ingest attainment persistence (integration)", () => {
 			user: "it-sub-user",
 			chair: "it-sub-chair",
 			// NOTE: role fixtures kept for symmetry with the other submit tests —
-			// `clo_raw_data` files as a record now, so no approver ever signs it.
+			// `clo_raw_data` now stops at Program Chair receipt.
 			dean: "it-sub-dean",
 			aqau: "it-sub-aqau",
 			vpaa: "it-sub-vpaa",
@@ -1040,7 +1170,7 @@ describe.skipIf(!db)("ingest attainment persistence (integration)", () => {
 				submissionService.submit(first.formSubmissionId, ids.user, "faculty"),
 			).rejects.toThrow(/upload a class record for this section/);
 
-			// --- capture the class record → the form files as a record -----------
+			// --- capture the class record → Program Chair receipt ----------------
 			await attainmentService.persistAttainment(
 				{
 					header: {},
@@ -1063,11 +1193,20 @@ describe.skipIf(!db)("ingest attainment persistence (integration)", () => {
 				ids.user,
 				"faculty",
 			);
-			// NOTE: `clo_raw_data` is Record-tagged — no approval chain, it
-			// files straight to `approved` with zero steps.
-			expect(filed.status).toBe("approved");
-			expect(filed.currentApproverRole).toBeNull();
-			expect(filed.approvalSteps).toHaveLength(0);
+			expect(filed.status).toBe("submitted");
+			expect(filed.currentApproverRole).toBe("program_chair");
+			expect(filed.approvalSteps.map((step) => step.approverRole)).toEqual([
+				"program_chair",
+			]);
+			const approved = await submissionService.decide(
+				first.formSubmissionId,
+				"program_chair",
+				ids.chair,
+				"program_chair",
+				{ decision: "approved" },
+			);
+			expect(approved.status).toBe("approved");
+			expect(approved.currentApproverRole).toBeNull();
 
 			// --- approved → the next init opens a fresh draft (re-upload path) ----
 			const afterApproval = await ingestService.initSubmission(
@@ -1206,7 +1345,7 @@ describe.skipIf(!db)("ingest attainment persistence (integration)", () => {
 			expect(preview.students).toBe(2);
 			expect(preview.rows).toBe(3);
 			expect(preview.atRisk).toBe(1);
-			expect(preview.unmatchedClos).toEqual([{ cloCode: "CLO999", rows: 1 }]);
+			expect(preview.newClos).toEqual([{ cloCode: "CLO999", rows: 1 }]);
 			// NOTE: no section info in the fixture → unverified, never a blocking mismatch.
 			expect(preview.verification.status).toBe("unverified");
 

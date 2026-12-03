@@ -1,10 +1,10 @@
-import { CLASS_RECORD_SCREEN_ROLES } from "@/lib/role-access";
+import { screenRoles } from "@/lib/role-access";
 import { requireRole } from "@/server/auth";
 
-/** Role gate for the class-record capture (CLO raw data) upload screen. */
+/** Role gate for filed approvals; the page restricts upload/edit mode further. */
 export default async function CloRawDataLayout({
 	children,
 }: Readonly<{ children: React.ReactNode }>) {
-	await requireRole(CLASS_RECORD_SCREEN_ROLES);
+	await requireRole(screenRoles("clo_raw_data"));
 	return children;
 }
