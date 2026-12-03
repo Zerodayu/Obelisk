@@ -8,6 +8,9 @@ import type {
 	EtlSectionExtractionStatus,
 	EtlSectionInfo,
 	EtlSetupInfo,
+	SetupAutomationSummary,
+	SetupCloDefinition,
+	SetupCloMappingEntry,
 } from "@lib/ingest/ingest-client";
 import { ingestClient } from "@lib/ingest/ingest-client";
 import { normalizeName, parseStudentName } from "@lib/ingest/name-utils";
@@ -66,6 +69,8 @@ export interface TypedEtlLoadedData extends EtlLoadedData {
 	section?: EtlSectionInfo;
 	section_extraction?: EtlSectionExtractionStatus;
 	setup?: EtlSetupInfo;
+	setup_automation_summary?: SetupAutomationSummary | null;
+	setup_clos?: SetupCloDefinition[] | null;
 }
 
 /** Subset of the class-record header the persistence bootstrap can rely on. */
@@ -109,6 +114,9 @@ export interface UploadPreview {
 	/** CLO codes the section's course does not define — rows a save skips. */
 	unmatchedClos: { cloCode: string; rows: number }[];
 	setup: EtlSetupInfo | null;
+	setup_automation_summary?: SetupAutomationSummary | null;
+	setup_clos?: SetupCloDefinition[] | null;
+	clo_plo_mapping?: SetupCloMappingEntry[];
 }
 
 export type AttainmentRosterRow = {
@@ -477,6 +485,18 @@ export class AttainmentService {
 				rows,
 			})),
 			setup: etlLoadedData.setup ?? null,
+			...(etlLoadedData.setup_automation_summary !== undefined
+				? { setup_automation_summary: etlLoadedData.setup_automation_summary }
+				: {}),
+			...(etlLoadedData.setup_clos !== undefined
+				? { setup_clos: etlLoadedData.setup_clos }
+				: {}),
+			...(Array.isArray(etlLoadedData.clo_plo_mapping)
+				? {
+						clo_plo_mapping:
+							etlLoadedData.clo_plo_mapping as SetupCloMappingEntry[],
+					}
+				: {}),
 		};
 	}
 
@@ -1119,6 +1139,151 @@ export class IngestService {
 			await this.markUploadFailed(record.id, error);
 			throw error;
 		}
+	}
+
+	/**
+	 * Additive zero-typing upload (`POST /ingest/upload-auto` -> python `POST /upload/auto`).
+	 * Preserves the exact UploadRecord / polling / save lifecycle as `startUpload`.
+	 */
+	async startUploadAuto(
+		file: File,
+		filename: string,
+		classSectionId: string,
+		userId: string,
+	): Promise<{ jobId: string }> {
+		const section = await prisma.classSection.findUnique({
+			where: { id: classSectionId },
+			select: { id: true },
+		});
+		if (!section) {
+			throw new ClassSectionNotFoundError(classSectionId);
+		}
+
+		const record = await prisma.uploadRecord.create({
+			data: {
+				userId,
+				classSectionId,
+				filename,
+				status: "queued",
+			},
+		});
+
+		try {
+			const blob = new Blob([file]);
+			const jobId = await ingestClient.uploadAuto(blob, filename);
+			await prisma.uploadRecord.update({
+				where: { id: record.id },
+				data: { etlJobId: jobId },
+			});
+			return { jobId };
+		} catch (error) {
+			await this.markUploadFailed(record.id, error);
+			throw error;
+		}
+	}
+
+	/**
+	 * Synchronous SETUP sheet inspection (`POST /ingest/auto-preview` -> python `POST /etl/auto-preview`).
+	 * Extracts metadata, CLO definitions, Bloom's levels, and CLO-to-PLO mappings
+	 * without touching the database, plus performs a best-effort read-only lookup
+	 * for a matching ClassSection in the caller's unit scope.
+	 */
+	async autoPreview(file: File, filename: string, unit: UnitScope) {
+		const blob = new Blob([file]);
+		const preview = await ingestClient.autoPreview(blob, filename);
+
+		const students = new Set<string>();
+		let atRisk = 0;
+		for (const row of preview.attainments) {
+			const name = String(row.student_name ?? "");
+			const id = row.student_id == null ? "" : String(row.student_id);
+			students.add(`${name}|${id}`);
+			if (row.met_threshold === false) atRisk++;
+		}
+
+		const courseCode = preview.setup_automation_summary?.detected_course_code;
+		const sectionCode =
+			preview.section?.code ?? preview.setup_automation_summary?.detected_section;
+		const programCode =
+			preview.setup_automation_summary?.detected_program ??
+			preview.section?.program;
+
+		let matchedSection: {
+			id: string;
+			sectionCode: string;
+			course: { id: string; code: string; title: string; programId: string };
+			term: { id: string; schoolYear: string; semester: string };
+		} | null = null;
+
+		if (courseCode && sectionCode) {
+			const compactCourse = courseCode.replace(/\s+/g, "").toUpperCase();
+			const compactSection = sectionCode.replace(/\s+/g, "").toUpperCase();
+			const compactProgram = programCode
+				? programCode.replace(/\s+/g, "").toUpperCase()
+				: null;
+
+			const candidates = await prisma.classSection.findMany({
+				where:
+					unit.kind === "program"
+						? { course: { programId: unit.programId } }
+						: unit.kind === "department"
+							? { course: { program: { departmentId: unit.departmentId } } }
+							: {},
+				select: {
+					id: true,
+					sectionCode: true,
+					course: {
+						select: {
+							id: true,
+							code: true,
+							title: true,
+							programId: true,
+							program: { select: { code: true } },
+						},
+					},
+					term: { select: { id: true, schoolYear: true, semester: true } },
+				},
+			});
+
+			const found = candidates.find((c) => {
+				const cCourse = c.course.code.replace(/\s+/g, "").toUpperCase();
+				const cSec = c.sectionCode.replace(/\s+/g, "").toUpperCase();
+				const cProg = c.course.program.code.replace(/\s+/g, "").toUpperCase();
+				if (cCourse !== compactCourse || cSec !== compactSection) return false;
+				if (compactProgram && cProg !== compactProgram) return false;
+				return true;
+			});
+
+			if (found) {
+				matchedSection = {
+					id: found.id,
+					sectionCode: found.sectionCode,
+					course: {
+						id: found.course.id,
+						code: found.course.code,
+						title: found.course.title,
+						programId: found.course.programId,
+					},
+					term: found.term,
+				};
+			}
+		}
+
+		return {
+			status: preview.status,
+			received_records: preview.received_records,
+			students: students.size,
+			rows: preview.attainments.length,
+			atRisk,
+			header: preview.header,
+			section: preview.section ?? null,
+			section_extraction: preview.section_extraction ?? "missing_sheet",
+			setup: preview.setup ?? null,
+			setup_clos: preview.setup_clos ?? [],
+			clo_plo_mapping: preview.clo_plo_mapping ?? [],
+			setup_automation_summary: preview.setup_automation_summary ?? null,
+			matchedSection,
+		};
 	}
 
 	/**

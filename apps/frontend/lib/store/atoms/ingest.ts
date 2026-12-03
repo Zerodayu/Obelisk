@@ -57,6 +57,68 @@ export interface PersistenceSummary {
  * Mirrors the backend `UploadPreview` on a `ready` job status — the read-only
  * summary shown before the user saves. Nothing is persisted at this point.
  */
+export interface SetupCloMappingEntry {
+	clo_code: string;
+	plo_code: string;
+	correlation_strength: number;
+	blooms_level?: string | null;
+	clo_statement?: string | null;
+	target_pct?: number | null;
+}
+
+export interface SetupCloDefinition {
+	clo_code: string;
+	clo_statement?: string | null;
+	blooms_level?: string | null;
+	mapped_plos: string[];
+	target_pct?: number | null;
+}
+
+export interface SetupAutomationSummary {
+	detected_course_code?: string | null;
+	detected_section?: string | null;
+	detected_program?: string | null;
+	clo_count: number;
+	auto_mapped_plo_pairs_count: number;
+}
+
+export interface AutoPreviewResponse {
+	status: string;
+	received_records: number;
+	students: number;
+	rows: number;
+	atRisk: number;
+	header: {
+		course?: string | null;
+		term?: string | null;
+		instructor?: string | null;
+		department?: string | null;
+		thresholds?: number | null;
+	};
+	section: {
+		code?: string | null;
+		program?: string | null;
+		raw?: string | null;
+	} | null;
+	section_extraction: string;
+	setup: {
+		course_code?: string | null;
+		course_title?: string | null;
+		term?: string | null;
+		faculty_name?: string | null;
+		program?: string | null;
+	} | null;
+	setup_clos: SetupCloDefinition[];
+	clo_plo_mapping: SetupCloMappingEntry[];
+	setup_automation_summary: SetupAutomationSummary | null;
+	matchedSection: {
+		id: string;
+		sectionCode: string;
+		course: { id: string; code: string; title: string; programId: string };
+		term: { id: string; schoolYear: string; semester: string };
+	} | null;
+}
+
 export interface UploadPreview {
 	verification: SectionComparisonResult;
 	students: number;
@@ -71,6 +133,9 @@ export interface UploadPreview {
 		faculty_name?: string | null;
 		program?: string | null;
 	} | null;
+	setup_automation_summary?: SetupAutomationSummary | null;
+	setup_clos?: SetupCloDefinition[];
+	clo_plo_mapping?: SetupCloMappingEntry[];
 }
 
 /** Mirrors the backend `UploadRecord` JSON contract from `GET /ingest/history`. */

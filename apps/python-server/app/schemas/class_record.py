@@ -1,6 +1,6 @@
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, PrivateAttr
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 SectionExtractionStatus = Literal["ok", "missing_sheet", "missing_field", "unparseable"]
 
@@ -25,6 +25,37 @@ class SetupMetadata(BaseModel):
     program: str | None = None
 
 
+class SetupCloMappingEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    clo_code: str
+    plo_code: str
+    correlation_strength: float = 1.0
+    blooms_level: str | None = None
+    clo_statement: str | None = None
+    target_pct: float | None = None
+
+
+class SetupCloDefinition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    clo_code: str
+    clo_statement: str | None = None
+    blooms_level: str | None = None
+    mapped_plos: list[str] = Field(default_factory=list)
+    target_pct: float | None = None
+
+
+class SetupAutomationSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    detected_course_code: str | None = None
+    detected_section: str | None = None
+    detected_program: str | None = None
+    clo_count: int = 0
+    auto_mapped_plo_pairs_count: int = 0
+
+
 class ClassRecordHeader(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -45,6 +76,8 @@ class ClassRecordHeader(BaseModel):
     _section_data: Optional[ExtractedSection] = PrivateAttr(default=None)
     _section_extraction: SectionExtractionStatus = PrivateAttr(default="missing_sheet")
     _setup_data: Optional[SetupMetadata] = PrivateAttr(default=None)
+    _setup_automation_summary: Optional[SetupAutomationSummary] = PrivateAttr(default=None)
+    _setup_clos: Optional[list[SetupCloDefinition]] = PrivateAttr(default=None)
 
 
 class RawScoreRecord(BaseModel):

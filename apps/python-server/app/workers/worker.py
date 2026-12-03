@@ -6,7 +6,7 @@ from app.core.logging import logger
 from app.services.job_queue import redis_client, JOB_QUEUE_KEY, update_job, get_job
 from app.utils.types import JobStatus
 from app.core.exceptions import OBELISKError
-from app.etl.abstracts import run_full_pipeline
+from app.etl.abstracts import run_auto_pipeline, run_full_pipeline
 from app.etl.extract.extractor import ExcelExtractor
 from app.etl.transform.transformer import SimpleTransformer
 from app.etl.load.loader import DummyLoader
@@ -39,10 +39,13 @@ async def start_worker(worker_id: int):
 
             try:
                 await update_job(job_id, {"status": JobStatus.RUNNING.value})
-                logger.info("job_running", job_id=job_id, worker_id=worker_id)
+                logger.info("job_running", job_id=job_id, worker_id=worker_id, job_type=job.get("type", "etl"))
 
-                # Run the full ETL pipeline
-                result = await run_full_pipeline(EXTRACTOR, TRANSFORMER, LOADER, job.get("payload"))
+                # Dispatch additive etl_auto jobs without altering default etl jobs
+                if job.get("type") == "etl_auto":
+                    result = await run_auto_pipeline(EXTRACTOR, TRANSFORMER, LOADER, job.get("payload"))
+                else:
+                    result = await run_full_pipeline(EXTRACTOR, TRANSFORMER, LOADER, job.get("payload"))
 
                 await update_job(job_id, {"status": JobStatus.COMPLETED.value, "result": result})
                 logger.info("job_completed", job_id=job_id, worker_id=worker_id)

@@ -37,6 +37,44 @@ export interface EtlSetupInfo {
 	program?: string | null;
 }
 
+export interface SetupCloMappingEntry {
+	clo_code: string;
+	plo_code: string;
+	correlation_strength: number;
+	blooms_level?: string | null;
+	clo_statement?: string | null;
+	target_pct?: number | null;
+}
+
+export interface SetupCloDefinition {
+	clo_code: string;
+	clo_statement?: string | null;
+	blooms_level?: string | null;
+	mapped_plos: string[];
+	target_pct?: number | null;
+}
+
+export interface SetupAutomationSummary {
+	detected_course_code?: string | null;
+	detected_section?: string | null;
+	detected_program?: string | null;
+	clo_count: number;
+	auto_mapped_plo_pairs_count: number;
+}
+
+export interface AutoPreviewResponse {
+	status: string;
+	received_records: number;
+	header: Record<string, unknown>;
+	section?: EtlSectionInfo | null;
+	section_extraction?: EtlSectionExtractionStatus;
+	setup?: EtlSetupInfo | null;
+	setup_clos: SetupCloDefinition[];
+	clo_plo_mapping: SetupCloMappingEntry[];
+	setup_automation_summary: SetupAutomationSummary | null;
+	attainments: Record<string, unknown>[];
+}
+
 // This is the actual shape of the data loaded by the python-server
 export interface EtlLoadedData {
 	header: unknown;
@@ -45,6 +83,8 @@ export interface EtlLoadedData {
 	section?: EtlSectionInfo;
 	section_extraction?: EtlSectionExtractionStatus;
 	setup?: EtlSetupInfo;
+	setup_automation_summary?: SetupAutomationSummary | null;
+	setup_clos?: SetupCloDefinition[] | null;
 }
 
 // This is the shape of the 'result' field in a completed job
@@ -240,6 +280,8 @@ export interface EtlSnapshot {
 	section?: EtlSectionInfo;
 	section_extraction?: EtlSectionExtractionStatus;
 	setup?: EtlSetupInfo;
+	setup_automation_summary?: SetupAutomationSummary | null;
+	setup_clos?: SetupCloDefinition[] | null;
 }
 
 export class PythonServerError extends Error {
@@ -269,7 +311,7 @@ export class IngestJobFailedError extends Error {
 const DEFAULT_POLL_INTERVAL_MS = 1000;
 const DEFAULT_MAX_POLLS = 60;
 
-class IngestClient {
+export class IngestClient {
 	private readonly baseUrl: string;
 
 	constructor(baseUrl: string) {
@@ -305,6 +347,85 @@ class IngestClient {
 
 		const body = (await response.json()) as { job_id: string };
 		return body.job_id;
+	}
+
+	/**
+	 * Additive zero-typing upload endpoint (`POST /upload/auto`): enqueues an
+	 * `etl_auto` job that preserves all Direct/Indirect math while extracting
+	 * SETUP header metadata and CLO-to-PLO mappings.
+	 */
+	async uploadAuto(file: Blob, filename: string): Promise<string> {
+		const form = new FormData();
+		form.append("file", file, filename);
+
+		const response = await fetch(`${this.baseUrl}/upload/auto`, {
+			method: "POST",
+			headers: {
+				...(env.PYTHON_WEBAPP_SHARED_SECRET
+					? { "X-Webapp-Secret": env.PYTHON_WEBAPP_SHARED_SECRET }
+					: {}),
+			},
+			body: form,
+		});
+
+		if (!response.ok) {
+			try {
+				const errorBody = (await response.json()) as {
+					detail: StructuredError;
+				};
+				if (errorBody.detail) {
+					throw new PythonServerError(errorBody.detail);
+				}
+			} catch (e) {
+				if (e instanceof PythonServerError) throw e;
+				throw new Error(`Auto-upload failed with status ${response.status}`);
+			}
+			throw new Error(`Auto-upload failed with status ${response.status}`);
+		}
+
+		const body = (await response.json()) as { job_id: string };
+		return body.job_id;
+	}
+
+	/**
+	 * Synchronous SETUP sheet inspection (`POST /etl/auto-preview`) — extracts
+	 * header metadata, CLO definitions, Bloom's levels, and CLO-to-PLO mappings
+	 * without enqueuing a job.
+	 */
+	async autoPreview(file: Blob, filename: string): Promise<AutoPreviewResponse> {
+		const form = new FormData();
+		form.append("file", file, filename);
+
+		const response = await fetch(`${this.baseUrl}/etl/auto-preview`, {
+			method: "POST",
+			headers: {
+				...(env.PYTHON_WEBAPP_SHARED_SECRET
+					? { "X-Webapp-Secret": env.PYTHON_WEBAPP_SHARED_SECRET }
+					: {}),
+			},
+			body: form,
+		});
+
+		if (!response.ok) {
+			try {
+				const errorBody = (await response.json()) as {
+					detail: StructuredError | string;
+				};
+				if (typeof errorBody.detail === "string") {
+					throw new Error(errorBody.detail);
+				}
+				if (errorBody.detail) {
+					throw new PythonServerError(errorBody.detail);
+				}
+			} catch (e) {
+				if (e instanceof PythonServerError) throw e;
+				if (e instanceof Error && e.message) throw e;
+				throw new Error(`Auto-preview failed with status ${response.status}`);
+			}
+			throw new Error(`Auto-preview failed with status ${response.status}`);
+		}
+
+		return (await response.json()) as AutoPreviewResponse;
 	}
 
 	async getJob(jobId: string): Promise<ETLJob> {

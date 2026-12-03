@@ -52,8 +52,7 @@ class DummyLoader(Loader):
             )
         )
 
-        await asyncio.sleep(0.05)
-        return {
+        result = {
             "status": "ok",
             "received_records": len(records),
             "header": header.model_dump(),
@@ -63,3 +62,21 @@ class DummyLoader(Loader):
             "attainments": [record.model_dump() for record in records],
             "clo_plo_mapping": clo_plo_mapping,
         }
+
+        setup_automation_summary = getattr(header, "_setup_automation_summary", None)
+        if setup_automation_summary is not None:
+            result["setup_automation_summary"] = (
+                setup_automation_summary.model_dump()
+                if hasattr(setup_automation_summary, "model_dump")
+                else setup_automation_summary
+            )
+
+        setup_clos = getattr(header, "_setup_clos", None)
+        if setup_clos is not None:
+            result["setup_clos"] = [
+                clo.model_dump() if hasattr(clo, "model_dump") else clo
+                for clo in setup_clos
+            ]
+
+        await asyncio.sleep(0.05)
+        return result

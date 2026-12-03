@@ -1,5 +1,9 @@
-from fastapi import APIRouter
-from app.etl.extract.extractor import ExcelExtractor
+from pathlib import Path
+import tempfile
+from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from app.core.config import settings
+from app.core.exceptions import OBELISKError
+from app.etl.extract.extractor import ExcelExtractor, extract_workbook_with_setup_mappings
 from app.etl.transform.transformer import SimpleTransformer
 from app.etl.load.loader import DummyLoader
 from app.etl.abstracts import run_full_pipeline
@@ -41,3 +45,83 @@ async def etl_pipeline():
     result = await run_full_pipeline(extractor, transformer, loader, source={"placeholder": True})
     return {"status": "ok", "pipeline": result}
 
+
+@router.post("/auto-preview")
+async def etl_auto_preview(file: UploadFile = File(...)) -> dict:
+    """
+    Synchronous inspection/preview route for zero-typing SETUP sheet automation.
+    Accepts an .xlsx workbook and immediately returns `header`, `clo_plo_mapping`,
+    `setup_automation_summary`, and computed `attainments` without Redis or
+    external API keys.
+    """
+    logger.info("api_etl_auto_preview", filename=file.filename)
+    suffix = Path(file.filename or "workbook.xlsx").suffix or ".xlsx"
+    chunk_size = max(1024, settings.UPLOAD_CHUNK_SIZE)
+    max_size = max(1, settings.MAX_UPLOAD_SIZE)
+    written = 0
+
+    with tempfile.TemporaryDirectory(prefix="obelisk-auto-preview-") as tmp_dir:
+        tmp_path = Path(tmp_dir) / f"preview{suffix}"
+        try:
+            with open(tmp_path, "wb") as out_f:
+                while True:
+                    chunk = await file.read(chunk_size)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    if written > max_size:
+                        raise ValueError(f"Uploaded file exceeds MAX_UPLOAD_SIZE ({max_size} bytes)")
+                    out_f.write(chunk)
+        except ValueError as exc:
+            logger.warning("auto_preview_rejected", error=str(exc))
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=str(exc),
+            )
+        finally:
+            await file.close()
+
+        try:
+            extracted = await extract_workbook_with_setup_mappings(tmp_path)
+            transformer = SimpleTransformer()
+            attainments = await transformer.transform(extracted)
+        except OBELISKError as exc:
+            logger.warning(
+                "auto_preview_validation_error",
+                error_type=exc.__class__.__name__,
+                details=exc.to_dict(),
+            )
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=exc.to_dict(),
+            )
+        except Exception as exc:
+            logger.error("auto_preview_unexpected_error", error=str(exc), exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Auto-preview processing failed: {exc}",
+            )
+
+    header, _, clo_plo_mapping = extracted
+    section = getattr(extracted, "section", getattr(header, "_section_data", None))
+    section_extraction = getattr(extracted, "section_extraction", getattr(header, "_section_extraction", "missing_sheet"))
+    setup = getattr(extracted, "setup", getattr(header, "_setup_data", None))
+    setup_summary = getattr(extracted, "setup_automation_summary", getattr(header, "_setup_automation_summary", None))
+    setup_clos = getattr(extracted, "setup_clos", getattr(header, "_setup_clos", None)) or []
+
+    return {
+        "status": "ok",
+        "received_records": len(attainments),
+        "header": header.model_dump(),
+        "section": section.model_dump() if hasattr(section, "model_dump") else section,
+        "section_extraction": section_extraction,
+        "setup": setup.model_dump() if hasattr(setup, "model_dump") else setup,
+        "setup_clos": [c.model_dump() if hasattr(c, "model_dump") else c for c in setup_clos],
+        "clo_plo_mapping": clo_plo_mapping,
+        "setup_automation_summary": (
+            setup_summary.model_dump()
+            if hasattr(setup_summary, "model_dump")
+            else setup_summary
+        ),
+        "attainments": [record.model_dump() for record in attainments],
+    }

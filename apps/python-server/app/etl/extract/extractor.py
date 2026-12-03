@@ -15,6 +15,9 @@ from app.schemas.class_record import (
     ClassRecordHeader,
     RawScoreRecord,
     ExtractedSection,
+    SetupAutomationSummary,
+    SetupCloDefinition,
+    SetupCloMappingEntry,
     SetupMetadata,
     SectionExtractionStatus,
 )
@@ -28,7 +31,7 @@ SECTION_REGEX = re.compile(r"^\s*([A-Za-z]+)\s*-\s*(\d+)\s*([A-Za-z])\s*$")
 class ExtractionResult(tuple):
     """
     Backwards-compatible 3-tuple (header, records, clo_plo_mapping) with
-    attached section, section_extraction, and setup properties.
+    attached section, section_extraction, setup, and optional SETUP automation properties.
     """
     def __new__(
         cls,
@@ -38,6 +41,8 @@ class ExtractionResult(tuple):
         section: ExtractedSection | None = None,
         section_extraction: SectionExtractionStatus = "missing_sheet",
         setup: SetupMetadata | None = None,
+        setup_automation_summary: SetupAutomationSummary | None = None,
+        setup_clos: list[SetupCloDefinition] | None = None,
     ):
         return super().__new__(cls, (header, records, clo_plo_mapping))
 
@@ -49,6 +54,8 @@ class ExtractionResult(tuple):
         section: ExtractedSection | None = None,
         section_extraction: SectionExtractionStatus = "missing_sheet",
         setup: SetupMetadata | None = None,
+        setup_automation_summary: SetupAutomationSummary | None = None,
+        setup_clos: list[SetupCloDefinition] | None = None,
     ):
         self.header = header
         self.records = records
@@ -56,13 +63,17 @@ class ExtractionResult(tuple):
         self.section = section
         self.section_extraction = section_extraction
         self.setup = setup
+        self.setup_automation_summary = setup_automation_summary
+        self.setup_clos = setup_clos
 
 
 class ExcelExtractor(Extractor):
     """
     Extracts data from the AUN-OBE JMCFI class-record Excel workbook (v2 layout).
     Reads 'Direct CLO' and 'Indirect CLO' sheets.
-    CLO-PLO mapping is permanently retired and returns an empty list.
+    The default `extract()` path preserves legacy behavior (empty clo_plo_mapping).
+    The additive `extract_with_setup_mappings()` path additionally extracts the
+    SETUP sheet's CLO MASTER LIST and CLO-to-PLO mappings for zero-typing automation.
     """
 
     async def extract(self, source: Any) -> ExtractionResult:
@@ -70,9 +81,18 @@ class ExcelExtractor(Extractor):
         Main entrypoint to extract all data from a given workbook source.
         """
         file_path = self._resolve_file_path(source)
-        return await asyncio.to_thread(self._extract_sync, file_path)
+        return await asyncio.to_thread(self._extract_sync, file_path, False)
 
-    def _extract_sync(self, file_path: str) -> ExtractionResult:
+    async def extract_with_setup_mappings(self, source: Any) -> ExtractionResult:
+        """
+        Additive extractor entrypoint that preserves all Direct/Indirect CLO
+        extraction and additionally populates SETUP CLO-PLO mappings, CLO definitions,
+        and `setup_automation_summary`.
+        """
+        file_path = self._resolve_file_path(source)
+        return await asyncio.to_thread(self._extract_sync, file_path, True)
+
+    def _extract_sync(self, file_path: str, include_setup_mappings: bool = False) -> ExtractionResult:
         """Synchronous wrapper for all extraction operations."""
         try:
             with warnings.catch_warnings():
@@ -210,8 +230,29 @@ class ExcelExtractor(Extractor):
             setup_metadata=setup_metadata,
         )
 
-        # CLO-PLO mapping is permanently retired
         clo_plo_mapping: list[dict[str, Any]] = []
+        setup_automation_summary: SetupAutomationSummary | None = None
+        setup_clos: list[SetupCloDefinition] | None = None
+
+        if include_setup_mappings:
+            clo_plo_mapping, setup_clos = self._extract_setup_clo_master_list(ws_setup)
+            setup_automation_summary = SetupAutomationSummary(
+                detected_course_code=setup_metadata.course_code or header.course_code,
+                detected_section=section_info.raw or header.section,
+                detected_program=setup_metadata.program or (section_info.program if section_info else None),
+                clo_count=len(setup_clos),
+                auto_mapped_plo_pairs_count=len(clo_plo_mapping),
+            )
+            header._setup_automation_summary = setup_automation_summary
+            header._setup_clos = setup_clos
+            logger.info(
+                "setup_automation_extracted",
+                detected_course_code=setup_automation_summary.detected_course_code,
+                detected_section=setup_automation_summary.detected_section,
+                detected_program=setup_automation_summary.detected_program,
+                clo_count=setup_automation_summary.clo_count,
+                auto_mapped_plo_pairs_count=setup_automation_summary.auto_mapped_plo_pairs_count,
+            )
 
         return ExtractionResult(
             header=header,
@@ -220,7 +261,137 @@ class ExcelExtractor(Extractor):
             section=section_info,
             section_extraction=section_extraction,
             setup=setup_metadata,
+            setup_automation_summary=setup_automation_summary,
+            setup_clos=setup_clos,
         )
+
+    def _extract_setup_clo_master_list(
+        self, ws_setup: Worksheet | None
+    ) -> tuple[list[dict[str, Any]], list[SetupCloDefinition]]:
+        """
+        Extracts the CLO MASTER LIST table from the SETUP worksheet and splits
+        comma-separated `Mapped PLO(s)` cells into structured `clo_plo_mapping`
+        entries plus per-CLO definitions.
+        Returns ([], []) when SETUP or CLO MASTER LIST is absent.
+        """
+        if ws_setup is None:
+            return [], []
+
+        header_row: int | None = None
+        col_map: dict[str, int] = {
+            "clo_code": etl_const.SetupSheet.CloMasterListColumns.CLO_CODE,
+            "clo_statement": etl_const.SetupSheet.CloMasterListColumns.CLO_STATEMENT,
+            "blooms_level": etl_const.SetupSheet.CloMasterListColumns.BLOOMS_LEVEL,
+            "mapped_plos": etl_const.SetupSheet.CloMasterListColumns.MAPPED_PLOS,
+            "target_pct": etl_const.SetupSheet.CloMasterListColumns.TARGET_ATTAINMENT,
+        }
+
+        max_scan_row = min(etl_const.SetupSheet.CLO_MASTER_LIST_HEADER_SCAN_MAX_ROW, ws_setup.max_row)
+        max_scan_col = min(etl_const.SetupSheet.CLO_MASTER_LIST_HEADER_SCAN_MAX_COL, ws_setup.max_column)
+
+        for r in range(1, max_scan_row + 1):
+            for c in range(1, max_scan_col + 1):
+                norm = self._normalize_text(ws_setup.cell(row=r, column=c).value)
+                if norm == "CLO CODE":
+                    header_row = r
+                    col_map["clo_code"] = c
+                    break
+            if header_row is not None:
+                break
+
+        if header_row is None:
+            return [], []
+
+        # Map column positions dynamically from header row labels
+        for c in range(1, max_scan_col + 1):
+            norm = self._normalize_text(ws_setup.cell(row=header_row, column=c).value)
+            if not norm:
+                continue
+            if norm == "CLO CODE":
+                col_map["clo_code"] = c
+            elif norm in ("CLO STATEMENT", "STATEMENT", "DESCRIPTION"):
+                col_map["clo_statement"] = c
+            elif "BLOOM" in norm:
+                col_map["blooms_level"] = c
+            elif "MAPPED PLO" in norm or norm == "PLO" or norm == "PLOS":
+                col_map["mapped_plos"] = c
+            elif "TARGET" in norm:
+                col_map["target_pct"] = c
+
+        clo_plo_mapping: list[dict[str, Any]] = []
+        setup_clos: list[SetupCloDefinition] = []
+        stop_prefixes = tuple(p.upper() for p in etl_const.SetupSheet.CLO_MASTER_LIST_STOP_PREFIXES)
+        ignored_plo_tokens = set(etl_const.SetupSheet.CLO_MASTER_LIST_IGNORED_PLO_TOKENS)
+
+        for r in range(header_row + 1, ws_setup.max_row + 1):
+            raw_code = self._as_optional_string(ws_setup.cell(row=r, column=col_map["clo_code"]).value)
+            if raw_code and raw_code.upper().startswith(stop_prefixes):
+                break
+
+            raw_statement = self._as_optional_string(ws_setup.cell(row=r, column=col_map["clo_statement"]).value)
+            raw_blooms = self._as_optional_string(ws_setup.cell(row=r, column=col_map["blooms_level"]).value)
+            raw_mapped = self._as_optional_string(ws_setup.cell(row=r, column=col_map["mapped_plos"]).value)
+            raw_target = ws_setup.cell(row=r, column=col_map["target_pct"]).value
+
+            if raw_code is None:
+                if raw_statement is None and raw_blooms is None and raw_mapped is None and raw_target is None:
+                    break
+                continue
+
+            target_pct = self._parse_percentage_float(raw_target)
+
+            # Skip blank placeholder rows in the template (e.g., CLO6..CLO10 with no metadata/mappings)
+            if raw_statement is None and raw_blooms is None and raw_mapped is None and target_pct is None:
+                continue
+
+            plo_codes: list[str] = []
+            if raw_mapped:
+                for token in re.split(r"[,;]+", raw_mapped):
+                    cleaned_plo = " ".join(token.strip().split())
+                    if not cleaned_plo or cleaned_plo.upper() in ignored_plo_tokens:
+                        continue
+                    if cleaned_plo not in plo_codes:
+                        plo_codes.append(cleaned_plo)
+
+            setup_clos.append(
+                SetupCloDefinition(
+                    clo_code=raw_code,
+                    clo_statement=raw_statement,
+                    blooms_level=raw_blooms,
+                    mapped_plos=plo_codes,
+                    target_pct=target_pct,
+                )
+            )
+
+            for plo_code in plo_codes:
+                entry = SetupCloMappingEntry(
+                    clo_code=raw_code,
+                    plo_code=plo_code,
+                    correlation_strength=etl_const.SetupSheet.DEFAULT_CORRELATION_STRENGTH,
+                    blooms_level=raw_blooms,
+                    clo_statement=raw_statement,
+                    target_pct=target_pct,
+                )
+                clo_plo_mapping.append(entry.model_dump())
+
+        return clo_plo_mapping, setup_clos
+
+    @staticmethod
+    def _parse_percentage_float(value: Any) -> float | None:
+        if value is None or isinstance(value, bool):
+            return None
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return None
+            if stripped.endswith("%"):
+                stripped = stripped[:-1].strip()
+            value = stripped
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            return None
+        return num if math.isfinite(num) else None
 
     def _discover_direct_clos(self, sheet: Worksheet) -> list[tuple[int, str]]:
         """
@@ -395,7 +566,7 @@ class ExcelExtractor(Extractor):
     def _find_setup_sheet(workbook: Any) -> Worksheet | None:
         """Locates the SETUP worksheet by trimmed, case-insensitive name."""
         for name in workbook.sheetnames:
-            if str(name).strip().upper() == "SETUP":
+            if str(name).strip().upper() == etl_const.SetupSheet.SHEET_NAME.upper():
                 return workbook[name]
         return None
 
@@ -429,7 +600,7 @@ class ExcelExtractor(Extractor):
             cleaned = str(val).strip()
             if cleaned.endswith(":"):
                 cleaned = cleaned[:-1].rstrip()
-            return cleaned.upper() == "SECTION"
+            return cleaned.upper() in etl_const.SetupSheet.HEADER_SECTION_LABELS
 
         section_row: int | None = None
         # Check A4 first
@@ -513,7 +684,7 @@ class ExcelExtractor(Extractor):
                 text = text[:-1].rstrip()
             return text.upper()
 
-        def _find_field_value(default_label_coord: str, default_val_coord: str, target_labels: list[str]) -> str | None:
+        def _find_field_value(default_label_coord: str, default_val_coord: str, target_labels: tuple[str, ...]) -> str | None:
             try:
                 # 1. Check default coordinate first
                 if _clean_label(ws_setup[default_label_coord].value) in target_labels:
@@ -534,11 +705,11 @@ class ExcelExtractor(Extractor):
                 pass
             return None
 
-        course_title = _find_field_value("A3", "B3", ["COURSE TITLE", "SUBJECT TITLE", "TITLE"])
-        course_code = _find_field_value("C3", "D3", ["COURSE CODE", "SUBJECT CODE", "CODE"])
-        term = _find_field_value("C4", "D4", ["TERM / AY", "TERM/AY", "TERM", "SEMESTER / AY", "SEMESTER/AY", "SEMESTER", "TERM / ACADEMIC YEAR"])
-        faculty_name = _find_field_value("A5", "B5", ["FACULTY NAME", "FACULTY", "INSTRUCTOR NAME", "INSTRUCTOR", "PROFESSOR", "TEACHER"])
-        program = _find_field_value("C5", "D5", ["PROGRAM", "DEGREE PROGRAM", "DEGREE", "COURSE/PROGRAM"])
+        course_title = _find_field_value("A3", "B3", etl_const.SetupSheet.HEADER_COURSE_TITLE_LABELS)
+        course_code = _find_field_value("C3", "D3", etl_const.SetupSheet.HEADER_COURSE_CODE_LABELS)
+        term = _find_field_value("C4", "D4", etl_const.SetupSheet.HEADER_TERM_LABELS)
+        faculty_name = _find_field_value("A5", "B5", etl_const.SetupSheet.HEADER_FACULTY_LABELS)
+        program = _find_field_value("C5", "D5", etl_const.SetupSheet.HEADER_PROGRAM_LABELS)
 
         return SetupMetadata(
             course_code=course_code,
@@ -655,3 +826,13 @@ class ExcelExtractor(Extractor):
             return float(value)
         except (TypeError, ValueError):
             return None
+
+
+async def extract_workbook_with_setup_mappings(source: Any) -> ExtractionResult:
+    """
+    Additive extractor helper that preserves all Direct/Indirect CLO extraction
+    and additionally parses SETUP header metadata, CLO MASTER LIST definitions,
+    structured CLO-to-PLO mappings, and `setup_automation_summary`.
+    """
+    extractor = ExcelExtractor()
+    return await extractor.extract_with_setup_mappings(source)

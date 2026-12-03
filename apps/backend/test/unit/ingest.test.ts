@@ -55,3 +55,94 @@ describe("normalizeName", () => {
 		);
 	});
 });
+
+import { afterEach } from "bun:test";
+import { IngestClient } from "@lib/ingest/ingest-client";
+
+describe("IngestClient SETUP automation methods", () => {
+	const originalFetch = globalThis.fetch;
+
+	afterEach(() => {
+		globalThis.fetch = originalFetch;
+	});
+
+	it("uploadAuto posts multipart file to POST /upload/auto and returns job_id", async () => {
+		let capturedUrl = "";
+		let capturedMethod = "";
+		globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+			capturedUrl = String(input);
+			capturedMethod = init?.method ?? "";
+			return new Response(
+				JSON.stringify({ job_id: "auto-job-42", status: "queued" }),
+				{ status: 202, headers: { "Content-Type": "application/json" } },
+			);
+		}) as typeof fetch;
+
+		const client = new IngestClient("http://localhost:8000");
+		const jobId = await client.uploadAuto(new Blob(["dummy"]), "mixed.xlsx");
+
+		expect(capturedUrl).toBe("http://localhost:8000/upload/auto");
+		expect(capturedMethod).toBe("POST");
+		expect(jobId).toBe("auto-job-42");
+	});
+
+	it("autoPreview posts multipart file to POST /etl/auto-preview and parses SETUP payload", async () => {
+		let capturedUrl = "";
+		const mockPayload = {
+			status: "ok",
+			received_records: 150,
+			header: { course_code: "IT 101" },
+			section: { code: "1A", program: "BSIT", raw: "BSIT - 1A" },
+			section_extraction: "ok",
+			setup: {
+				course_code: "IT 101",
+				course_title: "Introduction to Computing",
+				term: "1st Sem, AY 2026-2027",
+				faculty_name: "Prof. Juan Dela Cruz",
+				program: "BSIT",
+			},
+			setup_clos: [
+				{
+					clo_code: "CLO1",
+					clo_statement: "Design data structures",
+					blooms_level: "Apply",
+					mapped_plos: ["PLO2"],
+					target_pct: 70,
+				},
+			],
+			clo_plo_mapping: [
+				{
+					clo_code: "CLO1",
+					plo_code: "PLO2",
+					correlation_strength: 1.0,
+					blooms_level: "Apply",
+					clo_statement: "Design data structures",
+					target_pct: 70,
+				},
+			],
+			setup_automation_summary: {
+				detected_course_code: "IT 101",
+				detected_section: "BSIT - 1A",
+				detected_program: "BSIT",
+				clo_count: 1,
+				auto_mapped_plo_pairs_count: 1,
+			},
+			attainments: [],
+		};
+
+		globalThis.fetch = (async (input: RequestInfo | URL) => {
+			capturedUrl = String(input);
+			return new Response(JSON.stringify(mockPayload), {
+				status: 200,
+				headers: { "Content-Type": "application/json" },
+			});
+		}) as typeof fetch;
+
+		const client = new IngestClient("http://localhost:8000");
+		const res = await client.autoPreview(new Blob(["dummy"]), "mixed.xlsx");
+
+		expect(capturedUrl).toBe("http://localhost:8000/etl/auto-preview");
+		expect(res.setup_automation_summary?.clo_count).toBe(1);
+		expect(res.clo_plo_mapping[0]?.plo_code).toBe("PLO2");
+	});
+});

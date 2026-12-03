@@ -89,3 +89,10 @@ export const InitCloRawDataSchema = t.Object({
 });
 
 export type InitCloRawData = typeof InitCloRawDataSchema.static;
+
+/** `POST /ingest/auto-preview` body (no classSectionId required). */
+export const AutoPreviewSchema = t.Object({
+	file: t.File({ description: "Class-record .xlsx workbook" }),
+});
+
+export type AutoPreviewInput = typeof AutoPreviewSchema.static;

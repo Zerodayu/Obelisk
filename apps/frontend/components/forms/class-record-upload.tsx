@@ -7,6 +7,7 @@ import {
 	CheckCircle2,
 	Info,
 	RotateCcw,
+	Sparkles,
 	X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -21,7 +22,9 @@ import {
 	type FileUploadItem,
 } from "@/components/upload/file-upload";
 import { api, isApiError } from "@/lib/api-client";
+import { setClassSectionContextAtom } from "@/lib/store/atoms/academic";
 import {
+	type AutoPreviewResponse,
 	completeIngestAtom,
 	failIngestAtom,
 	ingestJobIdAtom,
@@ -104,6 +107,9 @@ export function ClassRecordUpload() {
 		message: string;
 		mismatches: string[];
 	} | null>(null);
+	const [autoDetecting, setAutoDetecting] = useState(false);
+	const [autoPreviewData, setAutoPreviewData] =
+		useState<AutoPreviewResponse | null>(null);
 
 	const status = useAtomValue(ingestStatusAtom);
 	const jobId = useAtomValue(ingestJobIdAtom);
@@ -117,6 +123,7 @@ export function ClassRecordUpload() {
 	const setFailIngest = useSetAtom(failIngestAtom);
 	const setResetIngest = useSetAtom(resetIngestAtom);
 	const setRefreshHistory = useSetAtom(refreshUploadHistoryAtom);
+	const setSectionContext = useSetAtom(setClassSectionContextAtom);
 
 	useEffect(() => {
 		setIsMounted(true);
@@ -164,12 +171,18 @@ export function ClassRecordUpload() {
 		// wipe a just-recorded verification result.
 	}, [classSectionId]);
 
+	const handleFilesChange = useCallback((nextItems: FileUploadItem[]) => {
+		setItems(nextItems);
+		setAutoPreviewData(null);
+	}, []);
+
 	// Resets the uploaded file so user can pick a different workbook.
 	const handleResetFile = useCallback(() => {
 		discardReviewed();
 		setItems([]);
 		setVerificationResult(null);
 		setMismatchError(null);
+		setAutoPreviewData(null);
 		setResetIngest();
 	}, [discardReviewed, setResetIngest]);
 
@@ -324,7 +337,41 @@ export function ClassRecordUpload() {
 		};
 	}, [jobId, status, patchItem, completeJob, failJob, setMarkReview]);
 
-	async function handleUpload() {
+	async function handleAutoDetect() {
+		if (!file || autoDetecting || isWorking) return;
+
+		setAutoDetecting(true);
+		try {
+			const previewRes = await api.upload<AutoPreviewResponse>(
+				"/ingest/auto-preview",
+				file,
+				{},
+			);
+			setAutoPreviewData(previewRes);
+			const summary = previewRes.setup_automation_summary;
+			toast.success({
+				id: "ingest:auto-detect",
+				title: "SETUP Sheet Detected",
+				description: summary
+					? `${summary.detected_course_code ?? "Course"} · ${summary.clo_count} CLOs · ${summary.auto_mapped_plo_pairs_count} CLO-PLO mappings`
+					: `${previewRes.students} students · ${previewRes.rows} attainment rows`,
+			});
+		} catch (error) {
+			const message = isApiError(error)
+				? error.payload?.error || error.payload?.message || error.message
+				: "Failed to inspect workbook SETUP sheet.";
+			toastError({
+				status: isApiError(error) ? error.status : undefined,
+				scope: "ingest:auto-detect",
+				title: "Auto-Detect Failed",
+				description: message,
+			});
+		} finally {
+			setAutoDetecting(false);
+		}
+	}
+
+	async function startUploadTo(endpoint: "/ingest/upload" | "/ingest/upload-auto") {
 		if (!file || !classSectionId.trim()) return;
 
 		sectionAtUploadRef.current = classSectionId.trim();
@@ -335,7 +382,7 @@ export function ClassRecordUpload() {
 
 		try {
 			const { jobId: nextJobId } = await api.upload<{ jobId: string }>(
-				"/ingest/upload",
+				endpoint,
 				file,
 				{ classSectionId: classSectionId.trim() },
 			);
@@ -367,6 +414,14 @@ export function ClassRecordUpload() {
 			failJob(message, { status: errStatus });
 			console.error(error);
 		}
+	}
+
+	function handleUpload() {
+		return startUploadTo("/ingest/upload");
+	}
+
+	function handleUploadAuto() {
+		return startUploadTo("/ingest/upload-auto");
 	}
 
 	// Saves the reviewed job — the backend writes the DB rows exactly once.
@@ -456,7 +511,7 @@ export function ClassRecordUpload() {
 				validateFile={isValidFile}
 				value={items}
 				variant="default"
-				onValueChange={setItems}
+				onValueChange={handleFilesChange}
 				maxFiles={1}
 				title="Upload class record"
 				description="CSV, Excel, or TSV class record sheets"
@@ -464,6 +519,116 @@ export function ClassRecordUpload() {
 				onRetry={handleUpload}
 				onRemove={handleResetFile}
 			/>
+
+			{/* Zero-Typing SETUP Auto-Detect Preview Panel */}
+			{autoPreviewData && (
+				<div className="border-primary/30 bg-primary/5 space-y-3 rounded-xl border p-4 text-sm">
+					<div className="flex flex-wrap items-start justify-between gap-2">
+						<div className="space-y-1">
+							<p className="text-foreground flex items-center gap-2 font-semibold">
+								<Sparkles className="text-primary size-4" />
+								Auto-Detected from SETUP Sheet
+							</p>
+							<p className="text-muted-foreground text-xs">
+								{[
+									autoPreviewData.setup_automation_summary
+										?.detected_course_code ??
+										autoPreviewData.setup?.course_code,
+									autoPreviewData.setup?.course_title,
+									autoPreviewData.setup_automation_summary
+										?.detected_section ??
+										autoPreviewData.section?.code,
+									autoPreviewData.setup_automation_summary
+										?.detected_program ??
+										autoPreviewData.section?.program,
+									autoPreviewData.setup?.term ??
+										autoPreviewData.header.term,
+									autoPreviewData.setup?.faculty_name ??
+										autoPreviewData.header.instructor,
+								]
+									.filter(Boolean)
+									.join(" · ") || "No SETUP metadata detected"}
+							</p>
+						</div>
+
+						{autoPreviewData.matchedSection &&
+							autoPreviewData.matchedSection.id !== classSectionId && (
+								<Button
+									size="sm"
+									variant="outline"
+									onClick={() => {
+										if (!autoPreviewData.matchedSection) return;
+										setSectionContext({
+											...autoPreviewData.matchedSection,
+											faculty: null,
+										});
+										toast.success({
+											title: "Class Section Selected",
+											description: `Bound context to ${autoPreviewData.matchedSection.course.code} (${autoPreviewData.matchedSection.sectionCode})`,
+										});
+									}}
+								>
+									Apply Matched Section (
+									{autoPreviewData.matchedSection.course.code} ·{" "}
+									{autoPreviewData.matchedSection.sectionCode})
+								</Button>
+							)}
+					</div>
+
+					<dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+						<ReviewStat
+							label="SETUP CLOs"
+							value={autoPreviewData.setup_automation_summary?.clo_count ?? 0}
+						/>
+						<ReviewStat
+							label="CLO–PLO Pairs"
+							value={
+								autoPreviewData.setup_automation_summary
+									?.auto_mapped_plo_pairs_count ?? 0
+							}
+						/>
+						<ReviewStat label="Students" value={autoPreviewData.students} />
+						<ReviewStat label="At-Risk" value={autoPreviewData.atRisk} />
+					</dl>
+
+					{autoPreviewData.setup_clos.length > 0 && (
+						<div className="border-border bg-background overflow-x-auto rounded-lg border">
+							<table className="w-full text-left text-xs">
+								<thead className="bg-muted/50 text-muted-foreground border-b">
+									<tr>
+										<th className="px-3 py-2 font-medium">CLO</th>
+										<th className="px-3 py-2 font-medium">Statement</th>
+										<th className="px-3 py-2 font-medium">Bloom&apos;s</th>
+										<th className="px-3 py-2 font-medium">Mapped PLO(s)</th>
+										<th className="px-3 py-2 font-medium">Target</th>
+									</tr>
+								</thead>
+								<tbody className="divide-y">
+									{autoPreviewData.setup_clos.map((clo) => (
+										<tr key={clo.clo_code}>
+											<td className="px-3 py-2 font-medium">{clo.clo_code}</td>
+											<td className="px-3 py-2">
+												{clo.clo_statement || "—"}
+											</td>
+											<td className="px-3 py-2">
+												{clo.blooms_level || "—"}
+											</td>
+											<td className="px-3 py-2">
+												{clo.mapped_plos.length > 0
+													? clo.mapped_plos.join(", ")
+													: "—"}
+											</td>
+											<td className="px-3 py-2">
+												{clo.target_pct != null ? `${clo.target_pct}%` : "—"}
+											</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
+					)}
+				</div>
+			)}
 
 			{/* Mismatch Alert Box */}
 			{mismatchError && (
@@ -615,6 +780,15 @@ export function ClassRecordUpload() {
 						</ul>
 					)}
 
+					{preview.setup_automation_summary && (
+						<p className="text-primary text-xs font-medium">
+							SETUP Auto-Mapping: {preview.setup_automation_summary.clo_count}{" "}
+							CLOs &middot;{" "}
+							{preview.setup_automation_summary.auto_mapped_plo_pairs_count}{" "}
+							CLO–PLO pairs extracted
+						</p>
+					)}
+
 					{preview.unmatchedClos.length > 0 && (
 						<p className="text-muted-foreground text-xs">
 							Unmatched CLO codes (rows skipped on save):{" "}
@@ -642,15 +816,34 @@ export function ClassRecordUpload() {
 
 			{/* Action Bar */}
 			{isMounted && status !== "review" && (
-				<div className="flex w-full items-center justify-center gap-4">
+				<div className="flex w-full flex-wrap items-center justify-center gap-3">
 					{!isWorking && (
-						<Button
-							onClick={handleUpload}
-							disabled={isUploadDisabled}
-							className="w-48"
-						>
-							{buttonText}
-						</Button>
+						<>
+							<Button
+								variant="outline"
+								onClick={() => void handleAutoDetect()}
+								isLoading={autoDetecting}
+								disabled={!file || autoDetecting}
+							>
+								<Sparkles className="mr-1.5 size-4" />
+								Auto-Detect from SETUP Sheet
+							</Button>
+							<Button
+								variant="secondary"
+								onClick={handleUploadAuto}
+								disabled={isUploadDisabled || autoDetecting}
+							>
+								<Sparkles className="mr-1.5 size-4" />
+								Upload via SETUP Auto-Map
+							</Button>
+							<Button
+								onClick={handleUpload}
+								disabled={isUploadDisabled}
+								className="w-48"
+							>
+								{buttonText}
+							</Button>
+						</>
 					)}
 					{isWorking && (
 						<Field className="w-full max-w-xs">

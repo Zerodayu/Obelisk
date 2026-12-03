@@ -1,8 +1,8 @@
 "use client";
 
 import { useAtomValue, useSetAtom } from "jotai";
-import { PlusIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { PlusIcon, SparklesIcon, Trash2Icon } from "lucide-react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 
 import {
 	AlertDialog,
@@ -20,7 +20,12 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ProgramSelect } from "@/components/ui/program-select";
 import { toast, toastError } from "@/components/ui/toast";
-import { refreshPrograms } from "@/lib/store/atoms/academic";
+import { api, isApiError } from "@/lib/api-client";
+import { programsAtom, refreshPrograms } from "@/lib/store/atoms/academic";
+import type {
+	AutoPreviewResponse,
+	SetupAutomationSummary,
+} from "@/lib/store/atoms/ingest";
 import { userAtom } from "@/lib/store/atoms/user";
 import {
 	type ClassSection,
@@ -30,6 +35,9 @@ import {
 interface CloRow {
 	code: string;
 	description: string;
+	bloomsLevel?: string | null;
+	mappedPlos?: string[];
+	targetPct?: number | null;
 }
 
 interface AddClassSectionDialogProps {
@@ -54,6 +62,7 @@ export function AddClassSectionDialog({
 	onCreated,
 }: AddClassSectionDialogProps) {
 	const user = useAtomValue(userAtom);
+	const programs = useAtomValue(programsAtom);
 	const refreshProgramList = useSetAtom(refreshPrograms);
 	const isAdmin = user?.role === "system_admin";
 
@@ -63,6 +72,10 @@ export function AddClassSectionDialog({
 	const [courseTitle, setCourseTitle] = useState("");
 	const [clos, setClos] = useState<CloRow[]>([emptyClo()]);
 	const [submitting, setSubmitting] = useState(false);
+	const [autoDetecting, setAutoDetecting] = useState(false);
+	const [autoSummary, setAutoSummary] =
+		useState<SetupAutomationSummary | null>(null);
+	const setupFileInputRef = useRef<HTMLInputElement | null>(null);
 
 	// NOTE: reset on every open; admins may have just created a program in the
 	// panel above, so refresh the atom-backed picker.
@@ -73,8 +86,77 @@ export function AddClassSectionDialog({
 		setCourseCode("");
 		setCourseTitle("");
 		setClos([emptyClo()]);
+		setAutoSummary(null);
 		if (isAdmin) void refreshProgramList();
 	}, [open, isAdmin, refreshProgramList]);
+
+	async function handleSetupFileChange(event: ChangeEvent<HTMLInputElement>) {
+		const file = event.target.files?.[0];
+		event.target.value = "";
+		if (!file) return;
+
+		setAutoDetecting(true);
+		try {
+			const preview = await api.upload<AutoPreviewResponse>(
+				"/ingest/auto-preview",
+				file,
+				{},
+			);
+			const summary = preview.setup_automation_summary;
+			const detectedSection =
+				preview.section?.code ?? summary?.detected_section ?? "";
+			const detectedCourse =
+				summary?.detected_course_code ??
+				preview.setup?.course_code ??
+				preview.header.course ??
+				"";
+			const detectedTitle = preview.setup?.course_title ?? "";
+			const detectedProgram =
+				summary?.detected_program ?? preview.section?.program ?? "";
+
+			if (detectedSection) setSectionCode(detectedSection);
+			if (detectedCourse) setCourseCode(detectedCourse);
+			if (detectedTitle) setCourseTitle(detectedTitle);
+			if (isAdmin && detectedProgram) {
+				const normalized = detectedProgram.trim().toUpperCase();
+				const matchedProg = programs.find(
+					(p) => p.code.trim().toUpperCase() === normalized,
+				);
+				if (matchedProg) setProgramId(matchedProg.id);
+			}
+
+			if (preview.setup_clos.length > 0) {
+				setClos(
+					preview.setup_clos.map((clo) => ({
+						code: clo.clo_code,
+						description: clo.clo_statement || clo.clo_code,
+						bloomsLevel: clo.blooms_level ?? null,
+						mappedPlos: clo.mapped_plos,
+						targetPct: clo.target_pct ?? null,
+					})),
+				);
+			}
+			setAutoSummary(summary);
+			toast.success({
+				title: "Auto-filled from SETUP sheet",
+				description: summary
+					? `${summary.detected_course_code ?? "Course"} · ${summary.clo_count} CLOs · ${summary.auto_mapped_plo_pairs_count} CLO-PLO mappings`
+					: "Loaded workbook metadata",
+			});
+		} catch (error) {
+			const message = isApiError(error)
+				? error.payload?.error || error.payload?.message || error.message
+				: "Could not read SETUP sheet from workbook.";
+			toastError({
+				status: isApiError(error) ? error.status : undefined,
+				scope: "class-section:auto-detect",
+				title: "Auto-Detect Failed",
+				description: message,
+			});
+		} finally {
+			setAutoDetecting(false);
+		}
+	}
 
 	async function handleCreate() {
 		const section = sectionCode.trim();
@@ -151,6 +233,34 @@ export function AddClassSectionDialog({
 
 				<AlertDialogBody>
 					<div className="space-y-4">
+						<div className="border-primary/30 bg-primary/5 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+							<div className="space-y-0.5">
+								<p className="text-xs font-medium">
+									Zero-Typing SETUP Automation
+								</p>
+								<p className="text-muted-foreground text-xs">
+									{autoSummary
+										? `Detected ${autoSummary.detected_course_code ?? "course"} (${autoSummary.detected_section ?? "section"}) · ${autoSummary.clo_count} CLOs · ${autoSummary.auto_mapped_plo_pairs_count} CLO–PLO pairs`
+										: "Pre-fill course, section, CLOs, Bloom's levels, and PLO mappings from an .xlsx class record."}
+								</p>
+							</div>
+							<input
+								ref={setupFileInputRef}
+								type="file"
+								accept=".xlsx,.xls"
+								className="hidden"
+								onChange={(event) => void handleSetupFileChange(event)}
+							/>
+							<Button
+								variant="outline"
+								size="sm"
+								isLoading={autoDetecting}
+								onClick={() => setupFileInputRef.current?.click()}
+							>
+								<SparklesIcon className="mr-1.5 size-3.5" />
+								Auto-Detect from SETUP Sheet
+							</Button>
+						</div>
 						{isAdmin && (
 							<Field>
 								<FieldLabel>Program</FieldLabel>
@@ -210,52 +320,70 @@ export function AddClassSectionDialog({
 							</p>
 
 							{clos.map((clo, index) => (
-								<div
-									key={index}
-									className="flex items-end justify-center gap-2"
-								>
-									<Field className="flex-1">
-										<FieldLabel>Code</FieldLabel>
-										<Input
-											value={clo.code}
-											onChange={(event) =>
-												setClos((prev) =>
-													prev.map((row, i) =>
-														i === index
-															? { ...row, code: event.target.value }
-															: row,
-													),
-												)
+								<div key={index} className="space-y-1">
+									<div className="flex items-end justify-center gap-2">
+										<Field className="flex-1">
+											<FieldLabel>Code</FieldLabel>
+											<Input
+												value={clo.code}
+												onChange={(event) =>
+													setClos((prev) =>
+														prev.map((row, i) =>
+															i === index
+																? { ...row, code: event.target.value }
+																: row,
+														),
+													)
+												}
+												placeholder="CLO1"
+											/>
+										</Field>
+										<Field className="flex-1/2">
+											<FieldLabel>Description</FieldLabel>
+											<Input
+												value={clo.description}
+												onChange={(event) =>
+													setClos((prev) =>
+														prev.map((row, i) =>
+															i === index
+																? { ...row, description: event.target.value }
+																: row,
+														),
+													)
+												}
+												placeholder="Apply computing fundamentals"
+											/>
+										</Field>
+										<Button
+											variant="ghost"
+											size="icon-lg"
+											aria-label={`Remove CLO row ${index + 1}`}
+											onClick={() =>
+												setClos((prev) => prev.filter((_, i) => i !== index))
 											}
-											placeholder="CLO1"
-										/>
-									</Field>
-									<Field className="flex-1/2">
-										<FieldLabel>Description</FieldLabel>
-										<Input
-											value={clo.description}
-											onChange={(event) =>
-												setClos((prev) =>
-													prev.map((row, i) =>
-														i === index
-															? { ...row, description: event.target.value }
-															: row,
-													),
-												)
-											}
-											placeholder="Apply computing fundamentals"
-										/>
-									</Field>
-									<Button
-										variant="ghost"
-										size="icon-lg"
-										aria-label={`Remove CLO row ${index + 1}`}
-										onClick={() =>
-											setClos((prev) => prev.filter((_, i) => i !== index))
-										}
-									>
-										<Trash2Icon />
-									</Button>
+										>
+											<Trash2Icon />
+										</Button>
+									</div>
+									{(clo.bloomsLevel ||
+										(clo.mappedPlos && clo.mappedPlos.length > 0) ||
+										clo.targetPct != null) && (
+										<p className="text-muted-foreground pl-1 text-xs">
+											{[
+												clo.bloomsLevel
+													? `Bloom's: ${clo.bloomsLevel}`
+													: null,
+												clo.mappedPlos && clo.mappedPlos.length > 0
+													? `PLOs: ${clo.mappedPlos.join(", ")}`
+													: null,
+												clo.targetPct != null
+													? `Target: ${clo.targetPct}%`
+													: null,
+											]
+												.filter(Boolean)
+												.join(" · ")}
+										</p>
+									)}
 								</div>
 							))}
 							{clos.length === 0 && (

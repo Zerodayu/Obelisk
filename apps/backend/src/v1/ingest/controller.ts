@@ -1,5 +1,5 @@
 import { cached } from "@lib/cache";
-import { ingestClient } from "@lib/ingest/ingest-client";
+import { ingestClient, PythonServerError } from "@lib/ingest/ingest-client";
 import {
 	assertCanCaptureClassRecords,
 	RoleAccessForbiddenError,
@@ -9,6 +9,7 @@ import { authPlugin } from "@v1/auth/controller";
 import { Elysia, t } from "elysia";
 
 import {
+	AutoPreviewSchema,
 	CloRawDataSubmissionSchema,
 	InitCloRawDataSchema,
 	ListAttainmentsSchema,
@@ -97,6 +98,74 @@ export const ingestPlugin = new Elysia({
 					403: { description: "Caller's role may not capture class records" },
 					404: { description: "ClassSection not found" },
 					500: { description: "Python server failure on job creation." },
+				},
+			},
+		},
+	)
+	.post(
+		"/upload-auto",
+		async ({ body, user }) => {
+			await gateSection(user, body.classSectionId);
+			return ingestService.startUploadAuto(
+				body.file,
+				body.file.name,
+				body.classSectionId,
+				user.id,
+			);
+		},
+		{
+			auth: true,
+			body: UploadClassRecordSchema,
+			detail: {
+				summary: "Upload class record with SETUP auto-mapping (additive)",
+				description:
+					"Forwards the workbook to python-server POST /upload/auto to run the automated SETUP extraction alongside standard Direct/Indirect 70/30 math.",
+				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
+				responses: {
+					200: { description: "Automated ETL job started successfully." },
+					401: { description: "Unauthorized" },
+					403: { description: "Caller's role may not capture class records" },
+					404: { description: "ClassSection not found" },
+					500: { description: "Python server failure on job creation." },
+				},
+			},
+		},
+	)
+	.post(
+		"/auto-preview",
+		async ({ body, user, set }) => {
+			assertCanCaptureClassRecords(callerRole(user));
+			try {
+				return await ingestService.autoPreview(
+					body.file,
+					body.file.name,
+					unitScopeOf(user),
+				);
+			} catch (error) {
+				if (error instanceof PythonServerError) {
+					set.status = 400;
+					return {
+						error: error.message,
+						error_type: error.error_type,
+						details: error.details,
+					};
+				}
+				throw error;
+			}
+		},
+		{
+			auth: true,
+			body: AutoPreviewSchema,
+			detail: {
+				summary: "Auto-detect SETUP metadata & CLO-to-PLO mappings",
+				description:
+					"Forwards the workbook to python-server POST /etl/auto-preview and returns detected course metadata, CLO statements, Bloom's levels, and CLO-to-PLO mappings for zero-typing pre-fill.",
+				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
+				responses: {
+					200: { description: "SETUP extraction preview returned." },
+					400: { description: "Workbook validation failed." },
+					401: { description: "Unauthorized" },
+					403: { description: "Caller's role may not capture class records" },
 				},
 			},
 		},

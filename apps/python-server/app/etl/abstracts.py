@@ -60,3 +60,24 @@ async def run_full_pipeline(extractor: Extractor, transformer: Transformer, load
     # The API contract specifies the final result must be a dictionary
     # with a single top-level key: "loaded".
     return {"loaded": loaded_data}
+
+
+async def run_auto_pipeline(extractor: Any, transformer: Transformer, loader: Loader, source: Any) -> Dict[str, Any]:
+    """
+    Additive ETL orchestrator for zero-typing SETUP automation (`etl_auto` jobs).
+    Preserves all Direct/Indirect CLO math while extracting SETUP CLO-to-PLO mappings
+    and `setup_automation_summary`.
+    """
+    logger.info("extract_auto_started")
+    extracted = await extractor.extract_with_setup_mappings(source)
+    logger.info("extract_auto_completed")
+
+    transformed = await transformer.pipeline(extracted)
+
+    header, _, clo_plo_mapping = extracted
+    section = getattr(extracted, "section", getattr(header, "_section_data", None))
+    section_extraction = getattr(extracted, "section_extraction", getattr(header, "_section_extraction", "missing_sheet"))
+    setup = getattr(extracted, "setup", getattr(header, "_setup_data", None))
+
+    loaded_data = await loader.pipeline((header, transformed, clo_plo_mapping, section, section_extraction, setup))
+    return {"loaded": loaded_data}

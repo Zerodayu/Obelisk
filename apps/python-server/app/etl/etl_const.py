@@ -136,6 +136,54 @@ class IndirectCloSheet:
     )
 
 
+class SetupSheet:
+    """
+    Layout of the optional 'SETUP' tab used by additive zero-typing automation
+    (POST /upload/auto and POST /etl/auto-preview).
+    Existing /upload and /etl/* flows remain completely unchanged.
+    """
+    SHEET_NAME = SheetNames.SETUP
+
+    HEADER_COURSE_TITLE_LABELS = ("COURSE TITLE", "SUBJECT TITLE", "TITLE")
+    HEADER_COURSE_CODE_LABELS = ("COURSE CODE", "SUBJECT CODE", "CODE")
+    HEADER_SECTION_LABELS = ("SECTION",)
+    HEADER_TERM_LABELS = (
+        "TERM / AY",
+        "TERM/AY",
+        "TERM",
+        "SEMESTER / AY",
+        "SEMESTER/AY",
+        "SEMESTER",
+        "TERM / ACADEMIC YEAR",
+    )
+    HEADER_FACULTY_LABELS = (
+        "FACULTY NAME",
+        "FACULTY",
+        "INSTRUCTOR NAME",
+        "INSTRUCTOR",
+        "PROFESSOR",
+        "TEACHER",
+    )
+    HEADER_PROGRAM_LABELS = ("PROGRAM", "DEGREE PROGRAM", "DEGREE", "COURSE/PROGRAM")
+
+    CLO_MASTER_LIST_TITLE = "CLO MASTER LIST"
+    CLO_MASTER_LIST_HEADER_SCAN_MAX_ROW = 40
+    CLO_MASTER_LIST_HEADER_SCAN_MAX_COL = 10
+    CLO_MASTER_LIST_DEFAULT_HEADER_ROW = 8
+    CLO_MASTER_LIST_DEFAULT_DATA_START_ROW = 9
+    CLO_MASTER_LIST_STOP_PREFIXES = ("ASSESSMENT MASTER LIST", "NOTE:")
+    CLO_MASTER_LIST_IGNORED_PLO_TOKENS = ("", "-", "N/A", "NA", "NONE")
+    DEFAULT_CORRELATION_STRENGTH = 1.0
+
+    class CloMasterListColumns:
+        """Default 1-indexed columns in the CLO MASTER LIST table."""
+        CLO_CODE = 1
+        CLO_STATEMENT = 2
+        BLOOMS_LEVEL = 3
+        MAPPED_PLOS = 4
+        TARGET_ATTAINMENT = 5
+
+
 class CloDetection:
     """
     CLO count is NOT fixed, and this file does not validate it against
