@@ -138,6 +138,27 @@ async def test_generate_template_endpoint_and_round_trip(tmp_path: Path):
     assert wb["Direct CLO"]["C3"].value == '=IF(SETUP!A9="","",SETUP!A9)'
     assert wb["Indirect CLO"]["C4"].value == '=IF(SETUP!A9="","",SETUP!A9&" Rating (1-5)")'
     assert wb["F12"]["D4"].value == '=IF(SETUP!A9="","",SETUP!A9&" rating (1-5)")'
+
+    # RECORD preserves 9 standard Prelim/Midterm/Final assessment columns (E7:M11)
+    # while leaving Assessment Title (R9), Date (R10), CLO (R12), Max Score (R13), and R14+ blank
+    ws_rec = wb["RECORD"]
+    assert [ws_rec.cell(row=7, column=c).value for c in range(5, 14)] == [
+        "Quiz", "Rubric-Scored Output", "Exam",
+        "Quiz", "Rubric-Scored Output", "Exam",
+        "Quiz", "Rubric-Scored Output", "Exam",
+    ]
+    assert [ws_rec.cell(row=8, column=c).value for c in range(5, 14)] == [
+        "TLA - Lecture", "AT - Lecture", "Periodical",
+        "TLA - Lecture", "AT - Lecture", "Periodical",
+        "TLA - Lecture", "AT - Lecture", "Periodical",
+    ]
+    assert [ws_rec.cell(row=11, column=c).value for c in range(5, 14)] == [
+        "Prelim", "Prelim", "Prelim",
+        "Midterm", "Midterm", "Midterm",
+        "Final", "Final", "Final",
+    ]
+    for blank_row in (9, 10, 12, 13, 14):
+        assert all(ws_rec.cell(row=blank_row, column=c).value is None for c in range(5, 14))
     wb.close()
 
     # Round-Trip 1: Direct bytes feed into extract_workbook_with_setup_mappings()

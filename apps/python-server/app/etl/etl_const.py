@@ -185,8 +185,8 @@ class SetupSheet:
     HEADER_PROGRAM_CELL = "D5"
 
     BLANK_TEMPLATE_CANDIDATE_PATHS = (
-        "classrecord_templates/empty class record template/JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx",
         "classrecord_templates/JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx",
+        "classrecord_templates/empty class record template/JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx",
     )
 
     class CloMasterListColumns:

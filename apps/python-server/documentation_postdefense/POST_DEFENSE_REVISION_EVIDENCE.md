@@ -542,7 +542,7 @@ flowchart LR
 ```
 
 1. **Program Chair Governance (F01):** The Program Chair defines canonical `Course`, `ClassSection`, `Clo` statements, Bloom's levels, `CloToPloMap` links, and Target % inside the OBELISK webapp (Prisma).
-2. **Pre-Filled Blank Workbook Generation (`POST /etl/generate-template`):** Python loads the master blank workbook (`JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx`), preserves every sheet (`Dashboard`, `Direct CLO`, `README`, `Indirect CLO`, `SETUP`, `RECORD`, `GRADES`, `PRINTABLE (per grading)`, `PRINTABLE (GRADESHEET)`, `F12`) and dynamic formula intact, injects F01 metadata into `SETUP!B3:D5`, clears `SETUP!A9:E18`, writes up to 10 F01 CLOs/PLOs into rows `9..18`, and streams the `.xlsx` directly from `io.BytesIO()`.
+2. **Pre-Filled Blank Workbook Generation (`POST /etl/generate-template`):** Python loads the master blank workbook (`classrecord_templates/JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx`), preserves every sheet (`Dashboard`, `Direct CLO`, `README`, `Indirect CLO`, `SETUP`, `RECORD`, `GRADES`, `PRINTABLE (per grading)`, `PRINTABLE (GRADESHEET)`, `F12`) and dynamic formula intact—retaining `RECORD`'s 9 standard Prelim/Midterm/Final assessment columns (`E7:M11`) while leaving titles (Row 9), dates (Row 10), CLO tags (Row 12), max scores (Row 13), and student rows (`Row 14+`) blank—injects F01 metadata into `SETUP!B3:D5`, clears `SETUP!A9:E18`, writes up to 10 F01 CLOs/PLOs into rows `9..18`, and streams the `.xlsx` directly from `io.BytesIO()`.
 3. **Single-Upload Return Loop:** Because `Direct CLO!C3`, `Indirect CLO!C4`, `Dashboard!A14`, and `F12!D4` reference `SETUP!A9..A18` dynamically via Excel formulas, the faculty member only fills student scores/ratings and uploads the file once—where Step 1's `POST /etl/auto-preview` and `POST /upload/auto` verify 100% F01 metadata and CLO-to-PLO parity automatically.
 
 ---
@@ -569,3 +569,17 @@ flowchart LR
 - **HTTP Response Headers:** `200 OK`, `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `Content-Disposition: attachment; filename="IT_101_BSIT-1A_ClassRecord.xlsx"`.
 - **Workbook Integrity & Dynamic Formulas:** Confirmed all 10 institutional worksheets preserved, `SETUP!B3:D5` and `SETUP!A9:E11` populated from F01 payload, `SETUP!A12:E18` cleared to `None`, and dynamic formulas (`Dashboard!A14`, `Direct CLO!C3`, `Indirect CLO!C4`, `F12!D4`) intact.
 - **Extraction & Scoring Round-Trip Parity:** Feeding the generated `.xlsx` bytes directly into `extract_workbook_with_setup_mappings()` recovered `detected_course_code: "IT 101"`, `detected_course_title: "Introduction to Computing"`, `detected_section: "BSIT - 1A"`, `detected_program: "BSIT"`, `detected_instructor_name: "Prof. Juan Dela Cruz"`, `clo_count: 3`, `auto_mapped_plo_pairs_count: 5`, and all 5 `(clo_code, plo_code)` pairs identically; populating simulated student scores produced 3 `StudentCLOAttainment` records at `80.0%` (`met_threshold: true`).
+
+
+### 3.3 Institutional Grading & Formula Parity Audit (`mixed(1).xlsx` vs. `POST /etl/generate-template`)
+
+Audited `/tmp/generated_IT101_audit.xlsx` (generated from `classrecord_templates/JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx` using `IT 101` F01 metadata and 5 CLOs) cell-by-cell against `classrecord_templates/JMCFI_Class_Record_Template_AUN-OBE(mixed)(1).xlsx`:
+
+| Sheet / Area Audited | Audit Result | Details |
+|---|---|---|
+| **Worksheet Parity (11/11)** | **PASS** | Exact sheet list and order preserved: `Dashboard`, `Direct CLO`, `README`, `Indirect CLO`, `SETUP`, `RECORD`, `GRADES`, `PRINTABLE (per grading)`, `PRINTABLE (GRADESHEET)`, `F12`, `Sheet1`. |
+| **`GRADES` (410×86)** | **0 diffs** | `0` formula diffs, `0` literal diffs, `0` errors. Preserves `CLASS TYPE` (`LECTURE`), `WEIGHTED DISTRIBUTION` (`40/20/40`), `GRADING SYSTEM` (`60-40`), `TERM` (`FIRST SEMESTER`), row `11` max-score links, and transmutation table `AG:AH`. |
+| **`PRINTABLE (per grading)` & `PRINTABLE (GRADESHEET)`** | **0 diffs** | `0` formula diffs, `0` literal diffs, `0` errors vs. `mixed(1).xlsx`. |
+| **`RECORD` (`R1:R6`, `EQ:HL`, `E7:M11`)** | **PASS** | `R1:R6` and right-side rollups `EQ:HL` have `0` diffs; `E7:M11` retains the 9 standard Prelim/Midterm/Final Lecture columns (`Quiz`/`TLA - Lecture`, `Rubric-Scored Output`/`AT - Lecture`, `Exam`/`Periodical`), while `R9`, `R10`, `R12`, `R13`, and student rows `R14+` remain blank. |
+| **`Dashboard`, `Direct CLO`, `Indirect CLO`, `F12`** | **PASS** | Replaced static `"CLO1".."CLO5"` literals with dynamic `SETUP!$A$9..$A$13` formula references (`=IF(SETUP!A9="","",SETUP!A9)`). Zero new `#REF!`/`#NAME?`/`#VALUE!`/`#DIV/0!` errors introduced (`F12!D76:H76` `#REF!` is pre-existing in `mixed(1).xlsx`). |
+| **LibreOffice Recalc + OBELISK Round-Trip (2 Students)** | **PASS** | After injecting 2 students in `RECORD!R14:R15` and `F12!R5:R6` and recalculating via `soffice --headless`: `GRADES!A2` dynamically rendered `IT 101` header; `GRADES` computed Prelim (`93.76 PASSED`, `75.52 PASSED`), Midterm (`91.84 PASSED`, `72.64 FAILED`), Final (`95.68 PASSED`, `76.48 PASSED`), Overall (`93.76 PASSED`, `74.88 PASSED`); `SETUP!R22:R30` populated all 9 `ASSESSMENT MASTER LIST` rows; `extract_workbook_with_setup_mappings()` + `SimpleTransformer` produced 10 `StudentCLOAttainment` records and 8 CLO-PLO pairs cleanly. |

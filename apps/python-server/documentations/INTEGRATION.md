@@ -101,7 +101,7 @@ Both routes preserve `POST /upload` and `ExcelExtractor.extract()` untouched whi
 
 ### Stateless F01-to-Excel Template Generator (`POST /etl/generate-template`)
 
-Generates a ready-to-use AUN-OBE class record `.xlsx` workbook in-memory (`io.BytesIO()`) from webapp F01 course, section, and CLO-to-PLO mapping data. Loads the master blank template (`JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx`), preserves all existing sheets (`Dashboard`, `Direct CLO`, `README`, `Indirect CLO`, `SETUP`, `RECORD`, `GRADES`, `PRINTABLE (per grading)`, `PRINTABLE (GRADESHEET)`, `F12`) and dynamic formulas intact, populates `SETUP` header cells (`B3:D5`) and clears/writes `CLO MASTER LIST` rows `9..18` (`A9:E18`).
+Generates a ready-to-use AUN-OBE class record `.xlsx` workbook in-memory (`io.BytesIO()`) from webapp F01 course, section, and CLO-to-PLO mapping data. Loads the master blank template (`classrecord_templates/JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx`), preserves all existing sheets (`Dashboard`, `Direct CLO`, `README`, `Indirect CLO`, `SETUP`, `RECORD`, `GRADES`, `PRINTABLE (per grading)`, `PRINTABLE (GRADESHEET)`, `F12`) and dynamic formulas intact (including `RECORD` `E7:M11`'s 9 standard Prelim/Midterm/Final assessment columns while leaving titles, dates, CLO tags, max scores, and student rows blank), populates `SETUP` header cells (`B3:D5`), and clears/writes `CLO MASTER LIST` rows `9..18` (`A9:E18`).
 
 - **Request Body (`GenerateTemplatePayload`, `ConfigDict(extra="forbid")`)**:
   ```json
