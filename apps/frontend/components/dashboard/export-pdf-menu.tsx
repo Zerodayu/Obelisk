@@ -22,6 +22,11 @@ import { toast, toastError } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api-client";
 import { canAccess } from "@/lib/role-access";
 import {
+	selectedClassSectionIdAtom,
+	selectedProgramIdAtom,
+	selectedTermIdAtom,
+} from "@/lib/store/atoms/academic";
+import {
 	FORM_STATUS_LABELS,
 	type FormSubmissionRecord,
 	allSubmissionsDataAtom,
@@ -29,6 +34,10 @@ import {
 } from "@/lib/store/atoms/forms";
 import { userAtom } from "@/lib/store/atoms/user";
 import { getCqiInstitutionalReport } from "@/server/actions/reports";
+import {
+	generateCloSummary,
+	generatePloSummary,
+} from "@/server/actions/rollup";
 
 /**
  * Dashboard's single PDF export entry point.
@@ -45,6 +54,9 @@ export function ExportPdfMenu() {
 	const allSubmissions = useAtomValue(allSubmissionsDataAtom);
 	const [busyId, setBusyId] = useState<string | null>(null);
 
+	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
+	const programId = useAtomValue(selectedProgramIdAtom);
+	const termId = useAtomValue(selectedTermIdAtom);
 	const isVpaa = user?.role === "vpaa";
 	const canViewInstitutionalReport = canAccess(
 		user?.role,
@@ -128,6 +140,119 @@ export function ExportPdfMenu() {
 		);
 	}
 
+	function exportCourseMiniReport() {
+		return openPdf(
+			"course-attainment-mini-report",
+			"Course Attainment Mini-Report",
+			async () => {
+				if (!classSectionId) throw new Error("Select a class section first.");
+				const result = await generateCloSummary({ classSectionId });
+				if (!result.ok) throw new Error(result.error);
+				const payload = result.data.payload as Record<string, unknown>;
+				const [{ pdf }, { CourseAttainmentMiniReport }] = await Promise.all([
+					import("@react-pdf/renderer"),
+					import("@/components/pdf/course-attainment-mini-report"),
+				]);
+				const course = payload.course as { code: string; title: string };
+				const summary = payload.summary as {
+					averagePct: number | null;
+					level: string | null;
+					belowCount: number;
+					totalCount: number;
+					cloAttainmentRatePct?: number | null;
+				};
+				const rows =
+					(payload.rows as {
+						cloCode: string;
+						cloDescription?: string;
+						ploCode?: string | null;
+						weightedAvgPct: number | null;
+						cloAttainmentRatePct?: number;
+						level: string | null;
+						status: string;
+					}[]) ?? [];
+				return pdf(
+					<CourseAttainmentMiniReport
+						course={course}
+						sectionCode={(payload.sectionCode as string) ?? ""}
+						program={payload.program as { code: string; name: string }}
+						term={payload.term as { schoolYear: string; semester: string }}
+						facultyName={"Faculty"}
+						summary={summary}
+						atRiskCount={summary.belowCount}
+						rows={rows.map((r) => ({
+							cloCode: r.cloCode,
+							cloDescription: r.cloDescription ?? r.cloCode,
+							mappedPlos: r.ploCode ? [r.ploCode] : [],
+							weightedAvgPct: r.weightedAvgPct,
+							cloAttainmentRatePct: r.cloAttainmentRatePct ?? null,
+							level: r.level,
+							status: r.status,
+						}))}
+						generatedAt={payload.generatedAt as string}
+					/>,
+				).toBlob();
+			},
+		);
+	}
+
+	function exportProgramMiniReport() {
+		return openPdf(
+			"program-attainment-mini-report",
+			"Program Attainment Mini-Report",
+			async () => {
+				if (!programId || !termId)
+					throw new Error("Select a program and term first.");
+				const result = await generatePloSummary({ programId, termId });
+				if (!result.ok) throw new Error(result.error);
+				const payload = result.data.payload;
+				const [{ pdf }, { ProgramAttainmentMiniReport }] = await Promise.all([
+					import("@react-pdf/renderer"),
+					import("@/components/pdf/program-attainment-mini-report"),
+				]);
+				return pdf(
+					<ProgramAttainmentMiniReport
+						program={payload.program as { code: string; name: string }}
+						term={payload.term as { schoolYear: string; semester: string }}
+						programChairName={"Program Chair"}
+						feed={payload.feed as { sections: number; fed: number }}
+						summary={
+							payload.summary as {
+								averagePct: number | null;
+								belowCount: number;
+								cloAttainmentRatePct?: number | null;
+							}
+						}
+						plos={(
+							payload.plos as {
+								ploCode: string;
+								ploDescription: string;
+								targetAttainmentPct: number;
+								attainedPct: number | null;
+								achieved: boolean;
+								completenessPct: number;
+								rule3Met: boolean;
+								studentsBelowTargetCount: number;
+								mappedClos: { cloCode: string; meanAttainmentPct: number }[];
+							}[]
+						).map((row) => ({
+							ploCode: row.ploCode,
+							ploDescription: row.ploDescription,
+							targetAttainmentPct: row.targetAttainmentPct,
+							attainedPct: row.attainedPct,
+							achieved: row.achieved,
+							completenessPct: row.completenessPct,
+							rule3Met: row.rule3Met,
+							studentsBelowTargetCount: row.studentsBelowTargetCount,
+							mappedClos: row.mappedClos,
+						}))}
+						generatedAt={payload.generatedAt as string}
+					/>,
+				).toBlob();
+			},
+		);
+	}
+
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
@@ -156,6 +281,23 @@ export function ExportPdfMenu() {
 						</DropdownMenuItem>
 					</DropdownMenuGroup>
 				) : null}
+				<DropdownMenuGroup>
+					<DropdownMenuLabel>Mini-Reports</DropdownMenuLabel>
+					<DropdownMenuItem
+						disabled={busyId !== null || !classSectionId}
+						onClick={() => void exportCourseMiniReport()}
+					>
+						<FileChartColumnIcon />
+						Course Attainment Mini-Report (PDF)
+					</DropdownMenuItem>
+					<DropdownMenuItem
+						disabled={busyId !== null || !programId || !termId}
+						onClick={() => void exportProgramMiniReport()}
+					>
+						<FileChartColumnIcon />
+						Program Attainment Mini-Report (PDF)
+					</DropdownMenuItem>
+				</DropdownMenuGroup>
 				<DropdownMenuGroup>
 					<DropdownMenuLabel>
 						{isVpaa ? "CQI form records" : "Export form data"}
