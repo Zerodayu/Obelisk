@@ -944,9 +944,9 @@ Remaining, in rough priority:
 
 1. Close remaining source-data hydration and rollup edge cases in bespoke forms (count-backed columns with no canonical endpoint, nested computed snapshots, and unsupported specialized tables).
 2. Populate stat cards on the 6 role dashboards (they still read no data source).
-3. Chart datasets blocked on missing backend routes — each atom carries a `TODO(...)` naming it: per-CLO direct/indirect averages and score bands (rollup), `AtRiskFlag.reason`, `AiRecommendation` list, graduation clusters (`/archives` content), `ReportExport`, `FormType` catalog, platform user/role counts, `ComputationRun` per term, `PloToPeoMap`, `AssessmentItem.type`, `Student.yearLevel`, assessment-calendar month load, and actual spend / current attainment on the budget & target charts.
+3. Chart datasets blocked on missing backend routes — each atom carries a `TODO(...)` naming it: per-CLO direct/indirect averages and score bands (rollup), `AtRiskFlag.reason`, `AiRecommendation` list, graduation clusters (`/archives` content), `FormType` catalog, platform user/role counts, `ComputationRun` per term, `PloToPeoMap`, `AssessmentItem.type`, `Student.yearLevel`, assessment-calendar month load, and actual spend / current attainment on the budget & target charts. `GET /api/v1/reports/exports` exists, but `ReportExport` has no producer, so export-count data is empty.
 4. Archives content — pages exist but render placeholder data until the backend `archival-service` compiles clusters (after PEO attainment capture).
-5. Export / print (PDF / Excel / Word) on form screens.
+5. Export / print — PDF export implemented for saved forms/CQI reports; no persisted `ReportExport` artifact; Excel/Word not implemented.
 6. Adopt shared client-side Zod schemas (or a monorepo package) so client validation mirrors `apps/backend/*/model.ts`.
 7. Async upload UX for large class-record files (progress, retry, error states); archive detail-artifact streaming.
 
