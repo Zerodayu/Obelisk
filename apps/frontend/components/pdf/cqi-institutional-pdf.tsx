@@ -7,6 +7,7 @@
 
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
+import { humanizeStatus } from "@/lib/constants/obe";
 import type { CqiReport, ReportFinding } from "@/server/actions/reports";
 
 import {
@@ -358,7 +359,7 @@ export function CqiInstitutionalPdf({ report }: { report: CqiReport }) {
 						<View style={styles.card}>
 							<Text>{narrative.summary}</Text>
 							<Text style={styles.note}>
-								AI narrative · {narrative.status.replaceAll("_", " ")}
+								AI narrative · {humanizeStatus(narrative.status).label}
 							</Text>
 						</View>
 					) : (
@@ -718,7 +719,9 @@ export function CqiInstitutionalPdf({ report }: { report: CqiReport }) {
 										{entry.implementationStatus ?? "not recorded"}
 									</Text>
 									<Text style={styles.cell}>
-										{entry.loopStatus?.replaceAll("_", " ") ?? "—"}
+										{entry.loopStatus
+											? humanizeStatus(entry.loopStatus).label
+											: "—"}
 										{entry.outcomeStillNotMet ? " · still NOT MET" : ""}
 									</Text>
 									<Text style={styles.cell}>{entry.ownerRole || "—"}</Text>
@@ -851,7 +854,9 @@ export function CqiInstitutionalPdf({ report }: { report: CqiReport }) {
 									</Text>
 									<Text style={styles.cell}>{entry.outcomeCode}</Text>
 									<Text style={styles.cell}>
-										{entry.loopStatus?.replaceAll("_", " ") ?? "—"}
+										{entry.loopStatus
+											? humanizeStatus(entry.loopStatus).label
+											: "—"}
 									</Text>
 									<Text style={styles.cell}>{entry.ownerRole || "—"}</Text>
 									<Text style={styles.cell}>
@@ -881,7 +886,7 @@ export function CqiInstitutionalPdf({ report }: { report: CqiReport }) {
 						<View style={styles.card}>
 							<Text>{narrative.summary}</Text>
 							<Text style={styles.note}>
-								AI narrative · {narrative.status.replaceAll("_", " ")}
+								AI narrative · {humanizeStatus(narrative.status).label}
 							</Text>
 						</View>
 					) : (

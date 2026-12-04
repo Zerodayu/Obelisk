@@ -29,8 +29,8 @@ import {
 import { adoptRecommendationAction } from "@/server/actions/cqi";
 
 const STATUS_LABELS: Record<string, string> = {
-	pending_review: "Pending review",
-	acknowledged: "Acknowledged",
+	pending_review: "Pending Review",
+	acknowledged: "Approved",
 	actioned: "Actioned",
 	dismissed: "Dismissed",
 };

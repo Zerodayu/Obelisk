@@ -63,3 +63,61 @@ export const APAR_NARRATIVE_LABELS: Record<string, string> = {
 	c4CqiInterventions: "C4 — CQI Interventions",
 	c5Recommendations: "C5 — Recommendations",
 };
+
+/** Badge tone — mirrors `components/reui/badge.tsx` variants. */
+export type StatusBadgeVariant =
+	| "default"
+	| "outline"
+	| "secondary"
+	| "info-light"
+	| "success-light"
+	| "warning-light"
+	| "destructive-light";
+
+export interface HumanizedStatus {
+	label: string;
+	variant: StatusBadgeVariant;
+}
+
+/**
+ * Humanized status pills — replace raw lowercase enums everywhere in UI + PDF.
+ * Covers `RecommendationStatus`, CQI `LoopStatus`, approval states.
+ */
+const STATUS_MAP: Record<string, HumanizedStatus> = {
+	pending_review: { label: "Pending Review", variant: "info-light" },
+	pending: { label: "Pending Review", variant: "info-light" },
+	acknowledged: { label: "Approved", variant: "success-light" },
+	approved: { label: "Approved", variant: "success-light" },
+	actioned: { label: "Actioned", variant: "success-light" },
+	dismissed: { label: "Dismissed", variant: "secondary" },
+	closed: { label: "Closed", variant: "success-light" },
+	open_reassess: { label: "Open — Re-assess", variant: "warning-light" },
+	open_re_assess: { label: "Open — Re-assess", variant: "warning-light" },
+	open_not_implemented: {
+		label: "Open — Not Implemented",
+		variant: "destructive-light",
+	},
+	open: { label: "Open", variant: "warning-light" },
+};
+
+/** Normalize + humanize a raw enum string; falls back to a title-cased form. */
+export function humanizeStatus(
+	status: string | null | undefined,
+): HumanizedStatus {
+	if (!status) return { label: "—", variant: "secondary" };
+	const key = status
+		.trim()
+		.toLowerCase()
+		.replaceAll("-", "_")
+		.replaceAll(" ", "_")
+		.replace(/_+/g, "_");
+	if (STATUS_MAP[key]) return STATUS_MAP[key];
+	const titled = status
+		.trim()
+		.replaceAll("_", " ")
+		.replace(/\b\w/g, (c) => c.toUpperCase());
+	return { label: titled, variant: "secondary" };
+}
+
+/** `Proposed, pending faculty review` pill for co-located pending AI proposals. */
+export const PROPOSED_PENDING_REVIEW_LABEL = "Proposed, pending faculty review";
