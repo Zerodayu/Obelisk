@@ -16,6 +16,7 @@ import {
 	type UnitScope,
 	unitScopeForUser,
 } from "@lib/unit-scope";
+import { round2 } from "@lib/validators/attainment";
 import type { Prisma } from "@prisma/generated/prisma/client";
 import { aggregateClo, cloLevel, meanPct } from "@v1/car/compute";
 import { submissionService } from "@v1/forms/service";
@@ -213,6 +214,10 @@ export class CloSummaryService {
 			level: averagePct === null ? null : cloLevel(averagePct),
 			belowCount: rows.filter((row) => row.status === "NOT MET").length,
 			totalCount: rows.length,
+			cloAttainmentRatePct:
+				rows.length === 0
+					? null
+					: meanPct(rows.map((row) => row.cloAttainmentRatePct)),
 		};
 
 		const submission = await this.findSectionSubmission(classSectionId);
@@ -362,11 +367,17 @@ export class PloSummaryService {
 		programId: string,
 		termId: string,
 		userId?: string,
+		scope?: {
+			program_code?: string;
+			course_code?: string;
+			instructor_name?: string;
+		},
 	): Promise<PloSummaryPayload> {
 		const [program, term] = await Promise.all([
 			prisma.program.findUnique({
 				where: { id: programId },
 				select: {
+					id: true,
 					code: true,
 					name: true,
 					plos: {
@@ -390,45 +401,12 @@ export class PloSummaryService {
 			);
 		}
 
-		const sections = await prisma.classSection.findMany({
-			where: { course: { programId }, termId },
-			select: {
-				id: true,
-				sectionCode: true,
-				course: { select: { code: true } },
-			},
-		});
-
-		// NOTE: snapshot clo_plo_mapping is permanently []; DB CloToPloMap feeds Formula 7A instead.
-		const dbCloPloMapping = await this.loadCloPloMapping(programId);
-
-		const submissions: AnalyticsCourseSubmission[] = [];
-		let fed = 0;
-		for (const section of sections) {
-			const run = await prisma.computationRun.findFirst({
-				where: { scope: section.id },
-				orderBy: { runAt: "desc" },
-				select: { etlSnapshotJson: true },
-			});
-			const snapshot = run?.etlSnapshotJson as EtlSnapshot | null;
-			if (!snapshot || !Array.isArray(snapshot.attainments)) continue;
-
-			const header = (snapshot.header ?? {}) as Record<string, unknown>;
-			submissions.push({
-				program: program.name,
-				course_code: (header.course_code as string) ?? section.course.code,
-				section: (header.section as string) ?? section.sectionCode,
-				header,
-				attainments: snapshot.attainments,
-				// NOTE: DB mappings win; the snapshot copy is a legacy fallback.
-				clo_plo_mapping: dbCloPloMapping.length
-					? dbCloPloMapping
-					: Array.isArray(snapshot.clo_plo_mapping)
-						? snapshot.clo_plo_mapping
-						: [],
-			});
-			fed++;
-		}
+		const { submissions, fed, sectionCount } = await this.loadSubmissions(
+			program.id,
+			program.name,
+			program.code,
+			termId,
+		);
 
 		const response = await this.fetchSummary({
 			period: {
@@ -436,6 +414,16 @@ export class PloSummaryService {
 				label: `${term.schoolYear} ${term.semester}`,
 			},
 			submissions,
+			// NOTE: scope filters narrow python rollups; program scope stays within caller's program.
+			...(scope?.program_code?.trim()
+				? { program_code: scope.program_code.trim() }
+				: {}),
+			...(scope?.course_code?.trim()
+				? { course_code: scope.course_code.trim() }
+				: {}),
+			...(scope?.instructor_name?.trim()
+				? { instructor_name: scope.instructor_name.trim() }
+				: {}),
 		});
 
 		const programSummary = response.program_summary[program.name];
@@ -466,6 +454,11 @@ export class PloSummaryService {
 				achieved: attainedPct >= Number(plo.targetAttainmentPct),
 				studentsBelowTargetCount: studentsBelow,
 				completenessPct: toPct(ps.plo_completeness_pct),
+				// NOTE: python `clo_attainment_rate_pct` is already 0-100 (not a fraction).
+				cloAttainmentRatePct:
+					ps.clo_attainment_rate_pct == null
+						? null
+						: round2(ps.clo_attainment_rate_pct),
 				rule3Met: ps.plo_rule3_met,
 				mappedClos: (ps.mapped_clos ?? []).map((mapped) => ({
 					cloCode: mapped.clo_code,
@@ -489,8 +482,15 @@ export class PloSummaryService {
 		if (submission && userId) {
 			await snapshotFormData(submission.id, "computed", {
 				generatedAt: new Date().toISOString(),
-				feed: { sections: sections.length, fed },
-				summary: { averagePct: summaryAverage, belowCount },
+				feed: { sections: sectionCount, fed },
+				summary: {
+					averagePct: summaryAverage,
+					belowCount,
+					cloAttainmentRatePct:
+						typeof programSummary.clo_attainment_rate_pct === "number"
+							? round2(programSummary.clo_attainment_rate_pct)
+							: null,
+				},
 				plos: ploRows,
 			});
 			await audit(userId, "plo_attainment_summary.generated", {
@@ -509,8 +509,15 @@ export class PloSummaryService {
 			generatedAt: new Date().toISOString(),
 			program: { code: program.code, name: program.name },
 			term: { schoolYear: term.schoolYear, semester: term.semester },
-			feed: { sections: sections.length, fed },
-			summary: { averagePct: summaryAverage, belowCount },
+			feed: { sections: sectionCount, fed },
+			summary: {
+				averagePct: summaryAverage,
+				belowCount,
+				cloAttainmentRatePct:
+					typeof programSummary.clo_attainment_rate_pct === "number"
+						? round2(programSummary.clo_attainment_rate_pct)
+						: null,
+			},
 			plos: ploRows,
 		};
 	}
@@ -586,6 +593,117 @@ export class PloSummaryService {
 	 * Program-scoped on both sides so foreign PLO codes never reach
 	 * `persistPloAttainment`; `correlation_strength` carries the `weight`.
 	 */
+	/**
+	 * Build python `AnalyticsCourseSubmission[]` from persisted section snapshots
+	 * (newest ComputationRun per section); `fed` counts sections with data.
+	 */
+	async loadSubmissions(
+		programId: string,
+		programName: string,
+		programCode: string,
+		termId: string,
+	): Promise<{
+		submissions: AnalyticsCourseSubmission[];
+		fed: number;
+		sectionCount: number;
+	}> {
+		const sections = await prisma.classSection.findMany({
+			where: { course: { programId }, termId },
+			select: {
+				id: true,
+				sectionCode: true,
+				course: { select: { code: true } },
+			},
+		});
+
+		// NOTE: snapshot clo_plo_mapping is permanently []; DB CloToPloMap feeds Formula 7A instead.
+		const dbCloPloMapping = await this.loadCloPloMapping(programId);
+
+		const submissions: AnalyticsCourseSubmission[] = [];
+		let fed = 0;
+		for (const section of sections) {
+			const run = await prisma.computationRun.findFirst({
+				where: { scope: section.id },
+				orderBy: { runAt: "desc" },
+				select: { etlSnapshotJson: true },
+			});
+			const snapshot = run?.etlSnapshotJson as EtlSnapshot | null;
+			if (!snapshot || !Array.isArray(snapshot.attainments)) continue;
+
+			const header = (snapshot.header ?? {}) as Record<string, unknown>;
+			submissions.push({
+				program: programName,
+				program_code: programCode,
+				course_code: (header.course_code as string) ?? section.course.code,
+				section: (header.section as string) ?? section.sectionCode,
+				instructor_name: (header.instructor_name as string) ?? null,
+				header,
+				attainments: snapshot.attainments,
+				// NOTE: DB mappings win; the snapshot copy is a legacy fallback.
+				clo_plo_mapping: dbCloPloMapping.length
+					? dbCloPloMapping
+					: Array.isArray(snapshot.clo_plo_mapping)
+						? snapshot.clo_plo_mapping
+						: [],
+			});
+			fed++;
+		}
+		return { submissions, fed, sectionCount: sections.length };
+	}
+
+	/**
+	 * Scoped analytics (`POST /analytics/summary` passthrough): rebuild payload,
+	 * forward `program_code`/`course_code`/`instructor_name`, return rollups incl.
+	 * `clo_attainment_rate_pct`, `by_course`, `by_instructor`.
+	 */
+	async scopedSummary(
+		programId: string,
+		termId: string,
+		scope?: {
+			program_code?: string;
+			course_code?: string;
+			instructor_name?: string;
+		},
+	): Promise<AnalyticsSummaryResponse> {
+		const [program, term] = await Promise.all([
+			prisma.program.findUnique({
+				where: { id: programId },
+				select: { id: true, code: true, name: true },
+			}),
+			prisma.academicTerm.findUnique({
+				where: { id: termId },
+				select: { schoolYear: true, semester: true },
+			}),
+		]);
+		if (!program || !term) {
+			throw new RollupSourceNotFoundError(
+				`Program '${programId}' or term '${termId}' not found`,
+			);
+		}
+		const { submissions } = await this.loadSubmissions(
+			program.id,
+			program.name,
+			program.code,
+			termId,
+		);
+		return ingestClient.analyticsSummary({
+			period: {
+				type: "semester",
+				label: `${term.schoolYear} ${term.semester}`,
+			},
+			submissions,
+			...(scope?.program_code?.trim()
+				? { program_code: scope.program_code.trim() }
+				: {}),
+			...(scope?.course_code?.trim()
+				? { course_code: scope.course_code.trim() }
+				: {}),
+			...(scope?.instructor_name?.trim()
+				? { instructor_name: scope.instructor_name.trim() }
+				: {}),
+		});
+	}
+
 	private async loadCloPloMapping(
 		programId: string,
 	): Promise<Record<string, unknown>[]> {
@@ -1155,6 +1273,10 @@ function buildCloRows(attainments: AttainmentRow[]): CloSummaryRow[] {
 			ploDescription: group[0].clo.cloToPloMaps[0]?.plo.description ?? null,
 			count: aggregate.count,
 			belowCount,
+			cloAttainmentRatePct:
+				aggregate.count === 0
+					? 0
+					: round2(((aggregate.count - belowCount) / aggregate.count) * 100),
 			examPct: aggregate.examPct,
 			atPct: aggregate.atPct,
 			tlaPct: aggregate.tlaPct,
@@ -1405,6 +1527,10 @@ export async function listCloAttainment(
 			level: averagePct === null ? null : cloLevel(averagePct),
 			belowCount: rows.filter((row) => row.status === "NOT MET").length,
 			totalCount: rows.length,
+			cloAttainmentRatePct:
+				rows.length === 0
+					? null
+					: meanPct(rows.map((row) => row.cloAttainmentRatePct)),
 		},
 	};
 }

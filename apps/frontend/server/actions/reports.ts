@@ -226,6 +226,11 @@ export async function getCqiInstitutionalReport(
 export async function generateCqiNarrative(
 	termId?: string,
 	programId?: string,
+	scope?: {
+		program_code?: string;
+		course_code?: string;
+		instructor_name?: string;
+	},
 ): Promise<
 	ActionResult<{
 		status: "ok" | "error" | "narrative_unavailable";
@@ -240,7 +245,7 @@ export async function generateCqiNarrative(
 			narrative: CqiReportNarrative | null;
 			error: string | null;
 			reason: string | null;
-		}>("/reports/cqi-institutional/narrative", { termId, programId });
+		}>("/reports/cqi-institutional/narrative", { termId, programId, ...scope });
 		return { ok: true, data };
 	} catch (err) {
 		return {

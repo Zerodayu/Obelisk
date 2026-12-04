@@ -27,9 +27,23 @@ export const PloSummaryParamsSchema = t.Object({
 	termId: t.String({
 		description: "AcademicTerm (school year + semester) to consolidate",
 	}),
+	// NOTE: optional Report Scope filters; forwarded to python `/analytics/summary`.
+	program_code: t.Optional(t.String()),
+	course_code: t.Optional(t.String()),
+	instructor_name: t.Optional(t.String()),
 });
 
 export type PloSummaryParams = typeof PloSummaryParamsSchema.static;
+
+export const AnalyticsSummaryParamsSchema = t.Object({
+	programId: t.String(),
+	termId: t.String(),
+	program_code: t.Optional(t.String()),
+	course_code: t.Optional(t.String()),
+	instructor_name: t.Optional(t.String()),
+});
+
+export type AnalyticsSummaryParams = typeof AnalyticsSummaryParamsSchema.static;
 
 export const CohortParamsSchema = t.Object({
 	programId: t.String({
@@ -119,6 +133,8 @@ export type CloSummaryRow = {
 	tlaPct: number | null;
 	outputPct: number | null;
 	weightedAvgPct: number;
+	/** CLO Attainment Rate (% of Students Meeting >=70% Target) for this CLO. */
+	cloAttainmentRatePct: number;
 	level: CloLevel;
 	status: "MET" | "NOT MET";
 };
@@ -128,6 +144,8 @@ export type CloSectionSummary = {
 	level: CloLevel | null;
 	belowCount: number;
 	totalCount: number;
+	/** Mean CLO Attainment Rate (% of Students Meeting >=70% Target) across CLOs. */
+	cloAttainmentRatePct: number | null;
 };
 
 /** Live per-CLO attainment for a section's newest computation run (no submission needed). */
@@ -159,6 +177,8 @@ export type PloSummaryRow = {
 	achieved: boolean;
 	studentsBelowTargetCount: number;
 	completenessPct: number;
+	/** CLO Attainment Rate (% of Students Meeting >=70% Target) among mapped CLOs. */
+	cloAttainmentRatePct: number | null;
 	rule3Met: boolean;
 	mappedClos: {
 		cloCode: string;
@@ -176,7 +196,12 @@ export type PloSummaryPayload = {
 	program: { code: string; name: string };
 	term: { schoolYear: string; semester: string };
 	feed: { sections: number; fed: number };
-	summary: { averagePct: number | null; belowCount: number };
+	summary: {
+		averagePct: number | null;
+		belowCount: number;
+		/** CLO Attainment Rate (% of Students Meeting >=70% Target). */
+		cloAttainmentRatePct: number | null;
+	};
 	plos: PloSummaryRow[];
 };
 

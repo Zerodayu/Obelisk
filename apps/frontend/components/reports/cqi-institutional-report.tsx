@@ -8,6 +8,12 @@ import {
 	ScoreBandBars,
 } from "@/components/charts/attainment-charts";
 import { LoopStatusDonut } from "@/components/charts/cqi-charts";
+import {
+	EMPTY_REPORT_SCOPE,
+	ReportScopeFilterBar,
+	type ReportScope,
+	scopeToParams,
+} from "@/components/reports/report-scope-filter-bar";
 import { Badge } from "@/components/reui/badge";
 import {
 	Frame,
@@ -20,6 +26,10 @@ import { Button } from "@/components/ui/button";
 import { ProgramSelect } from "@/components/ui/program-select";
 import { TermSelect } from "@/components/ui/term-select";
 import { toast, toastError } from "@/components/ui/toast";
+import {
+	humanizeStatus,
+	PROPOSED_PENDING_REVIEW_LABEL,
+} from "@/lib/constants/obe";
 import {
 	type CqiReport,
 	type ReportFinding,
@@ -47,7 +57,8 @@ function statusBadge(status: string) {
 			</Badge>
 		);
 	}
-	return <Badge variant="outline">{status.replaceAll("_", " ")}</Badge>;
+	const h = humanizeStatus(status);
+	return <Badge variant={h.variant}>{h.label}</Badge>;
 }
 
 function priorityBadge(priority: ReportFinding["priority"]) {
@@ -118,6 +129,55 @@ function Row({ label, value }: { label: string; value: string }) {
 			<td className="text-muted-foreground w-56 py-2 pr-4">{label}</td>
 			<td className="py-2">{value}</td>
 		</tr>
+	);
+}
+
+type CqiRecommendation = NonNullable<
+	CqiReport["narrative"]
+>["recommendations"][number];
+
+/** A pending AI proposal matches an outcome via fact ids or its problem text. */
+function recommendationMatchesOutcome(
+	recommendation: CqiRecommendation,
+	row: CqiReport["outcomes"][number],
+): boolean {
+	const code = row.code.toLowerCase();
+	const course = (row.courseCode ?? "").toLowerCase();
+	const factHit = recommendation.evidence_fact_ids.some((id) => {
+		const lower = id.toLowerCase();
+		return lower.includes(code) && (!course || lower.includes(course));
+	});
+	const problemHit =
+		recommendation.problem.toLowerCase().includes(code) &&
+		(!course || recommendation.problem.toLowerCase().includes(course));
+	return factHit || problemHit;
+}
+
+/** Co-located pending AI proposal beneath a NOT MET outcome card. */
+function ProposedPending({
+	recommendation,
+}: {
+	recommendation: CqiRecommendation;
+}) {
+	return (
+		<div className="border-info/30 bg-info/5 mt-1 ml-4 space-y-1 rounded-lg border p-3 text-xs">
+			<Badge variant="info-light">{PROPOSED_PENDING_REVIEW_LABEL}</Badge>
+			<p className="text-muted-foreground">{recommendation.problem}</p>
+			<div className="grid gap-2 sm:grid-cols-2">
+				<div>
+					<p className="font-medium">Existing intervention assessment</p>
+					<p className="text-muted-foreground">
+						{recommendation.existing_intervention_assessment ?? "None supplied"}
+					</p>
+				</div>
+				<div>
+					<p className="font-medium">Proposed additions</p>
+					<p className="text-muted-foreground">
+						{recommendation.proposed_additions}
+					</p>
+				</div>
+			</div>
+		</div>
 	);
 }
 
@@ -226,6 +286,58 @@ function StatusHeatmap({ report }: { report: CqiReport }) {
 	);
 }
 
+/** Collapsed-by-default audit accordion; raw UUIDs hidden until expanded. */
+function AuditTraceability({
+	runs,
+}: {
+	runs: { id: string; scope: string; runAt: string }[];
+}) {
+	const [open, setOpen] = useState(false);
+	const latest = runs
+		.map((run) => run.runAt)
+		.filter(Boolean)
+		.sort()
+		.at(-1);
+	const summary =
+		runs.length === 0
+			? "No computation runs"
+			: `Computed from ${runs.length} verified section run${runs.length === 1 ? "" : "s"}` +
+				(latest
+					? ` · Latest run ${new Date(latest).toLocaleDateString()}`
+					: "");
+
+	return (
+		<div className="rounded-md border p-3">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<div>
+					<h3 className="font-semibold">
+						Audit &amp; Computation Traceability
+					</h3>
+					<p className="text-muted-foreground text-xs">{summary}</p>
+				</div>
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					aria-expanded={open}
+					onClick={() => setOpen((v) => !v)}
+				>
+					{open ? "Hide" : "Show"} raw run ids
+				</Button>
+			</div>
+			{open ? (
+				<ul className="text-muted-foreground mt-2 space-y-1 text-xs break-all">
+					{runs.map((run) => (
+						<li key={run.id}>
+							{run.id} ({run.scope}) · {new Date(run.runAt).toLocaleString()}
+						</li>
+					))}
+				</ul>
+			) : null}
+		</div>
+	);
+}
+
 export function CqiInstitutionalReportView() {
 	// NOTE: empty = let the backend pick the latest term that has persisted runs,
 	// so an empty current term does not 409 on first load.
@@ -234,6 +346,7 @@ export function CqiInstitutionalReportView() {
 	const [report, setReport] = useState<CqiReport | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [generating, setGenerating] = useState(false);
+	const [scope, setScope] = useState<ReportScope>(EMPTY_REPORT_SCOPE);
 	const [exporting, setExporting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -268,6 +381,7 @@ export function CqiInstitutionalReportView() {
 			const result = await generateCqiNarrative(
 				termId || undefined,
 				programId || undefined,
+				scopeToParams(scope),
 			);
 			if (!result.ok) {
 				toastError({
@@ -296,7 +410,7 @@ export function CqiInstitutionalReportView() {
 		} finally {
 			setGenerating(false);
 		}
-	}, [termId, programId, load]);
+	}, [termId, programId, load, scope]);
 
 	const review = useCallback(
 		async (status: "acknowledged" | "dismissed") => {
@@ -394,6 +508,9 @@ export function CqiInstitutionalReportView() {
 							>
 								{generating ? "Generating…" : "Generate AI narrative"}
 							</Button>
+						</div>
+						<div className="mt-2">
+							<ReportScopeFilterBar scope={scope} onChange={setScope} />
 							<Button
 								variant="outline"
 								onClick={() => void exportPdf()}
@@ -500,7 +617,7 @@ export function CqiInstitutionalReportView() {
 								<div className="rounded-md border p-3 text-sm">
 									<p>{narrative.summary}</p>
 									<p className="text-muted-foreground mt-2 text-xs">
-										AI narrative · {narrative.status.replaceAll("_", " ")}
+										AI narrative · {humanizeStatus(narrative.status).label}
 									</p>
 								</div>
 							) : (
@@ -978,6 +1095,11 @@ export function CqiInstitutionalReportView() {
 								<div className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm">
 									<span className="font-medium">AI narrative:</span>
 									{statusBadge(narrative.status)}
+									{narrative.status === "pending_review" ? (
+										<Badge variant="info-light">
+											{PROPOSED_PENDING_REVIEW_LABEL}
+										</Badge>
+									) : null}
 									<span className="text-muted-foreground text-xs">
 										{narrative.recommendations.length} recommendation(s)
 									</span>
@@ -1009,7 +1131,7 @@ export function CqiInstitutionalReportView() {
 									>
 										<div className="flex flex-wrap items-center gap-2">
 											<Badge variant="info-light">
-												Proposed, pending faculty review
+												{PROPOSED_PENDING_REVIEW_LABEL}
 											</Badge>
 											<span className="text-muted-foreground text-xs">
 												{recommendation.responsible_role}
@@ -1112,7 +1234,9 @@ export function CqiInstitutionalReportView() {
 														{entry.implementationStatus ?? "not recorded"}
 													</td>
 													<td className="py-2 pr-4">
-														{entry.loopStatus?.replaceAll("_", " ") ?? "—"}
+														{entry.loopStatus
+															? humanizeStatus(entry.loopStatus).label
+															: "—"}
 														{entry.outcomeStillNotMet ? " · still NOT MET" : ""}
 													</td>
 													<td className="py-2 pr-4">
@@ -1231,19 +1355,31 @@ export function CqiInstitutionalReportView() {
 								<h3 className="mb-1 font-semibold">
 									All NOT MET outcomes ({notMetRows.length})
 								</h3>
-								<OutcomeTable rows={notMetRows} />
+								{notMetRows.length === 0 ? (
+									<OutcomeTable rows={notMetRows} />
+								) : (
+									<div className="space-y-2">
+										{notMetRows.map((row) => {
+											const matches = (narrative?.recommendations ?? []).filter(
+												(recommendation) =>
+													recommendationMatchesOutcome(recommendation, row),
+											);
+											return (
+												<div key={row.key}>
+													<OutcomeTable rows={[row]} />
+													{matches.map((recommendation, index) => (
+														<ProposedPending
+															key={index}
+															recommendation={recommendation}
+														/>
+													))}
+												</div>
+											);
+										})}
+									</div>
+								)}
 							</div>
-							<div>
-								<h3 className="mb-1 font-semibold">Computation run ids</h3>
-								<p className="text-muted-foreground text-xs break-all">
-									{report.scope.computationRuns
-										.map(
-											(run) =>
-												`${run.id} (${run.scope}) · ${new Date(run.runAt).toLocaleString()}`,
-										)
-										.join("; ") || "—"}
-								</p>
-							</div>
+							<AuditTraceability runs={report.scope.computationRuns} />
 						</FramePanel>
 					</Frame>
 				</>

@@ -14,6 +14,7 @@ import {
 	CohortParamsSchema,
 	CohortStudentsQuerySchema,
 	PloSummaryParamsSchema,
+	AnalyticsSummaryParamsSchema,
 	RollupListQuerySchema,
 	ScoreBandsQuerySchema,
 } from "./model";
@@ -186,6 +187,28 @@ export const rollupPlugin = new Elysia({
 		},
 	)
 	.post(
+		"/analytics-summary",
+		async ({ body, user }) => {
+			// NOTE: unit scope — caller can only roll up its own program.
+			await assertProgramInScope(unitScopeOf(user), body.programId);
+			return ploSummaryService.scopedSummary(body.programId, body.termId, {
+				program_code: body.program_code,
+				course_code: body.course_code,
+				instructor_name: body.instructor_name,
+			});
+		},
+		{
+			auth: true,
+			body: AnalyticsSummaryParamsSchema,
+			detail: {
+				summary:
+					"Scoped analytics rollups (Python POST /analytics/summary passthrough)",
+				description:
+					"Rebuilds the submissions payload and forwards Program/Subject/Instructor scope filters; returns clo_attainment_rate_pct, by_course, by_instructor.",
+			},
+		},
+	)
+	.post(
 		"/plo-attainment-summary/generate",
 		async ({ body, user }) => {
 			const draft = await ploSummaryService.ensureDraft(
@@ -197,6 +220,11 @@ export const rollupPlugin = new Elysia({
 				body.programId,
 				body.termId,
 				user.id,
+				{
+					program_code: body.program_code,
+					course_code: body.course_code,
+					instructor_name: body.instructor_name,
+				},
 			);
 			return { draft, payload };
 		},

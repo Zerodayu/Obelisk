@@ -14,10 +14,13 @@ export const CqiInstitutionalQuerySchema = t.Object({
 				"Optional program to scope the report to (e.g. one degree program); defaults to institution-wide",
 		}),
 	),
+	// NOTE: Report Scope filters; forwarded to python `/analytics/cqi-narrative`.
+	program_code: t.Optional(t.String()),
+	course_code: t.Optional(t.String()),
+	instructor_name: t.Optional(t.String()),
 });
 
-export type CqiInstitutionalQuery =
-	typeof CqiInstitutionalQuerySchema.static;
+export type CqiInstitutionalQuery = typeof CqiInstitutionalQuerySchema.static;
 
 export const CqiNarrativeReviewSchema = t.Object({
 	status: t.Enum({
@@ -75,7 +78,11 @@ export type CqiInstitutionalReport = {
 			weight: number | null;
 			stage: string | null;
 		}[];
-		unmappedClos: { programCode: string; courseCode: string; cloCode: string }[];
+		unmappedClos: {
+			programCode: string;
+			courseCode: string;
+			cloCode: string;
+		}[];
 		unmappedPlos: { programCode: string; ploCode: string }[];
 	};
 	priorComparisons: import("./cqi-institutional.compute").PriorComparison[];

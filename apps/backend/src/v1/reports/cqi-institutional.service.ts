@@ -183,6 +183,11 @@ export class CqiInstitutionalReportService {
 		termId: string | undefined,
 		programId: string | undefined,
 		userId: string,
+		scope?: {
+			program_code?: string;
+			course_code?: string;
+			instructor_name?: string;
+		},
 	): Promise<{
 		status: "ok" | "error" | "narrative_unavailable";
 		narrative: CqiInstitutionalReport["narrative"];
@@ -190,7 +195,20 @@ export class CqiInstitutionalReportService {
 		reason: string | null;
 	}> {
 		const { report, payload } = await this.build(termId, programId);
-		const response = await this.fetchNarrative(payload);
+		// NOTE: Report Scope filters; payload facts stay pre-computed, python never invents numbers.
+		const scopedPayload: CqiNarrativePayload = {
+			...payload,
+			...(scope?.program_code?.trim()
+				? { program_code: scope.program_code.trim() }
+				: {}),
+			...(scope?.course_code?.trim()
+				? { course_code: scope.course_code.trim() }
+				: {}),
+			...(scope?.instructor_name?.trim()
+				? { instructor_name: scope.instructor_name.trim() }
+				: {}),
+		};
+		const response = await this.fetchNarrative(scopedPayload);
 
 		// NOTE: HTTP 200 does not mean success — both error statuses are 200.
 		if (response.status !== "ok" || !response.summary) {

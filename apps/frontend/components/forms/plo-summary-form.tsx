@@ -8,6 +8,12 @@ import { FormLayoutEditor } from "@/components/forms/form-layout-editor";
 import { GeneratingState } from "@/components/forms/generating";
 import { SubmissionStatusCard } from "@/components/forms/submission-status-card";
 import {
+	EMPTY_REPORT_SCOPE,
+	ReportScopeFilterBar,
+	type ReportScope,
+	scopeToParams,
+} from "@/components/reports/report-scope-filter-bar";
+import {
 	Frame,
 	FrameDescription,
 	FrameHeader,
@@ -32,10 +38,17 @@ interface PloSummaryRow {
 	targetPct: number;
 	attainedPct: number | null;
 	achieved: boolean;
-	studentsBelow: number;
-	completeness: number;
+	targetAttainmentPct?: number;
+	studentsBelowTargetCount?: number;
+	studentsBelow?: number;
+	completenessPct?: number;
+	completeness?: number;
 	rule3Met: boolean;
-	mappedClos: string[];
+	mappedClos: {
+		cloCode: string;
+		meanAttainmentPct: number;
+		rule1Met?: boolean;
+	}[];
 }
 
 interface PloSummaryPayload {
@@ -47,7 +60,12 @@ interface PloSummaryPayload {
 	program: { code: string; name: string };
 	term: { schoolYear: string; semester: string };
 	feed: { sections: number; fed: number };
-	summary: { averagePct: number | null; belowCount: number };
+	summary: {
+		averagePct: number | null;
+		belowCount: number;
+		/** CLO Attainment Rate (% of Students Meeting >=70% Target). */
+		cloAttainmentRatePct?: number | null;
+	};
 	plos: PloSummaryRow[];
 }
 
@@ -59,6 +77,7 @@ export function PloSummaryForm() {
 	const [loading, setLoading] = useState(false);
 	const [dirty, setDirty] = useState(false);
 	const [saving, setSaving] = useState(false);
+	const [scope, setScope] = useState<ReportScope>(EMPTY_REPORT_SCOPE);
 	const refreshPlo = useSetAtom(refreshPloAttainmentsAtom);
 
 	const handleGenerate = useCallback(async () => {
@@ -68,6 +87,7 @@ export function PloSummaryForm() {
 			const result = await generatePloSummary({
 				programId: programId.trim(),
 				termId: termId.trim(),
+				...scopeToParams(scope),
 			});
 			if (result.ok) {
 				setPayload(result.data.payload as unknown as PloSummaryPayload);
@@ -84,7 +104,7 @@ export function PloSummaryForm() {
 		} finally {
 			setLoading(false);
 		}
-	}, [programId, termId, refreshPlo]);
+	}, [programId, termId, refreshPlo, scope]);
 
 	const auto = useAutoGenerate([programId, termId], handleGenerate);
 
@@ -135,9 +155,92 @@ export function PloSummaryForm() {
 		}
 	};
 
+	const exportMiniReport = async () => {
+		try {
+			const [{ pdf }, { ProgramAttainmentMiniReport }] = await Promise.all([
+				import("@react-pdf/renderer"),
+				import("@/components/pdf/program-attainment-mini-report"),
+			]);
+			const blob = await pdf(
+				<ProgramAttainmentMiniReport
+					program={payload.program}
+					term={payload.term}
+					programChairName={"Program Chair"}
+					feed={payload.feed}
+					summary={{
+						averagePct: payload.summary.averagePct,
+						belowCount: payload.summary.belowCount,
+						cloAttainmentRatePct: payload.summary.cloAttainmentRatePct ?? null,
+					}}
+					plos={payload.plos.map((row) => ({
+						ploCode: row.ploCode,
+						ploDescription: row.ploDescription,
+						targetAttainmentPct: row.targetAttainmentPct ?? row.targetPct ?? 70,
+						attainedPct: row.attainedPct,
+						achieved: row.achieved,
+						completenessPct: row.completenessPct ?? row.completeness ?? 0,
+						rule3Met: row.rule3Met,
+						studentsBelowTargetCount:
+							row.studentsBelowTargetCount ?? row.studentsBelow ?? 0,
+						mappedClos: row.mappedClos.map((c) => ({
+							cloCode: c.cloCode,
+							meanAttainmentPct: c.meanAttainmentPct ?? 0,
+						})),
+					}))}
+					generatedAt={payload.generatedAt}
+				/>,
+			).toBlob();
+			const url = URL.createObjectURL(blob);
+			const anchor = document.createElement("a");
+			anchor.href = url;
+			anchor.download = `${payload.program.code}_ProgramAttainment_MiniReport.pdf`;
+			document.body.appendChild(anchor);
+			anchor.click();
+			anchor.remove();
+			setTimeout(() => URL.revokeObjectURL(url), 60_000);
+			toast.create({ title: "Mini-report PDF exported", type: "success" });
+		} catch (e) {
+			toastError({
+				title: "PDF export failed",
+				description:
+					e instanceof Error ? e.message : "Could not build the PDF.",
+				scope: "plo-mini-report",
+			});
+		}
+	};
+
 	return (
 		<div className="space-y-4">
 			<SubmissionStatusCard submissionId={payload.formSubmissionId} />
+
+			<ReportScopeFilterBar
+				scope={scope}
+				onChange={setScope}
+				onApply={auto.retry}
+			/>
+
+			<div className="border-border bg-card flex flex-wrap gap-3 rounded-xl border p-3 text-sm">
+				<div>
+					<p className="text-muted-foreground text-xs">
+						Mean Composite Attainment (%)
+					</p>
+					<p className="text-lg font-semibold">
+						{payload.summary.averagePct != null
+							? `${payload.summary.averagePct}%`
+							: "—"}
+					</p>
+				</div>
+				<div>
+					<p className="text-muted-foreground text-xs">
+						CLO Attainment Rate (% of Students Meeting &gt;=70% Target)
+					</p>
+					<p className="text-lg font-semibold">
+						{payload.summary.cloAttainmentRatePct != null
+							? `${payload.summary.cloAttainmentRatePct}%`
+							: "—"}
+					</p>
+				</div>
+			</div>
 			{layout ? (
 				<FormLayoutEditor
 					data={payload}
@@ -150,20 +253,25 @@ export function PloSummaryForm() {
 				/>
 			) : null}
 
-			<div className="flex justify-end gap-2">
-				<Button
-					variant="outline"
-					onClick={auto.retry}
-					disabled={loading || auto.busy || saving}
-				>
-					Re-generate
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<Button variant="outline" onClick={() => void exportMiniReport()}>
+					Export Mini-Report PDF (1–2 pages)
 				</Button>
-				<Button
-					onClick={saveManualFields}
-					disabled={!dirty || !payload.formSubmissionId || saving}
-				>
-					Save annotations
-				</Button>
+				<div className="flex justify-end gap-2">
+					<Button
+						variant="outline"
+						onClick={auto.retry}
+						disabled={loading || auto.busy || saving}
+					>
+						Re-generate
+					</Button>
+					<Button
+						onClick={saveManualFields}
+						disabled={!dirty || !payload.formSubmissionId || saving}
+					>
+						Save annotations
+					</Button>
+				</div>
 			</div>
 		</div>
 	);

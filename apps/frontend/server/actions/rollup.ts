@@ -51,6 +51,10 @@ export async function generateCloSummary(params: {
 export async function generatePloSummary(params: {
 	programId: string;
 	termId: string;
+	/** Optional Report Scope filters. */
+	program_code?: string;
+	course_code?: string;
+	instructor_name?: string;
 }): Promise<
 	ActionResult<{ draft: { id: string }; payload: Record<string, unknown> }>
 > {

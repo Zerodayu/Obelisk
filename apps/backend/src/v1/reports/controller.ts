@@ -98,6 +98,11 @@ export const reportsPlugin = new Elysia({
 				body.termId,
 				body.programId,
 				user.id,
+				{
+					program_code: body.program_code,
+					course_code: body.course_code,
+					instructor_name: body.instructor_name,
+				},
 			);
 		},
 		{
