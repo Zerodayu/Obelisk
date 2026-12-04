@@ -87,15 +87,85 @@ const TARGET_CLASS_SECTION_ID = "clv92a9f1000108l3d26b52b3";
 const DEPT_CODE = "CITE";
 const BSIT_PROG_CODE = "BSIT";
 
-const ACTUAL_CLO_CODES = [
-	"CLO1",
-	"CLO2",
-	"CLO3",
-	"CLO4",
-	"CLO5",
-	"CLO6",
-	"CLO7",
-];
+/** Shared multi-section course seeded in two sections with two synthetic instructors. */
+const SHARED_COURSE_CODE = "IT 102";
+
+/** BSIT courses receiving synthetic F01 Curriculum Map entries. */
+const F01_COURSE_CODES = ["IT 101", "IT 202", SHARED_COURSE_CODE];
+
+/** Synthetic F01 CLOs + CloToPloMap with Bloom's levels + target % (no real data). */
+const F01_CLO_SEEDS = [
+	{
+		code: "CLO1",
+		description: "Explain core computing concepts and architectures.",
+		bloomsLevel: "Understand",
+		targetAttainmentPct: 70,
+		plos: ["PLO1"],
+	},
+	{
+		code: "CLO2",
+		description: "Analyze algorithmic time and space complexity.",
+		bloomsLevel: "Analyze",
+		targetAttainmentPct: 70,
+		plos: ["PLO2", "PLO3"],
+	},
+	{
+		code: "CLO3",
+		description:
+			"Design and implement working programs for stated requirements.",
+		bloomsLevel: "Apply",
+		targetAttainmentPct: 75,
+		plos: ["PLO4", "PLO5"],
+	},
+	{
+		code: "CLO4",
+		description:
+			"Apply appropriate data structures and algorithms to solve problems.",
+		bloomsLevel: "Apply",
+		targetAttainmentPct: 70,
+		plos: ["PLO3", "PLO4"],
+	},
+	{
+		code: "CLO5",
+		description:
+			"Communicate technical solutions clearly in writing and orally.",
+		bloomsLevel: "Evaluate",
+		targetAttainmentPct: 70,
+		plos: ["PLO10"],
+	},
+] as const;
+
+async function seedCourseF01(
+	courseId: string,
+	clos: readonly (typeof F01_CLO_SEEDS)[number][],
+	ploByCode: Map<string, { id: string }>,
+): Promise<void> {
+	for (const clo of clos) {
+		const existing = await prisma.clo.findFirst({
+			where: { courseId, code: clo.code },
+		});
+		const data = {
+			description: clo.description,
+			bloomsLevel: clo.bloomsLevel,
+			targetAttainmentPct: clo.targetAttainmentPct,
+		};
+		const savedClo = existing
+			? await prisma.clo.update({ where: { id: existing.id }, data })
+			: await prisma.clo.create({
+					data: { id: crypto.randomUUID(), courseId, code: clo.code, ...data },
+				});
+
+		for (const ploCode of clo.plos) {
+			const plo = ploByCode.get(ploCode);
+			if (!plo) continue;
+			await prisma.cloToPloMap.upsert({
+				where: { cloId_ploId: { cloId: savedClo.id, ploId: plo.id } },
+				create: { id: crypto.randomUUID(), cloId: savedClo.id, ploId: plo.id },
+				update: {},
+			});
+		}
+	}
+}
 
 const COURSES = [
 	// FIRST YEAR
@@ -316,8 +386,9 @@ async function main() {
 	const ROLE_ACCOUNTS = [
 		// NOTE: "user" is the onboarding role — these accounts land on /onboarding.
 		{ id: "user", role: "user", name: "User Role Demo" },
-		{ id: "faculty", role: "faculty", name: "Faculty User" },
-		{ id: "faculty1", role: "faculty", name: "Faculty User 2" },
+		// NOTE: synthetic instructors — no real PII; bound to BSIT sections below.
+		{ id: "faculty", role: "faculty", name: "Prof. Juan Dela Cruz" },
+		{ id: "faculty1", role: "faculty", name: "Prof. Alan Turing" },
 		{ id: "program_chair", role: "program_chair", name: "Program Chair User" },
 		{
 			id: "program_chair1",
@@ -390,6 +461,9 @@ async function main() {
 			departmentId: department.id,
 		},
 		{ role: "faculty", programId: program.id, departmentId: department.id },
+		// NOTE: institution-wide roles stay unscoped for reads; CITE/BSIT recorded for the demo.
+		{ role: "aqau", programId: program.id, departmentId: department.id },
+		{ role: "vpaa", programId: program.id, departmentId: department.id },
 	] as const;
 	for (const scope of SCOPED_DEMO_ROLES) {
 		const scoped = await prisma.user.updateMany({
@@ -405,6 +479,12 @@ async function main() {
 			}${department.code}`,
 		);
 	}
+
+	// NOTE: synthetic `aqau1`/`vpaa1` demo accounts get the same CITE/BSIT scope.
+	await prisma.user.updateMany({
+		where: { email: { in: ["aqau1@jmcfi.edu.ph", "vpaa1@jmcfi.edu.ph"] } },
+		data: { programId: program.id, departmentId: department.id },
+	});
 
 	// NOTE: pending role requests so the System Admin's "Role requests" panel
 	// has something to act on. These are ordinary `user`-role accounts that
@@ -540,55 +620,115 @@ async function main() {
 		console.log(`Created course: ${course.title} (${course.code})`);
 	}
 
+	// NOTE: synthetic instructor bound as assigned faculty on BSIT sections.
+	const facultyUser = await prisma.user.findUnique({
+		where: { email: "faculty@jmcfi.edu.ph" },
+		select: { id: true },
+	});
+	const faculty1User = await prisma.user.findUnique({
+		where: { email: "faculty1@jmcfi.edu.ph" },
+		select: { id: true },
+	});
+	const facultyId = facultyUser?.id ?? null;
+
 	const classSection = await prisma.classSection.upsert({
 		where: { id: TARGET_CLASS_SECTION_ID },
 		update: {
 			sectionCode: "1A",
 			courseId: firstCourse!.id,
 			termId: academicTerm.id,
+			facultyId,
 		},
 		create: {
 			id: TARGET_CLASS_SECTION_ID,
 			sectionCode: "1A",
 			courseId: firstCourse!.id,
 			termId: academicTerm.id,
+			facultyId,
 		},
 	});
 	console.log(
 		`Created/updated class section: ${classSection.sectionCode} (ID: ${classSection.id})`,
 	);
 
-	for (const cloCode of ACTUAL_CLO_CODES) {
-		const existingClo = await prisma.clo.findFirst({
+	// --- F01 Curriculum Map seeding (synthetic): Clo + CloToPloMap, Bloom's + targets ----------
+	const courseByCode = new Map(
+		(await prisma.course.findMany({ where: { programId: program.id } })).map(
+			(course) => [course.code, course],
+		),
+	);
+	const ploByCode = new Map(
+		(await prisma.plo.findMany({ where: { programId: program.id } })).map(
+			(plo) => [plo.code, plo],
+		),
+	);
+
+	for (const courseCode of F01_COURSE_CODES) {
+		const course = courseByCode.get(courseCode);
+		if (!course) continue;
+		await seedCourseF01(course.id, F01_CLO_SEEDS, ploByCode);
+		console.log(`Seeded F01 CLOs + CloToPloMap for ${courseCode}`);
+	}
+
+	// Shared multi-section course: IT 102 in two sections, two synthetic instructors (Per-Subject/Per-Teacher).
+	const sharedCourse = courseByCode.get(SHARED_COURSE_CODE);
+	if (sharedCourse) {
+		await prisma.classSection.upsert({
 			where: {
-				courseId: firstCourse!.id,
-				code: cloCode,
+				courseId_termId_sectionCode: {
+					courseId: sharedCourse.id,
+					termId: academicTerm.id,
+					sectionCode: "1A",
+				},
+			},
+			update: { facultyId },
+			create: {
+				id: crypto.randomUUID(),
+				courseId: sharedCourse.id,
+				termId: academicTerm.id,
+				sectionCode: "1A",
+				facultyId,
 			},
 		});
-
-		// NOTE: CLO6/CLO7 exist only to reach the seeded count of 7 — the workbook yields CLO1–CLO5, so label them as dev fixtures (testing_results 6.10)
-		const description = ["CLO6", "CLO7"].includes(cloCode)
-			? `Placeholder CLO (${cloCode}) — not yet defined (dev fixture)`
-			: `CLO for ${firstCourse!.title}`;
-
-		if (existingClo) {
-			await prisma.clo.update({
-				where: { id: existingClo.id },
-				data: {
-					description,
+		await prisma.classSection.upsert({
+			where: {
+				courseId_termId_sectionCode: {
+					courseId: sharedCourse.id,
+					termId: academicTerm.id,
+					sectionCode: "1B",
 				},
-			});
-		} else {
-			await prisma.clo.create({
-				data: {
-					id: crypto.randomUUID(),
-					code: cloCode,
-					description,
-					courseId: firstCourse!.id,
+			},
+			update: { facultyId: faculty1User?.id ?? null },
+			create: {
+				id: crypto.randomUUID(),
+				courseId: sharedCourse.id,
+				termId: academicTerm.id,
+				sectionCode: "1B",
+				facultyId: faculty1User?.id ?? null,
+			},
+		});
+	}
+
+	// IT 202 in its own section for the F01 template + round-trip demo.
+	const it202 = courseByCode.get("IT 202");
+	if (it202) {
+		await prisma.classSection.upsert({
+			where: {
+				courseId_termId_sectionCode: {
+					courseId: it202.id,
+					termId: academicTerm.id,
+					sectionCode: "1A",
 				},
-			});
-		}
-		console.log(`Configured CLO: ${cloCode}`);
+			},
+			update: { facultyId },
+			create: {
+				id: crypto.randomUUID(),
+				courseId: it202.id,
+				termId: academicTerm.id,
+				sectionCode: "1A",
+				facultyId,
+			},
+		});
 	}
 
 	// Fetch and display seeded PLOs
