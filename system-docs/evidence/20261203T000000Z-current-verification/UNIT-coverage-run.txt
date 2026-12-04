@@ -1,0 +1,81 @@
+⟐ injected env (16) from ../../.env.local
+bun test v1.4.5 (a7733435c)
+
+test/unit/justification.test.ts:
+[Forms] Justification resolver failed for 'test_justification_throws': 217 | 		expect(justification?.rows[0]?.bloomsLevel).toBe("Create");
+218 | 	});
+219 | 
+220 | 	it("degrades to null when a resolver throws", async () => {
+221 | 		registerJustification("test_justification_throws", async () => {
+222 | 			throw new Error("no computation run");
+               ^
+error: no computation run
+      at <anonymous> (/home/zerodayu/Projects/Obelisk/apps/backend/test/unit/justification.test.ts:222:10)
+      at resolveJustification (/home/zerodayu/Projects/Obelisk/apps/backend/lib/forms/justification.ts:90:17)
+      at <anonymous> (/home/zerodayu/Projects/Obelisk/apps/backend/test/unit/justification.test.ts:226:10)
+
+-----------------------------------------------------|---------|---------|-------------------
+File                                                 | % Funcs | % Lines | Uncovered Line #s
+-----------------------------------------------------|---------|---------|-------------------
+All files                                            |   89.32 |   91.85 |
+ lib/forms/approval-routes.ts                        |  100.00 |   99.37 | 86,96
+ lib/forms/form-meta.ts                              |  100.00 |   96.77 | 71
+ lib/forms/form-tags.ts                              |  100.00 |  100.00 | 
+ lib/forms/justification.ts                          |  100.00 |  100.00 | 
+ lib/forms/manual-catalog.ts                         |  100.00 |  100.00 | 
+ lib/forms/portfolio.ts                              |  100.00 |  100.00 | 
+ lib/forms/state-machine.ts                          |  100.00 |  100.00 | 
+ lib/forms/systemic-trigger.ts                       |  100.00 |  100.00 | 
+ lib/ingest/csv.ts                                   |  100.00 |   98.39 | 65
+ lib/ingest/name-utils.ts                            |  100.00 |  100.00 | 
+ lib/ingest/score-edit.ts                            |  100.00 |  100.00 | 
+ lib/prisma.ts                                       |  100.00 |  100.00 | 
+ lib/role-access.ts                                  |   66.67 |   81.08 | 184-188,202-206,215-219,228-229,231-234
+ lib/unit-scope.ts                                   |   73.08 |   71.51 | 225-226,240-245,297-298,327-328,367-372,383-388,460-461,463-475,479-481,483-491,499-501,503-504,513-515,517-524,526-527,535-537,539-544,548-550,552-563,565-566,578-584
+ lib/validators/attainment.ts                        |  100.00 |  100.00 | 
+ lib/validators/retention.ts                         |  100.00 |  100.00 | 
+ lib/validators/root-cause.ts                        |  100.00 |  100.00 | 
+ prisma/generated/prisma/client.ts                   |  100.00 |  100.00 | 
+ prisma/generated/prisma/enums.ts                    |  100.00 |  100.00 | 
+ prisma/generated/prisma/internal/class.ts           |   25.00 |   82.86 | 41-44,51-52
+ prisma/generated/prisma/internal/prismaNamespace.ts |  100.00 |  100.00 | 
+ prisma/seed-accounts.ts                             |   83.33 |   54.37 | 110-123,126-129,131-132,134-150,153-160,165-166
+ prisma/seed-demo-fixtures.ts                        |  100.00 |  100.00 | 
+ src/v1/ai/compute.ts                                |  100.00 |   99.42 | 355
+ src/v1/auth/model.ts                                |   80.00 |   95.24 | 144-147
+ src/v1/auth/service.ts                              |    0.00 |   33.87 | 60-65,157-188,191-195,209,217-218,222-227,229-233,235-239,242-258,261-269,272,276-287,290-294,301-303,312-315,318-322,324-325,329-337,339-351,353-358,361-369,374-376,378-385,389-400,408-410,412-416,418-423,427,437-448
+ src/v1/car/compute.ts                               |  100.00 |  100.00 | 
+ src/v1/car/model.ts                                 |  100.00 |  100.00 | 
+ src/v1/check/model.ts                               |  100.00 |  100.00 | 
+ src/v1/cqi/compute.ts                               |  100.00 |  100.00 | 
+ src/v1/ingest/section-verifier.ts                   |  100.00 |   95.83 | 58,120-122
+ src/v1/plan/compute.ts                              |  100.00 |  100.00 | 
+ src/v1/reports/cqi-institutional.compute.ts         |   72.34 |   68.48 | 116-117,135,215,233-243,245-276,319-328,330-334,336-341,344-349,365-376,403,408-412,425-429,495,568-570,573-576,586-590
+ src/v1/rollup/compute.ts                            |  100.00 |   98.92 | 193
+ utils/env.ts                                        |  100.00 |  100.00 | 
+ ../frontend/lib/check-slugs.ts                      |  100.00 |  100.00 | 
+ ../frontend/lib/constants/obe.ts                    |  100.00 |  100.00 | 
+ ../frontend/lib/form-tags.ts                        |  100.00 |  100.00 | 
+ ../frontend/lib/forms/layouts/generic.ts            |   45.45 |   44.07 | 30-34,37-41,44-48,50-63,65-83,86,93-97,137-139,141-149
+ ../frontend/lib/forms/layouts/index.ts              |  100.00 |  100.00 | 
+ ../frontend/lib/forms/layouts/manual/batch-1.ts     |  100.00 |  100.00 | 
+ ../frontend/lib/forms/layouts/manual/batch-2.ts     |  100.00 |  100.00 | 
+ ../frontend/lib/forms/layouts/manual/batch-3.ts     |  100.00 |  100.00 | 
+ ../frontend/lib/forms/layouts/manual/batch-4.ts     |  100.00 |  100.00 | 
+ ../frontend/lib/forms/layouts/manual/batch-5.ts     |  100.00 |  100.00 | 
+ ../frontend/lib/forms/layouts/manual/batch-6.ts     |  100.00 |  100.00 | 
+ ../frontend/lib/forms/layouts/unconsumed.ts         |  100.00 |   97.85 | 33,98
+ ../frontend/lib/forms/manual-data.ts                |  100.00 |   83.64 | 15-17,31-33,45-46,48-49,51-52,69,75-77,79,154
+ ../frontend/lib/forms/payload-routes.ts             |  100.00 |  100.00 | 
+ ../frontend/lib/forms/source-hydration.ts           |   14.29 |   16.28 | 61-62,72-76,79-83,85,89-92,94-102,104-106,108,133-158,160,163-166,168-170,172,175-180,182-188,191,195-197,199,202-215,217-218,222-227,231-233,235-243,246,250-252,254-261,264,268-275,277,281-284,286,288-297,299-300,302-307,310-319,322-341,345-355,357-367,370-379,382-401,409-411,413-416,420
+ ../frontend/lib/periodic-slugs.ts                   |  100.00 |  100.00 | 
+ ../frontend/lib/role-access.ts                      |   40.00 |   97.02 | 418-420,422-423,427-428,481-482
+ ../frontend/lib/roles.ts                            |   12.50 |   36.54 | 52-55,70-72,79-81,83-85,105-108,110-114,138-139,141-144,149-150,154-155,157
+ ../../packages/env/src/generated/runtime-env.ts     |  100.00 |  100.00 | 
+ ../../packages/env/src/server.ts                    |  100.00 |  100.00 | 
+-----------------------------------------------------|---------|---------|-------------------
+
+ 287 pass
+ 0 fail
+ 7195 expect() calls
+Ran 287 tests across 31 files. [592.00ms]

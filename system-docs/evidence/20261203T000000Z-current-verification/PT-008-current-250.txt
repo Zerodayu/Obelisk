@@ -1,0 +1,14 @@
+### PT-008 current-250 rerun — 2026-12-03
+
+Current rate limit: 250 requests / 15 min (apps/backend/src/index.ts).
+Scope: 120 concurrent requests; one faculty session; GET /api/v1/forms; backend `just dev-backend`.
+Original raw PT-008 command/target not recorded; this is an equivalent rerun, not byte-identical replay.
+
+n=120
+wallTimeMs=2014
+statuses={"200":120}
+errorPct=0
+unintendedErrors=0
+retryAfter=[]
+429=0
+5xx=0
