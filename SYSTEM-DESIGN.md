@@ -79,7 +79,7 @@ Postgres via Prisma. Core: `user`, `Department`, `Program`, `Course`, `ClassSect
 
 ## Constraints
 
-- **≥70% hard floor** on every attainment target/benchmark. **Composite = Direct × 70% + Indirect × 30%**; at-risk = any CLO <70%.
+- **≥70% hard floor** on every attainment target/benchmark. **Composite = Direct × 70% + Indirect × 30%**; at-risk = any CLO <70%. **CLO Attainment Rate (% of Students Meeting >=70% Target)** — Dr. Murcia's metric; python `POST /analytics/summary` `clo_attainment_rate_pct`, surfaced on `CloSummaryPayload`/`PloSummaryPayload`, dashboards, PDF mini-reports; `by_course` (Per-Subject) / `by_instructor` (Per-Teacher) + 3-control Report Scope Filter Bar.
 - **Approval chains are server-derived** per stable code; never accept client-supplied steps. VPAA never prepares; VPAA/system_admin archive; faculty never approves. `system_admin` override.
 - **41 canonical forms** have strict layouts; non-canonical legacy stable codes still have routes but no xref layout. F-numbers provisional.
 - **No raw DB IDs in form displays.** Plumbing ids still used internally.
@@ -162,7 +162,7 @@ Prisma schema is split into files under `prisma/schema/`. Names below are exact 
 
 ### 2.3 Outcomes — `04-outcomes.prisma`
 
-`Clo`, `Plo` (has `targetAttainmentPct` default 70.00), `Peo`, `CloToPloMap` (unique `[cloId, ploId]`), `PloToPeoMap`.
+`Clo`, `Plo` (has `targetAttainmentPct` default 70.00), `Peo`, `CloToPloMap` (unique `[cloId, ploId]`), `PloToPeoMap`. `Clo` carries F01 fields `bloomsLevel String?` + `targetAttainmentPct Decimal?` (null → no Bloom's / 70.00 target). On `POST /ingest/upload/:jobId/save`, F01-synced (`etl_auto`) jobs hard-reject `clo_plo_mapping`/`setup_clos` PLO codes not in the section's program (`InvalidPloCodeError`, 400 listing valid PLOs), emit soft `f01Variances`, and auto-upsert `CloToPloMap` from `loaded.clo_plo_mapping`.
 
 ### 2.4 Assessment — `05-assessment.prisma`
 
@@ -342,6 +342,7 @@ Prisma schema is split into files under `prisma/schema/`. Names below are exact 
 | POST | `/api/v1/ingest/upload` | `auth: true` + class-record capture (faculty/program_chair/system_admin) + unit | Uploads class record, starts ETL, returns `{ jobId }`. Records an `UploadRecord` (`queued`) for the user's history. Every section-bound ingest route runs `gateSection` (role + `assertClassSectionInScope`) first — a class section of another unit is **403**. |
 | GET | `/api/v1/ingest/upload/:jobId/status` | `auth: true` + class-record capture + unit | poll an ETL job; when the ETL finishes it answers `{ status: "ready", preview }` (section verification + parsed counts + unmatched CLO codes, **no writes**) for the review step. |
 | POST | `/api/v1/ingest/upload/:jobId/save` | `auth: true` + class-record capture + unit | Persist a reviewed (`ready`) job: creates the `ComputationRun` and its `CloAttainment`/`AtRiskFlag` rows, then marks the `UploadRecord` `completed` (or `failed`). Idempotent — a repeated save replays the stored summary. Body `{ classSectionId }`. |
+| GET | `/api/v1/sections/:id/class-record-template` | `auth: true` + class-record capture + unit | Two-way F01: reads `ClassSection`+`Course`+`Term`+`Program`+assigned `Faculty`+`Clo[]`+`CloToPloMap[]`, calls python `POST /etl/generate-template`, streams `.xlsx` (`Content-Disposition`). No student PII. |
 | POST | `/api/v1/ingest/upload/:jobId/discard` | `auth: true` + class-record capture + unit | User chose to re-upload instead of saving: flips the `UploadRecord` `queued` → `discarded` (already-`completed` records stay `completed`). Nothing was ever written, so no attainment rows are touched. Body `{ classSectionId }`. |
 | GET | `/api/v1/ingest/computation-runs` | `auth: true` + class-record capture + unit | How many `ComputationRun` rows each academic term has, grouped by the term of the sections the runs' `CloAttainment` rows belong to. Terms with no runs are not invented. `shortcut: a run is counted once, under the term of its first attainment row` — a run spanning two terms is vanishingly rare and splitting it would double-count it. | |
 
@@ -366,7 +367,8 @@ Prisma schema is split into files under `prisma/schema/`. Names below are exact 
 | POST | `/api/v1/rollup/clo-attainment-summary/generate` | `auth: true` | F14 — ensure the section's CLO-summary draft and assemble the full-term per-CLO attainment summary (defaults to the section's latest computation run). |
 | GET | `/api/v1/rollup/clo-attainment-summary` | `auth: true` | List CLO attainment summary submissions (optional `classSectionId`/`programId` filter), newest first. |
 | GET | `/api/v1/rollup/clo-attainment-summary/:id` | `auth: true` | Re-assemble a CLO summary from its submission id. |
-| POST | `/api/v1/rollup/plo-attainment-summary/generate` | `auth: true` | F15 — feed the program+term section ETL snapshots to python-server `/analytics/summary`, persist PLO roll-ups into `PloAttainment` under a fresh `ComputationRun` (`scope plo:<program>:<term>`). CLO→PLO mappings are loaded from the DB `CloToPloMap` (`loadCloPloMapping`), **not** from the snapshot — the ETL's `clo_plo_mapping` is permanently empty. |
+| POST | `/api/v1/rollup/analytics-summary` | `auth: true` + `assertProgramInScope` | Scoped analytics passthrough to python `POST /analytics/summary`: rebuilds submissions (`loadSubmissions`), forwards `program_code`/`course_code`/`instructor_name`, returns `clo_attainment_rate_pct`, `by_course`, `by_instructor`. |
+| POST | `/api/v1/rollup/plo-attainment-summary/generate` | `auth: true` | F15 — feed the program+term section ETL snapshots to python-server `/analytics/summary`, persist PLO roll-ups into `PloAttainment` under a fresh `ComputationRun` (`scope plo:<program>:<term>`); optional `program_code`/`course_code`/`instructor_name` scope filters forwarded; `summary.cloAttainmentRatePct`. CLO→PLO mappings are loaded from the DB `CloToPloMap` (`loadCloPloMapping`), **not** from the snapshot — the ETL's `clo_plo_mapping` is permanently empty. |
 | GET | `/api/v1/rollup/plo-attainment-summary` | `auth: true` | List PLO attainment summary submissions (optional `programId` filter), newest first. |
 | GET | `/api/v1/rollup/plo-attainment-summary/:id` | `auth: true` | Re-run the PLO roll-up for the submission's program+term and return the assembled payload. |
 | POST | `/api/v1/rollup/cohort-tracking/generate` | `auth: true` | F16 — assemble the longitudinal per-year-level grid, one column per CLO/PLO code (per-cohort PLOs derived through the CLO→PLO map) + program-level PLO roll-ups, and snapshot it into the program's cohort-tracking submission (**Permanent retention**, audited). |

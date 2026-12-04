@@ -26,6 +26,7 @@ src/
     ├── ingest/           # Class-record upload + ETL pipeline
     ├── periodic/         # Periodic/institutional forms (F09/F20/F21/F26/F27/F28/F02)
     ├── plan/             # PLAN-phase setup forms (F01, F03, F04, F06)
+    ├── sections/         # Unit-scoped section reads (GET /sections/:id/class-record-template → python F01 .xlsx)
     └── rollup/           # Roll-up chain (F14, F15, F16)
 ```
 

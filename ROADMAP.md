@@ -345,3 +345,15 @@ Purpose: compile finished cohorts into compact, permanent, read-only snapshots t
 - [x] **Workflow status on Phase 6 screens (superseded)** — the original CHECK-screen bar task is complete: edit screens now use `SubmissionStatusCard`; filed records use the inline `FormDocument` workflow on the owning form route with `?submission=<id>`. The CHECK `init` still creates the real `FormSubmission` id, Save stays locked outside `draft`/`returned`, and redundant footer status badges remain removed.
 - [ ] **Live approval-depth verification** — unit parity now follows the 41-form cross-reference, but browser/API walks still need to confirm each shortened chain, filing-only AQAU access, and offline signature rendering
 - [ ] **Feature-plugin draft save ownership** — decide whether shared-draft editing stays allowed or plugin save endpoints (`assertCanEdit`) become strictly owner-only like `PUT /forms/:id`
+
+## Post-Defense — Website Frontend & Backend Checklist (`system-docs/post_defense_website_frontend_backend_checklist.md`)
+
+- [x] **§1 two-way F01 class-record template** — `GET /api/v1/sections/:id/class-record-template` (unit-scoped, `assertCanCaptureClassRecords`) → python `POST /etl/generate-template` streams `.xlsx`; "Download Class Record (.xlsx)" in `class-record-upload.tsx`. `Clo.bloomsLevel` + `Clo.targetAttainmentPct` added.
+- [x] **§1 F01 variance + PLO validation** — compare uploaded `setup_clos`/`clo_plo_mapping` vs Prisma F01; `InvalidPloCodeError` (400, lists valid program PLOs); soft `f01Variances`; auto-upsert `CloToPloMap` from `loaded.clo_plo_mapping`.
+- [x] **§1 enriched preview** — `detected_course_title` + `detected_instructor_name`; non-blocking `identity_warnings` → amber banner.
+- [x] **§1 `clo_attainment_rate_pct` + scoped rollups** — `cloAttainmentRatePct`; `by_course`/`by_instructor`; `POST /rollup/analytics-summary`; 3-control Report Scope Filter Bar → `POST /analytics/summary` + `POST /analytics/cqi-narrative`.
+- [x] **§2 UI polish** — shared `humanizeStatus`; humanized pills; collapsed **Audit & Computation Traceability**; co-located `Proposed, pending faculty review`; soft rounded portal styling.
+- [x] **§2 mini-reports** — 1–2 page `@react-pdf/renderer` Faculty Course Attainment + Program Chair Program Attainment; triggers in `clo-summary-form`/`plo-summary-form`/`export-pdf-menu`.
+- [x] **§3 BSIT synthetic seeding** — F01 `Clo`+`CloToPloMap`+Bloom's+targets on `IT 101`/`IT 202`/shared `IT 102`; synthetic `Prof. Juan Dela Cruz`/`Prof. Alan Turing` bound; chair/dean/AQAU/VPAA scoped CITE/BSIT. 100% synthetic.
+- [x] **§0 unblock** — resolved 3 merge-conflict blocks in `class-record-upload.tsx`.
+- [ ] **§4 QA** — run §4.2 Test Cases 1–5 end-to-end.
