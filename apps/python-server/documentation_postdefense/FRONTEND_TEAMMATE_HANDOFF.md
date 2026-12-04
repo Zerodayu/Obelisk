@@ -291,11 +291,13 @@ Both `POST /analytics/summary` and `POST /analytics/cqi-narrative` accept option
 
 ## 6. Step 3 Integration Guide — Two-Way F01-Synchronized Class Record Template Download (Kim / Rixyne)
 
-> **Scope:** Backend proxy & Faculty UI wiring for `POST /etl/generate-template` so faculty download a pre-configured AUN-OBE class record populated directly from F01 governance data in Prisma.
+> **Scope & Handoff Status:** Step 3's Python endpoint (`POST /etl/generate-template`) is **complete and verified** in `apps/python-server`. Below are the two remaining webapp tasks for **Kim (`apps/backend`)** and **Rixyne (`apps/frontend`)**.
+>
+> **WIN-OBE Governance & Privacy Boundary:** Program Chairs govern program-level PLOs and approve the F01 Curriculum Map in the webapp; faculty enter/tailor section CLOs and CLO-to-PLO mappings (either via F01 template pre-fill or directly in `SETUP`), and the Program Chair reviews/approves any variances. Python's `POST /etl/generate-template` strictly rejects student names and student IDs (`extra="forbid"`, HTTP 422) to preserve privacy and statelessness—faculty paste their own class roster into `RECORD`, while OBELISK's `Student ID` primary-key matching + `identity_warnings` handles spelling/middle-initial variations upon upload.
 
-### 6.1 Recommended Webapp Backend Proxy Route (`apps/backend`)
+### 6.1 Remaining Task 1 — Webapp Backend Proxy Route (`apps/backend`, Kim)
 
-Expose either `GET /api/v1/sections/:id/class-record-template` (recommended 1-click download by section context) or `POST /api/v1/ingest/generate-template`:
+Expose a unit-scoped route (`GET /api/v1/sections/:id/class-record-template` or `POST /api/v1/ingest/generate-template`) that reads `ClassSection`, `Course`, `Clo`, and `CloToPloMap` from Prisma and streams Python's `.xlsx` response:
 
 1. **Auth & Scope Gate:** Require authenticated session + `assertCanCaptureClassRecords(user.role)` + `assertClassSectionInScope(unitScopeOf(user), sectionId)`.
 2. **Read-Only Prisma Query:** Fetch the `ClassSection` with its `Course`, `Term`, `Program`, assigned `Faculty` (`instructorName`), and governed F01 `Clo[]` + `CloToPloMap[]` (ordered by `cloCode` ascending, max 10 CLOs):
@@ -322,8 +324,8 @@ Expose either `GET /api/v1/sections/:id/class-record-template` (recommended 1-cl
    - Forward the binary `ArrayBuffer` / stream with `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` and the `Content-Disposition` header returned by Python (e.g., `attachment; filename="IT_101_BSIT-1A_ClassRecord.xlsx"`).
    - Never attach student names/IDs (`extra="forbid"` rejects them with HTTP 422).
 
-### 6.2 Faculty Upload Screen UX (`apps/frontend`)
+### 6.2 Remaining Task 2 — Faculty Upload / Section View Download Button (`apps/frontend`, Rixyne)
 
-- On `components/forms/class-record-upload.tsx`, when a `classSection` is selected in the dashboard context, render a **"Download Pre-Filled Class Record Template (.xlsx)"** button alongside the upload dropzone.
+- On `components/forms/class-record-upload.tsx` (and/or the section view), when a `classSection` is selected in the dashboard context, render a **"Download Class Record (.xlsx)"** button alongside the upload dropzone.
 - Clicking it triggers a `fetch` (with credentials) to `GET /api/v1/sections/${classSection.id}/class-record-template`, converts the response to a `Blob`, and triggers an `<a download>` download using the server-provided `Content-Disposition` filename.
-- **Zero-Drift Loop:** Faculty open the downloaded `.xlsx` (generated from `classrecord_templates/JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx` with F01 CLOs, Bloom's levels, Mapped PLOs, and Target % pre-filled in `SETUP`, propagating dynamically to `Dashboard`, `Direct CLO`, `Indirect CLO`, and `F12`, and preserving the 9 standard Prelim/Midterm/Final assessment columns in `RECORD!E7:M11` with blank titles, dates, CLO tags, max scores, and student rows), paste their student roster and raw scores, and upload back via **Auto-Detect from SETUP Sheet** (`POST /api/v1/ingest/auto-preview`) -> **Upload via SETUP Auto-Map** (`POST /api/v1/ingest/upload-auto`).
+- **Upload Review & Variance Flagging:** Faculty paste their student roster and raw scores into `RECORD` (tailoring section CLOs in `SETUP` if needed) and upload back via **Auto-Detect from SETUP Sheet** (`POST /api/v1/ingest/auto-preview`) -> **Upload via SETUP Auto-Map** (`POST /api/v1/ingest/upload-auto`). Python returns `setup_clos`, `clo_plo_mapping`, and `identity_warnings`; `apps/backend` compares those against stored Prisma F01 records and flags any variances for Program Chair review/approval during upload review/save.

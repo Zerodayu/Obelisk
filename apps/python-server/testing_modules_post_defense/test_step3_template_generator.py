@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import io
+import os
+import shutil
+import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,6 +17,13 @@ from app.etl.template_generator import generate_class_record_template
 from app.etl.transform.transformer import SimpleTransformer
 from app.main import app
 from app.schemas.class_record import GenerateTemplatePayload, TemplateCloItem
+
+REPO_PYTHON_ROOT = Path(__file__).resolve().parents[1]
+MIXED_1_TEMPLATE_PATH = (
+    REPO_PYTHON_ROOT
+    / "classrecord_templates"
+    / "JMCFI_Class_Record_Template_AUN-OBE(mixed)(1).xlsx"
+)
 
 
 def _sample_f01_payload() -> dict:
@@ -133,11 +143,19 @@ async def test_generate_template_endpoint_and_round_trip(tmp_path: Path):
             None,
         ]
 
-    # Dynamic formula links remain intact
+    # Dynamic formula links remain intact (including F12!D76:H76 Direct CLO cohort refs)
     assert wb["Dashboard"]["A14"].value == '=IF(SETUP!A9="","",SETUP!A9)'
     assert wb["Direct CLO"]["C3"].value == '=IF(SETUP!A9="","",SETUP!A9)'
     assert wb["Indirect CLO"]["C4"].value == '=IF(SETUP!A9="","",SETUP!A9&" Rating (1-5)")'
     assert wb["F12"]["D4"].value == '=IF(SETUP!A9="","",SETUP!A9&" rating (1-5)")'
+    assert wb["F12"]["D76"].value == "=IFERROR(ROUND('Direct CLO'!I72,2),\"\")"
+    assert wb["F12"]["E76"].value == "=IFERROR(ROUND('Direct CLO'!P72,2),\"\")"
+    assert wb["F12"]["F76"].value == "=IFERROR(ROUND('Direct CLO'!W72,2),\"\")"
+    assert wb["F12"]["G76"].value == "=IFERROR(ROUND('Direct CLO'!AD72,2),\"\")"
+    assert wb["F12"]["H76"].value == "=IFERROR(ROUND('Direct CLO'!AK72,2),\"\")"
+    for col_idx in range(4, 9):
+        cell_val = wb["F12"].cell(row=76, column=col_idx).value
+        assert isinstance(cell_val, str) and "#REF!" not in cell_val
 
     # RECORD preserves 9 standard Prelim/Midterm/Final assessment columns (E7:M11)
     # while leaving Assessment Title (R9), Date (R10), CLO (R12), Max Score (R13), and R14+ blank
@@ -281,3 +299,235 @@ def test_generate_template_validation_422_and_missing_master_error(tmp_path: Pat
         generate_class_record_template(
             model_payload, template_path=tmp_path / "does_not_exist.xlsx"
         )
+
+
+def _populate_synthetic_roster_for_scaling(
+    wb_path: Path, num_students: int, clo_codes: list[str]
+) -> None:
+    wb = openpyxl.load_workbook(wb_path, data_only=False)
+    ws_d = wb[etl_const.SheetNames.DIRECT_CLO]
+    ws_i = wb[etl_const.SheetNames.INDIRECT_CLO]
+
+    for idx, clo_code in enumerate(clo_codes):
+        d_col = (
+            etl_const.DirectCloSheet.FIRST_BLOCK_START_COL
+            + idx * etl_const.DirectCloSheet.BLOCK_WIDTH
+        )
+        ws_d.cell(row=etl_const.DirectCloSheet.CLO_LABEL_ROW, column=d_col, value=clo_code)
+
+        i_col = (
+            etl_const.IndirectCloSheet.FIRST_BLOCK_START_COL
+            + idx * etl_const.IndirectCloSheet.BLOCK_WIDTH
+        )
+        ws_i.cell(
+            row=etl_const.IndirectCloSheet.HEADER_ROW,
+            column=i_col,
+            value=f"{clo_code} Rating (1-5)",
+        )
+
+    for s_idx in range(num_students):
+        d_row = etl_const.DirectCloSheet.DATA_START_ROW + s_idx
+        i_row = etl_const.IndirectCloSheet.DATA_START_ROW + s_idx
+        sid = f"2026-{s_idx + 1:04d}"
+        sname = f"Student {s_idx + 1:02d}"
+        ws_d.cell(row=d_row, column=1, value=sid)
+        ws_d.cell(row=d_row, column=2, value=sname)
+        ws_i.cell(row=i_row, column=1, value=sid)
+        ws_i.cell(row=i_row, column=2, value=sname)
+
+        for idx in range(len(clo_codes)):
+            d_col = (
+                etl_const.DirectCloSheet.FIRST_BLOCK_START_COL
+                + idx * etl_const.DirectCloSheet.BLOCK_WIDTH
+            )
+            ws_d.cell(row=d_row, column=d_col + 0, value=20.0)
+            ws_d.cell(row=d_row, column=d_col + 1, value=25.0)
+            ws_d.cell(row=d_row, column=d_col + 2, value=40.0)
+            ws_d.cell(row=d_row, column=d_col + 3, value=50.0)
+            ws_d.cell(row=d_row, column=d_col + 4, value=20.0)
+            ws_d.cell(row=d_row, column=d_col + 5, value=25.0)
+
+            i_col = (
+                etl_const.IndirectCloSheet.FIRST_BLOCK_START_COL
+                + idx * etl_const.IndirectCloSheet.BLOCK_WIDTH
+            )
+            ws_i.cell(row=i_row, column=i_col, value=4.0)
+
+    wb.save(wb_path)
+    wb.close()
+
+
+@pytest.mark.anyio
+async def test_generate_template_edge_cases_clo_and_roster_scaling(tmp_path: Path):
+    """
+    Verifies edge-case CLO counts (1 CLO, 5 CLOs, 10 CLOs max) and roster
+    scaling (1 student vs 30 students) across generation and round-trip extraction.
+    """
+    with patch("app.main.start_worker"):
+        client = TestClient(app)
+
+        for clo_count in (1, 5, 10):
+            payload = _sample_f01_payload()
+            payload["clos"] = [
+                {
+                    "clo_code": f"CLO{i}",
+                    "clo_statement": f"Outcome statement {i}",
+                    "blooms_level": "Apply",
+                    "mapped_plos": ["PLO1", "PLO2"] if i % 2 == 0 else ["PLO1"],
+                    "target_pct": 70.0,
+                }
+                for i in range(1, clo_count + 1)
+            ]
+            resp = client.post("/etl/generate-template", json=payload)
+            assert resp.status_code == 200, resp.text
+
+            out_path = tmp_path / f"edge_{clo_count}_clos.xlsx"
+            out_path.write_bytes(resp.content)
+
+            wb = openpyxl.load_workbook(out_path, data_only=False)
+            ws_setup = wb["SETUP"]
+            for slot in range(10):
+                row_vals = [ws_setup.cell(row=9 + slot, column=c).value for c in range(1, 6)]
+                if slot < clo_count:
+                    assert row_vals[0] == f"CLO{slot + 1}"
+                else:
+                    assert row_vals == [None, None, None, None, None]
+            wb.close()
+
+            rt_res = await extract_workbook_with_setup_mappings(out_path)
+            assert rt_res.setup_automation_summary is not None
+            assert rt_res.setup_automation_summary.clo_count == clo_count
+            assert len(rt_res.setup_clos or []) == clo_count
+
+        # Roster scaling: 1 student (with 3 CLOs) and 30 students (with 5 CLOs)
+        for student_count, clo_count in ((1, 3), (30, 5)):
+            payload = _sample_f01_payload()
+            clo_codes = [f"CLO{i}" for i in range(1, clo_count + 1)]
+            payload["clos"] = [
+                {
+                    "clo_code": code,
+                    "clo_statement": f"Statement for {code}",
+                    "blooms_level": "Analyze",
+                    "mapped_plos": ["PLO2"],
+                    "target_pct": 70.0,
+                }
+                for code in clo_codes
+            ]
+            resp = client.post("/etl/generate-template", json=payload)
+            assert resp.status_code == 200
+            scaled_path = tmp_path / f"scaled_{student_count}s_{clo_count}c.xlsx"
+            scaled_path.write_bytes(resp.content)
+            _populate_synthetic_roster_for_scaling(scaled_path, student_count, clo_codes)
+
+            ext_res = await extract_workbook_with_setup_mappings(scaled_path)
+            assert ext_res.header.no_of_students == student_count
+            att = await SimpleTransformer().transform(ext_res)
+            assert len(att) == student_count * clo_count
+            assert all(a.composite_clo_attainment_pct == 80.0 and a.met_threshold is True for a in att)
+
+
+@pytest.mark.anyio
+async def test_generate_template_150_row_behavioral_diff_vs_mixed_template(tmp_path: Path):
+    """
+    Same-score behavioral diff test:
+    Generates an IT 101 workbook from JMCFI_Class_Record_Template_AUN-OBE(mixed)(1).xlsx's
+    F01 metadata + 5 CLOs, copies mixed(1).xlsx's exact 30 students' RECORD scores
+    and F12 survey ratings, recalculates via LibreOffice, verifies F12!D76:H78 has
+    no errors, and asserts all 150 StudentCLOAttainment rows match 100% identically.
+    """
+    assert MIXED_1_TEMPLATE_PATH.is_file(), f"Missing fixture: {MIXED_1_TEMPLATE_PATH}"
+    soffice_bin = shutil.which("soffice")
+    assert soffice_bin is not None, "LibreOffice soffice is required for formula recalculation verification"
+
+    mixed_res = await extract_workbook_with_setup_mappings(MIXED_1_TEMPLATE_PATH)
+    mixed_att = await SimpleTransformer().transform(mixed_res)
+    assert len(mixed_att) == 150
+
+    payload = {
+        "course_code": mixed_res.setup.course_code,
+        "course_title": mixed_res.setup.course_title,
+        "section": mixed_res.section.raw,
+        "semester_year": mixed_res.setup.term,
+        "instructor_name": mixed_res.setup.faculty_name,
+        "program": mixed_res.setup.program,
+        "clos": [c.model_dump() for c in (mixed_res.setup_clos or [])],
+    }
+
+    with patch("app.main.start_worker"):
+        resp = TestClient(app).post("/etl/generate-template", json=payload)
+    assert resp.status_code == 200, resp.text
+
+    gen_path = tmp_path / "generated_it101.xlsx"
+    gen_path.write_bytes(resp.content)
+
+    wb_m = openpyxl.load_workbook(MIXED_1_TEMPLATE_PATH, data_only=False)
+    wb_g = openpyxl.load_workbook(gen_path, data_only=False)
+
+    # Copy exact 30 students' RECORD roster + assessments (A14:D43 and E7:Q43)
+    ws_rm, ws_rg = wb_m["RECORD"], wb_g["RECORD"]
+    for r in range(7, 44):
+        for c in range(1, 18):
+            if r < 14 and c < 5:
+                continue
+            ws_rg.cell(row=r, column=c).value = ws_rm.cell(row=r, column=c).value
+
+    # Copy exact 30 students' F12 Likert ratings (D5:H34)
+    ws_fm, ws_fg = wb_m["F12"], wb_g["F12"]
+    for r in range(5, 35):
+        for c in range(4, 9):
+            ws_fg.cell(row=r, column=c).value = ws_fm.cell(row=r, column=c).value
+
+    wb_g.save(gen_path)
+    wb_m.close()
+    wb_g.close()
+
+    recalc_dir = tmp_path / "recalc"
+    recalc_dir.mkdir()
+    subprocess.run(
+        [
+            soffice_bin,
+            "--headless",
+            f"-env:UserInstallation=file://{tmp_path}/lo_profile",
+            "--convert-to",
+            "xlsx",
+            "--outdir",
+            str(recalc_dir),
+            str(gen_path),
+        ],
+        env={"HOME": str(tmp_path), "PATH": os.environ.get("PATH", "/usr/bin:/bin")},
+        check=True,
+    )
+    recalc_path = recalc_dir / gen_path.name
+
+    # Verify F12!D76:H78 evaluated without #REF!, #DIV/0!, or #VALUE! errors
+    wb_val = openpyxl.load_workbook(recalc_path, data_only=True)
+    ws_fv = wb_val["F12"]
+    for col_idx in range(4, 9):
+        for row_idx in (76, 77, 78):
+            val = ws_fv.cell(row=row_idx, column=col_idx).value
+            assert val is not None
+            if isinstance(val, str):
+                assert not any(err in val for err in ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?"))
+    wb_val.close()
+
+    gen_res = await extract_workbook_with_setup_mappings(recalc_path)
+    gen_att = await SimpleTransformer().transform(gen_res)
+    assert len(gen_att) == 150
+
+    compared_fields = (
+        "student_id",
+        "student_name",
+        "clo_code",
+        "direct_clo_attainment_pct",
+        "indirect_clo_attainment_pct",
+        "composite_clo_attainment_pct",
+        "met_threshold",
+        "clo_level",
+    )
+    diffs = [
+        (m.student_id, m.clo_code, f, getattr(m, f), getattr(g, f))
+        for m, g in zip(mixed_att, gen_att)
+        for f in compared_fields
+        if getattr(m, f) != getattr(g, f)
+    ]
+    assert diffs == []

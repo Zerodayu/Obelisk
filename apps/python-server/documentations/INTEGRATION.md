@@ -133,6 +133,8 @@ Generates a ready-to-use AUN-OBE class record `.xlsx` workbook in-memory (`io.By
 - **Schema Rules (`extra="forbid"`)**:
   - `course_code`, `course_title`, `section`, `semester_year`, `instructor_name`, `program`: required non-blank strings.
   - `clos`: list of `TemplateCloItem` (`extra="forbid"`), **`max_length=10`** (`CLO MASTER LIST` slots `A9:E18`). Each item requires non-blank `clo_code` and `clo_statement`, optional `blooms_level`, `mapped_plos: list[str]` (joined with `", "` into `SETUP` col D), and `target_pct: float = 70.0` (`0.0 <= target_pct <= 100.0`).
+  - **Roster & Privacy Boundary:** `POST /etl/generate-template` strictly rejects student names and student IDs (`extra="forbid"`, HTTP 422) to preserve privacy and statelessness. Faculty paste their own class roster into `RECORD`, while OBELISK's `Student ID` primary-key matching + `identity_warnings` handles spelling/middle-initial variations upon upload.
+  - **Governance Ownership:** Program Chairs govern program-level PLOs and approve the F01 Curriculum Map in the webapp; faculty enter/tailor section CLOs and CLO-to-PLO mappings (either via F01 template pre-fill or directly in `SETUP`), and the Program Chair reviews/approves any variances in `apps/backend` during upload review/save.
   - Any unknown field, student PII key, blank required string, or `len(clos) > 10` returns **HTTP 422 Unprocessable Entity**.
 - **Success Response (`200 OK`)**:
   - `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
