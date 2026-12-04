@@ -40,4 +40,4 @@ line-length = 88
 profile = "black"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["testing_modules_post_defense"]

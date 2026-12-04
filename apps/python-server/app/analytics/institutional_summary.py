@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import List, Dict, Any, cast
+from typing import Callable, List, Dict, Any, Optional, cast
 
 from app.analytics.cqi_recommender import (
     alignment_block,
@@ -10,10 +10,130 @@ from app.analytics.cqi_recommender import (
     normalize_llm_response,
 )
 from app.etl import etl_const
+from app.schemas.class_record import StudentCLOAttainment
 from app.schemas.institutional_summary import (
     InstitutionalSummaryPayload,
     CourseSubmission,
 )
+
+
+def _clean_optional_str(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    return cleaned if cleaned else None
+
+
+def _effective_course_code(sub: CourseSubmission) -> Optional[str]:
+    return _clean_optional_str(sub.course_code) or _clean_optional_str(sub.header.course_code)
+
+
+def _effective_instructor_name(sub: CourseSubmission) -> Optional[str]:
+    return _clean_optional_str(sub.instructor_name) or _clean_optional_str(sub.header.instructor_name)
+
+
+def _effective_section(sub: CourseSubmission) -> Optional[str]:
+    return _clean_optional_str(sub.section) or _clean_optional_str(sub.header.section)
+
+
+def _is_eligible_attainment(attainment: StudentCLOAttainment) -> bool:
+    return attainment.excluded_reason is None and (
+        attainment.composite_clo_attainment_pct is not None
+        or attainment.direct_clo_attainment_pct is not None
+    )
+
+
+def _is_attaining_record(attainment: StudentCLOAttainment | Dict[str, Any]) -> bool:
+    if isinstance(attainment, dict):
+        met = attainment.get("met_threshold")
+        comp = attainment.get("composite_clo_attainment_pct")
+        direct = attainment.get("direct_clo_attainment_pct")
+    else:
+        met = attainment.met_threshold
+        comp = attainment.composite_clo_attainment_pct
+        direct = attainment.direct_clo_attainment_pct
+
+    if met is not None:
+        return bool(met)
+    threshold_pct = etl_const.Transformation.INSTITUTIONAL_THRESHOLD * 100.0
+    if comp is not None:
+        return float(comp) >= threshold_pct
+    if direct is not None:
+        return (float(direct) * 100.0) >= threshold_pct
+    return False
+
+
+def _compute_clo_attainment_rate_pct(submissions: List[CourseSubmission]) -> float:
+    """
+    Computes Dr. Murcia's Percentage of Students Attaining CLOs:
+    CLO Attainment Rate (%) = (1 / k) * sum_{i=1..k} ((students_attaining_clo_i / total_assessed_students_i) * 100)
+    Grouped per distinct (course_code, clo_code) so sections of the same course
+    consolidate per CLO while distinct courses remain separate CLOs.
+    """
+    clo_buckets: Dict[tuple[Optional[str], str], List[StudentCLOAttainment]] = defaultdict(list)
+    for sub in submissions:
+        course_code = _effective_course_code(sub)
+        for att in sub.attainments:
+            if not _is_eligible_attainment(att):
+                continue
+            clo_buckets[(course_code, att.clo_code)].append(att)
+
+    if not clo_buckets:
+        return 0.0
+
+    per_clo_rates = [
+        (sum(1 for r in records if _is_attaining_record(r)) / len(records)) * 100.0
+        for records in clo_buckets.values()
+    ]
+    return round(sum(per_clo_rates) / len(per_clo_rates), 2)
+
+
+def _compute_at_risk_counts(submissions: List[CourseSubmission]) -> tuple[int, int]:
+    """Returns (at_risk_records_count, at_risk_students_count) across submissions."""
+    at_risk_records = 0
+    at_risk_students: set[tuple[int, str]] = set()
+    for sub_idx, sub in enumerate(submissions):
+        for att in sub.attainments:
+            if _is_eligible_attainment(att) and not _is_attaining_record(att):
+                at_risk_records += 1
+                at_risk_students.add((sub_idx, att.student_name))
+    return at_risk_records, len(at_risk_students)
+
+
+def _filter_submissions(
+    submissions: List[CourseSubmission],
+    program_code: Optional[str] = None,
+    course_code: Optional[str] = None,
+    instructor_name: Optional[str] = None,
+) -> List[CourseSubmission]:
+    """Filters submissions by optional case-insensitive trimmed scope parameters."""
+    prog_filter = _clean_optional_str(program_code)
+    course_filter = _clean_optional_str(course_code)
+    instructor_filter = _clean_optional_str(instructor_name)
+
+    if not (prog_filter or course_filter or instructor_filter):
+        return submissions
+
+    prog_norm = prog_filter.upper() if prog_filter else None
+    course_norm = course_filter.upper() if course_filter else None
+    instructor_norm = instructor_filter.upper() if instructor_filter else None
+
+    filtered: List[CourseSubmission] = []
+    for sub in submissions:
+        if prog_norm is not None:
+            sub_prog = _clean_optional_str(sub.program)
+            if not sub_prog or sub_prog.upper() != prog_norm:
+                continue
+        if course_norm is not None:
+            sub_course = _effective_course_code(sub)
+            if not sub_course or sub_course.upper() != course_norm:
+                continue
+        if instructor_norm is not None:
+            sub_inst = _effective_instructor_name(sub)
+            if not sub_inst or sub_inst.upper() != instructor_norm:
+                continue
+        filtered.append(sub)
+    return filtered
 
 
 def _calculate_mean_attainment_pct(attainments: List[Dict[str, Any]]) -> float:
@@ -89,24 +209,22 @@ def compute_plo_attainment(
 
 def _generic_aggregator(
     submissions: List[CourseSubmission],
-    group_by_key: str,
+    group_by_key: Optional[str] = None,
     is_program_level: bool = False,
+    key_fn: Optional[Callable[[CourseSubmission], Optional[str]]] = None,
 ) -> Dict[str, Any]:
     """
-    Rolls up attainment data by a given key (e.g., 'department', 'program'),
-    calculating CLO means, PLO rollups, and program-level averages.
+    Rolls up attainment data by a given key (e.g., 'department', 'program') or key_fn,
+    calculating CLO means, clo_attainment_rate_pct, PLO rollups, and program-level averages.
     """
     summary = defaultdict(lambda: {"submissions": [], "clo_data": defaultdict(list)})
     for sub in submissions:
-        group_name = getattr(sub, group_by_key)
+        group_name = key_fn(sub) if key_fn is not None else getattr(sub, group_by_key or "")
         if group_name is None:
             continue
         summary[group_name]["submissions"].append(sub)
         for attainment in sub.attainments:
-            if attainment.excluded_reason is not None or (
-                attainment.composite_clo_attainment_pct is None
-                and attainment.direct_clo_attainment_pct is None
-            ):
+            if not _is_eligible_attainment(attainment):
                 continue
             summary[group_name]["clo_data"][attainment.clo_code].append(
                 attainment.model_dump()
@@ -125,10 +243,20 @@ def _generic_aggregator(
             rule1_met_status = (
                 attainments[0].get("rule1_met", False) if attainments else False
             )
+            attaining_count = sum(1 for a in attainments if _is_attaining_record(a))
+            assessed_count = len(attainments)
+            clo_rate_pct = (
+                round((attaining_count / assessed_count) * 100.0, 2)
+                if assessed_count > 0
+                else 0.0
+            )
             clo_summary[clo] = {
                 "mean_attainment_pct": _calculate_mean_attainment_pct(attainments),
-                "record_count": len(attainments),
+                "record_count": assessed_count,
                 "rule1_met": rule1_met_status,
+                "attaining_students_count": attaining_count,
+                "assessed_students_count": assessed_count,
+                "clo_attainment_rate_pct": clo_rate_pct,
             }
 
         plos = compute_plo_attainment(clo_summary, list(consolidated_mapping))
@@ -139,6 +267,9 @@ def _generic_aggregator(
             ),
             "clos": clo_summary,
             "plos": plos,
+            "clo_attainment_rate_pct": _compute_clo_attainment_rate_pct(
+                data["submissions"]
+            ),
         }
 
         if is_program_level and plos:
@@ -168,6 +299,62 @@ def aggregate_by_program(submissions: List[CourseSubmission]) -> Dict[str, Any]:
 def aggregate_by_avp_group(submissions: List[CourseSubmission]) -> Dict[str, Any]:
     """Aggregates attainment data for all submissions, grouped by AVP group."""
     return _generic_aggregator(submissions, "avp_group", is_program_level=False)
+
+
+def aggregate_by_course(submissions: List[CourseSubmission]) -> Dict[str, Any]:
+    """Aggregates attainment data grouped by course_code across sections and instructors."""
+    base = _generic_aggregator(submissions, key_fn=_effective_course_code)
+    grouped_subs: Dict[str, List[CourseSubmission]] = defaultdict(list)
+    for sub in submissions:
+        course_code = _effective_course_code(sub)
+        if course_code is not None:
+            grouped_subs[course_code].append(sub)
+
+    for course_code, entry in base.items():
+        subs = grouped_subs[course_code]
+        titles = [t for s in subs if (t := _clean_optional_str(s.header.course_title))]
+        sections = sorted({sec for s in subs if (sec := _effective_section(s))})
+        instructors = sorted({inst for s in subs if (inst := _effective_instructor_name(s))})
+        at_risk_records, at_risk_students = _compute_at_risk_counts(subs)
+
+        entry["course_title"] = titles[0] if titles else None
+        entry["sections"] = sections
+        entry["instructors"] = instructors
+        entry["section_count"] = len(subs)
+        entry["at_risk_records_count"] = at_risk_records
+        entry["at_risk_students_count"] = at_risk_students
+    return base
+
+
+def aggregate_by_instructor(submissions: List[CourseSubmission]) -> Dict[str, Any]:
+    """Aggregates attainment data grouped by instructor_name with CLO attainment and at-risk counts."""
+    base = _generic_aggregator(submissions, key_fn=_effective_instructor_name)
+    grouped_subs: Dict[str, List[CourseSubmission]] = defaultdict(list)
+    for sub in submissions:
+        instructor = _effective_instructor_name(sub)
+        if instructor is not None:
+            grouped_subs[instructor].append(sub)
+
+    for instructor, entry in base.items():
+        subs = grouped_subs[instructor]
+        all_eligible = [
+            att.model_dump()
+            for s in subs
+            for att in s.attainments
+            if _is_eligible_attainment(att)
+        ]
+        courses = sorted({c for s in subs if (c := _effective_course_code(s))})
+        sections = sorted({sec for s in subs if (sec := _effective_section(s))})
+        at_risk_records, at_risk_students = _compute_at_risk_counts(subs)
+
+        entry["mean_attainment_pct"] = _calculate_mean_attainment_pct(all_eligible)
+        entry["courses"] = courses
+        entry["sections"] = sections
+        entry["course_count"] = len(courses)
+        entry["section_count"] = len(subs)
+        entry["at_risk_records_count"] = at_risk_records
+        entry["at_risk_students_count"] = at_risk_students
+    return base
 
 
 def find_worst_performers(
@@ -202,7 +389,13 @@ def _alignment_rows(payload: InstitutionalSummaryPayload) -> List[Dict[str, Any]
     """
     alignment_keys = ("blooms_level", "ipd_stage", "assessment_types")
     rows: List[Dict[str, Any]] = []
-    for submission in payload.submissions:
+    submissions = _filter_submissions(
+        payload.submissions,
+        program_code=payload.program_code,
+        course_code=payload.course_code,
+        instructor_name=payload.instructor_name,
+    )
+    for submission in submissions:
         for entry in submission.clo_plo_mapping or []:
             if not isinstance(entry, dict) or not any(
                 k in entry for k in alignment_keys
@@ -275,9 +468,18 @@ def compute_summary_only(payload: InstitutionalSummaryPayload) -> Dict[str, Any]
     for submission in payload.submissions:
         submission.attainments = anonymize_students(submission.attainments)
 
-    department_summary = aggregate_by_department(payload.submissions)
-    program_summary = aggregate_by_program(payload.submissions)
-    avp_group_summary = aggregate_by_avp_group(payload.submissions)
+    filtered_submissions = _filter_submissions(
+        payload.submissions,
+        program_code=payload.program_code,
+        course_code=payload.course_code,
+        instructor_name=payload.instructor_name,
+    )
+
+    department_summary = aggregate_by_department(filtered_submissions)
+    program_summary = aggregate_by_program(filtered_submissions)
+    avp_group_summary = aggregate_by_avp_group(filtered_submissions)
+    by_course = aggregate_by_course(filtered_submissions)
+    by_instructor = aggregate_by_instructor(filtered_submissions)
 
     worst_depts = find_worst_performers(department_summary, "Department")
     worst_progs = find_worst_performers(program_summary, "Program")
@@ -288,13 +490,31 @@ def compute_summary_only(payload: InstitutionalSummaryPayload) -> Dict[str, Any]
         key=lambda x: (x["mean_attainment_pct"], -x["record_count"]),
     )
 
-    summary = {
+    summary: Dict[str, Any] = {
         "period": payload.period.model_dump(),
+        "clo_attainment_rate_pct": _compute_clo_attainment_rate_pct(
+            filtered_submissions
+        ),
         "department_summary": department_summary,
         "program_summary": program_summary,
         "avp_group_summary": avp_group_summary,
+        "by_course": by_course,
+        "by_instructor": by_instructor,
         "worst_performing_clos": all_worst[:5],
     }
+
+    active_filters = {
+        k: v
+        for k, v in (
+            ("program_code", _clean_optional_str(payload.program_code)),
+            ("course_code", _clean_optional_str(payload.course_code)),
+            ("instructor_name", _clean_optional_str(payload.instructor_name)),
+        )
+        if v is not None
+    }
+    if active_filters:
+        summary["filters"] = active_filters
+
     return summary
 
 

@@ -78,8 +78,14 @@ class OutcomeAttainment(StrictBaseModel):
     outcome_type: Literal["CLO", "PLO"] = Field(
         ..., description="Outcome level: 'CLO' or 'PLO'."
     )
+    program_code: Optional[str] = Field(
+        None, description="Optional program code for scoped filtering, e.g., 'BSIT'."
+    )
     course_code: Optional[str] = Field(
         None, description="Course identifier for course-level outcomes, e.g., 'IT 101'."
+    )
+    instructor_name: Optional[str] = Field(
+        None, description="Optional instructor name used only for scoped filtering (never passed to LLM prompt)."
     )
     outcome_code: str = Field(
         ..., min_length=1, description="Outcome identifier, e.g., 'CLO1' or 'PLO3'."
@@ -146,8 +152,14 @@ class CQIEntry(StrictBaseModel):
     Python only passes through these statuses as verified facts.
     """
 
+    program_code: Optional[str] = Field(
+        None, description="Optional program code for scoped filtering, e.g., 'BSIT'."
+    )
     course_code: Optional[str] = Field(
         None, description="Course identifier, e.g., 'IT 101'."
+    )
+    instructor_name: Optional[str] = Field(
+        None, description="Optional instructor name used only for scoped filtering (never passed to LLM prompt)."
     )
     outcome_code: str = Field(
         ...,
@@ -239,6 +251,15 @@ class CQIReportNarrativePayload(StrictBaseModel):
     No student names or student IDs are accepted; payloads containing them are rejected (422).
     """
 
+    program_code: Optional[str] = Field(
+        None, description="Optional scope filter by program code (e.g., 'BSIT')."
+    )
+    course_code: Optional[str] = Field(
+        None, description="Optional scope filter by course code (e.g., 'IT 101')."
+    )
+    instructor_name: Optional[str] = Field(
+        None, description="Optional scope filter by instructor name (never emitted to LLM prompt)."
+    )
     program_term: Optional[ProgramTermMetadata] = Field(
         None, description="Program and academic term metadata."
     )
@@ -261,11 +282,13 @@ class CQIReportNarrativePayload(StrictBaseModel):
             return outcomes
         seen = set()
         for o in outcomes:
-            ident = (
+            base_ident = (
                 f"{o.course_code}/{o.outcome_code}" if o.course_code else o.outcome_code
             )
+            scope_parts = [p for p in (o.program_code, o.instructor_name) if p]
+            ident = f"{'|'.join(scope_parts)}::{base_ident}" if scope_parts else base_ident
             if ident in seen:
-                raise ValueError(f"Duplicate outcome identifier found: '{ident}'.")
+                raise ValueError(f"Duplicate outcome identifier found: '{base_ident}'.")
             seen.add(ident)
         return outcomes
 

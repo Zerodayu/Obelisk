@@ -21,6 +21,7 @@ from app.schemas.class_record import (
     ClassRecordHeader,
     RawScoreRecord,
     ExtractedSection,
+    IdentityWarning,
     SetupAutomationSummary,
     SetupCloDefinition,
     SetupCloMappingEntry,
@@ -50,6 +51,7 @@ class ExtractionResult(tuple):
         setup: SetupMetadata | None = None,
         setup_automation_summary: SetupAutomationSummary | None = None,
         setup_clos: list[SetupCloDefinition] | None = None,
+        identity_warnings: list[IdentityWarning] | None = None,
     ):
         return super().__new__(cls, (header, records, clo_plo_mapping))
 
@@ -63,6 +65,7 @@ class ExtractionResult(tuple):
         setup: SetupMetadata | None = None,
         setup_automation_summary: SetupAutomationSummary | None = None,
         setup_clos: list[SetupCloDefinition] | None = None,
+        identity_warnings: list[IdentityWarning] | None = None,
     ):
         self.header = header
         self.records = records
@@ -72,6 +75,7 @@ class ExtractionResult(tuple):
         self.setup = setup
         self.setup_automation_summary = setup_automation_summary
         self.setup_clos = setup_clos
+        self.identity_warnings = identity_warnings
 
 
 class ExcelExtractor(Extractor):
@@ -172,9 +176,28 @@ class ExcelExtractor(Extractor):
                 if name:
                     lookup.setdefault(name, []).append(student)
         matched_rows = {}
+        identity_warnings: list[IdentityWarning] = []
         for student in students:
             name = self._normalize_name(student["student_name"])
             matched = indirect_students_by_id.get(student["student_id"])
+            if matched is not None and include_setup_mappings and student["student_id"]:
+                direct_norm = student["student_name"].strip().upper()
+                indirect_norm = matched["student_name"].strip().upper()
+                if direct_norm != indirect_norm:
+                    identity_warnings.append(
+                        IdentityWarning(
+                            student_id=student["student_id"],
+                            direct_name=student["student_name"],
+                            indirect_name=matched["student_name"],
+                            direct_row=student["row"],
+                            indirect_row=matched["row"],
+                            message=(
+                                f"Student ID '{student['student_id']}' matched across Direct CLO "
+                                f"('{student['student_name']}') and Indirect CLO ('{matched['student_name']}') "
+                                "with name variation."
+                            ),
+                        )
+                    )
             if matched is None:
                 candidates = indirect_students_by_name.get(name, [])
                 if len(candidates) > 1 or (
@@ -300,25 +323,33 @@ class ExcelExtractor(Extractor):
         clo_plo_mapping: list[dict[str, Any]] = []
         setup_automation_summary: SetupAutomationSummary | None = None
         setup_clos: list[SetupCloDefinition] | None = None
+        final_identity_warnings: list[IdentityWarning] | None = None
 
         if include_setup_mappings:
             clo_plo_mapping, setup_clos = self._extract_setup_clo_master_list(ws_setup)
             setup_automation_summary = SetupAutomationSummary(
                 detected_course_code=setup_metadata.course_code or header.course_code,
+                detected_course_title=setup_metadata.course_title or header.course_title,
                 detected_section=section_info.raw or header.section,
                 detected_program=setup_metadata.program or (section_info.program if section_info else None),
+                detected_instructor_name=setup_metadata.faculty_name or header.instructor_name,
                 clo_count=len(setup_clos),
                 auto_mapped_plo_pairs_count=len(clo_plo_mapping),
             )
             header._setup_automation_summary = setup_automation_summary
             header._setup_clos = setup_clos
+            header._identity_warnings = identity_warnings
+            final_identity_warnings = identity_warnings
             logger.info(
                 "setup_automation_extracted",
                 detected_course_code=setup_automation_summary.detected_course_code,
+                detected_course_title=setup_automation_summary.detected_course_title,
                 detected_section=setup_automation_summary.detected_section,
                 detected_program=setup_automation_summary.detected_program,
+                detected_instructor_name=setup_automation_summary.detected_instructor_name,
                 clo_count=setup_automation_summary.clo_count,
                 auto_mapped_plo_pairs_count=setup_automation_summary.auto_mapped_plo_pairs_count,
+                identity_warnings_count=len(identity_warnings),
             )
 
         return ExtractionResult(
@@ -330,6 +361,7 @@ class ExcelExtractor(Extractor):
             setup=setup_metadata,
             setup_automation_summary=setup_automation_summary,
             setup_clos=setup_clos,
+            identity_warnings=final_identity_warnings,
         )
 
     def _extract_setup_clo_master_list(
@@ -816,13 +848,7 @@ class ExcelExtractor(Extractor):
                 text = text[:-1].rstrip()
             return text.upper()
 
-<<<<<<< HEAD
         def _find_field_value(default_label_coord: str, default_val_coord: str, target_labels: tuple[str, ...]) -> str | None:
-=======
-        def _find_field_value(
-            default_label_coord: str, default_val_coord: str, target_labels: list[str]
-        ) -> str | None:
->>>>>>> origin/main
             try:
                 # 1. Check default coordinate first
                 if _clean_label(ws_setup[default_label_coord].value) in target_labels:
@@ -846,48 +872,11 @@ class ExcelExtractor(Extractor):
                 pass
             return None
 
-<<<<<<< HEAD
         course_title = _find_field_value("A3", "B3", etl_const.SetupSheet.HEADER_COURSE_TITLE_LABELS)
         course_code = _find_field_value("C3", "D3", etl_const.SetupSheet.HEADER_COURSE_CODE_LABELS)
         term = _find_field_value("C4", "D4", etl_const.SetupSheet.HEADER_TERM_LABELS)
         faculty_name = _find_field_value("A5", "B5", etl_const.SetupSheet.HEADER_FACULTY_LABELS)
         program = _find_field_value("C5", "D5", etl_const.SetupSheet.HEADER_PROGRAM_LABELS)
-=======
-        course_title = _find_field_value(
-            "A3", "B3", ["COURSE TITLE", "SUBJECT TITLE", "TITLE"]
-        )
-        course_code = _find_field_value(
-            "C3", "D3", ["COURSE CODE", "SUBJECT CODE", "CODE"]
-        )
-        term = _find_field_value(
-            "C4",
-            "D4",
-            [
-                "TERM / AY",
-                "TERM/AY",
-                "TERM",
-                "SEMESTER / AY",
-                "SEMESTER/AY",
-                "SEMESTER",
-                "TERM / ACADEMIC YEAR",
-            ],
-        )
-        faculty_name = _find_field_value(
-            "A5",
-            "B5",
-            [
-                "FACULTY NAME",
-                "FACULTY",
-                "INSTRUCTOR NAME",
-                "INSTRUCTOR",
-                "PROFESSOR",
-                "TEACHER",
-            ],
-        )
-        program = _find_field_value(
-            "C5", "D5", ["PROGRAM", "DEGREE PROGRAM", "DEGREE", "COURSE/PROGRAM"]
-        )
->>>>>>> origin/main
 
         return SetupMetadata(
             course_code=course_code,

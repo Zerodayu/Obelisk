@@ -54,8 +54,8 @@ During the defense, the panel highlighted manual re-encoding friction when facul
 | `app/workers/worker.py` | Modified | Routed `job["type"] == "etl_auto"` to `run_auto_pipeline()` while keeping default `"etl"` jobs on `run_full_pipeline()`. |
 | `app/api/routes/upload.py` | Modified | Preserved `POST /upload` untouched; added `POST /upload/auto` (`202 Accepted`, enqueues `"etl_auto"`). |
 | `app/api/routes/etl.py` | Modified | Preserved existing `/etl/*` routes untouched; added synchronous `POST /etl/auto-preview` (no Redis or `UPLOAD_FOLDER` persistence). |
-| `pyproject.toml` | Modified | Configured `[tool.pytest.ini_options] testpaths = ["tests"]`. |
-| `tests/test_setup_automation.py` | Added | Unit & integration suite covering `extract_workbook_with_setup_mappings`, `POST /etl/auto-preview`, `POST /upload/auto` -> `GET /jobs/{job_id}`, fallback behavior when `SETUP` / `Mapped PLO(s)` are omitted, and legacy `POST /upload` parity. |
+| `pyproject.toml` | Modified | Configured `[tool.pytest.ini_options] testpaths = ["testing_modules_post_defense"]`. |
+| `testing_modules_post_defense/test_setup_automation.py` | Added | Unit & integration suite covering `extract_workbook_with_setup_mappings`, `POST /etl/auto-preview`, `POST /upload/auto` -> `GET /jobs/{job_id}`, fallback behavior when `SETUP` / `Mapped PLO(s)` are omitted, and legacy `POST /upload` parity. |
 | `documentations/INTEGRATION.md` | Modified | Updated Template Rule #3 and Endpoint 1 with `POST /upload/auto`, `POST /etl/auto-preview`, and SETUP mapping/summary schema tables while keeping legacy fallback contracts intact. |
 
 #### `apps/backend`
@@ -165,7 +165,7 @@ flowchart LR
 
 | Component | Command | Result |
 |---|---|---|
-| **Python Server (New Offline `pytest` Suite)** | `env -u GEMINI_API_KEY -u GOOGLE_API_KEY -u OBELISK_WEBAPP_SHARED_SECRET .venv/bin/python -m pytest -v` | **5 passed, 0 failed** (5/5 in `tests/test_setup_automation.py`, verified without external `.env` API keys or Redis). |
+| **Python Server (New Offline `pytest` Suite)** | `env -u GEMINI_API_KEY -u GOOGLE_API_KEY -u OBELISK_WEBAPP_SHARED_SECRET .venv/bin/python -m pytest -v` | **5 passed, 0 failed** (5/5 in `testing_modules_post_defense/test_setup_automation.py`, verified without external `.env` API keys or Redis). |
 | **Python Server (Legacy Offline Verification)** | `.venv/bin/python -B testing_modules/old_test/run_all.py` | **50 unittests passed** (0 failures, 0 errors, 0 skipped) + `test_validate` **PASS** (exit 0) + `test_ai_module` **PASS** (exit 0). |
 | **Webapp Backend (Unit Suite)** | `env -C apps/backend bun run test:unit` | **256 pass, 0 fail** (1,983 `expect()` calls across 26 files, including new `IngestClient SETUP automation methods` tests). |
 | **Webapp Backend (Lint & Typecheck)** | `env -C apps/backend bun run lint` & `bun run typecheck` | `lint`: **0 errors** (clean). `typecheck`: **0 errors** in all ingest/application files (only 2 pre-existing errors in root `probe.ts`). |
@@ -360,3 +360,212 @@ Executed directly against `apps/python-server/classrecord_templates/JMCFI_Class_
   ]
 }
 ```
+
+
+---
+
+# Post-Defense Revision Evidence — Step 2: Analytics Enhancements, Identity Variation Warnings & Scoped Reporting
+
+## 1. Defense Minutes Mapping (Dr. Murcia & Sir Efrhain)
+
+| Panel Member / Feedback | Step 2 Implementation | Code Location |
+|---|---|---|
+| **Dr. Murcia:** Report *"Percentage of Students Attaining CLOs"* using $\frac{1}{k}\sum_{i=1}^{k}\left(\frac{\text{students\_attaining\_clo}_i}{\text{total\_assessed\_students}_i} \times 100\right)$ alongside existing composite averages. | Implemented `_compute_clo_attainment_rate_pct()` (rounded to 2 decimal places) and exposed `clo_attainment_rate_pct` at overall, per-program, per-department, per-AVP, per-course, per-instructor, and per-CLO levels in `POST /analytics/summary`. | `app/analytics/institutional_summary.py` |
+| **Sir Efrhain:** Keep `student_id` authoritative across `Direct CLO` and `Indirect CLO`, and surface non-blocking warnings when the same `student_id` has name variations (e.g., middle initial or spelling difference) without rejecting or duplicating student rows. | Added `.strip().upper()` comparison in `ExcelExtractor._extract_sync()` when `include_setup_mappings=True`, emitting structured `IdentityWarning` entries under `identity_warnings` on `extract_with_setup_mappings()`, `POST /etl/auto-preview`, and `POST /upload/auto` (`GET /jobs/{job_id}`). | `app/schemas/class_record.py`, `app/etl/extract/extractor.py`, `app/etl/load/loader.py`, `app/api/routes/etl.py` |
+| **Panel (Program Chair / Dean / AQAU):** Support Per-Subject (`course_code`) and Per-Teacher (`instructor_name`) rollups and allow scoping reports & AI pedagogy insights by program, subject, or instructor. | Added `by_course` (`aggregate_by_course()`) and `by_instructor` (`aggregate_by_instructor()`) rollups to `POST /analytics/summary`, plus optional `program_code`, `course_code`, and `instructor_name` filters on both `POST /analytics/summary` and `POST /analytics/cqi-narrative` (preserving `extra="forbid"` and anonymizing `instructor_name` before `<FACTS>`). | `app/schemas/institutional_summary.py`, `app/analytics/institutional_summary.py`, `app/schemas/cqi_narrative.py`, `app/analytics/cqi_narrative.py` |
+| **Panel (Upload Usability):** Show full course title and instructor name immediately during `SETUP` auto-detection previews. | Added `detected_course_title` and `detected_instructor_name` to `SetupAutomationSummary`, populated directly from the `SETUP` sheet with header fallback. | `app/schemas/class_record.py`, `app/etl/extract/extractor.py` |
+
+---
+
+## 2. Explicit Scope & Architectural Boundaries
+
+1. **Zero Registrar / SIS / GEO Live Database Connection:** `apps/python-server` remains a 100% stateless pure-compute microservice. It does not connect to JMCFI's Registrar, Student Information System (SIS), GEO, or any PostgreSQL/SQL database. All student rosters, grades, and survey ratings arrive strictly via uploaded `.xlsx` class-record workbooks or HTTP JSON payloads from the webapp backend.
+2. **Dual-Purpose Class Record Workbook Design:** The AUN-OBE Excel workbook (`SETUP`, `Direct CLO`, `Indirect CLO`) continues to serve simultaneously as the instructor's class record and OBELISK's single-upload automation source, with zero duplicate re-encoding required in the webapp UI.
+3. **Privacy-Preserving Scoped Narratives:** Even when `instructor_name` is supplied as a scope filter on `POST /analytics/cqi-narrative`, personal faculty names are never injected into `<FACTS>` or LLM prompts (only non-PII `fact_scope_instructor` is emitted), and `FORBIDDEN_STUDENT_KEYS` + `extra="forbid"` remain enforced with HTTP 422.
+4. **100% Backward Compatibility:** `POST /upload`, `ExcelExtractor.extract()`, `run_full_pipeline()`, and all legacy `/etl/*` and `/analytics/*` payloads continue to behave identically without modification.
+
+---
+
+## 3. Step 2 Verification & Captured JSON Outputs
+
+### 3.1 Offline Test Execution Summary
+
+| Component | Command | Result |
+|---|---|---|
+| **Python Server (Offline `pytest` Suite)** | `env -u GEMINI_API_KEY -u GOOGLE_API_KEY -u OBELISK_WEBAPP_SHARED_SECRET .venv/bin/python -m pytest -v` | **9 passed, 0 failed** (5 in `testing_modules_post_defense/test_setup_automation.py`, 4 in `testing_modules_post_defense/test_step2_analytics_enhancements.py`) |
+| **Python Server (Legacy Offline Verification)** | `.venv/bin/python -B testing_modules/old_test/run_all.py` | **50 unittests passed** (0 failures, 0 errors, 0 skipped) + `test_validate` **PASS** (exit 0) + `test_ai_module` **PASS** (exit 0) |
+
+### 3.2 Captured Output — `POST /etl/auto-preview` (`identity_warnings` & Enriched `SetupAutomationSummary`)
+
+```json
+{
+  "status": "ok",
+  "received_records": 2,
+  "setup_automation_summary": {
+    "detected_course_code": "IT 202",
+    "detected_course_title": "Data Structures and Algorithms",
+    "detected_section": "BSIT - 2A",
+    "detected_program": "BSIT",
+    "detected_instructor_name": "Prof. Alan Turing",
+    "clo_count": 1,
+    "auto_mapped_plo_pairs_count": 1
+  },
+  "identity_warnings": [
+    {
+      "student_id": "2026-0101",
+      "direct_name": "John Vianne V.",
+      "indirect_name": "john vianne",
+      "direct_row": 5,
+      "indirect_row": 5,
+      "warning_type": "name_variation",
+      "message": "Student ID '2026-0101' matched across Direct CLO ('John Vianne V.') and Indirect CLO ('john vianne') with name variation."
+    }
+  ]
+}
+```
+
+### 3.3 Captured Output — `POST /analytics/summary` (`clo_attainment_rate_pct`, `by_course`, `by_instructor`)
+
+Verified with 4 CLOs having `8/10`, `7/10`, `9/10`, `6/10` attaining students (`(80 + 70 + 90 + 60) / 4 = 75.0`):
+
+```json
+{
+  "period": {
+    "type": "semester",
+    "label": "1st Sem, AY 2026-2027"
+  },
+  "clo_attainment_rate_pct": 75.0,
+  "program_summary_rate": 75.0,
+  "by_course": {
+    "IT 101": {
+      "course_title": "Introduction to Computing",
+      "section_count": 1,
+      "sections": [
+        "BSIT - 1A"
+      ],
+      "instructors": [
+        "Prof. Juan Dela Cruz"
+      ],
+      "clo_attainment_rate_pct": 75.0,
+      "at_risk_records_count": 10
+    }
+  },
+  "by_instructor": {
+    "Prof. Juan Dela Cruz": {
+      "courses": [
+        "IT 101"
+      ],
+      "clo_attainment_rate_pct": 75.0,
+      "mean_attainment_pct": 0.7550000000000001,
+      "at_risk_records_count": 10,
+      "at_risk_students_count": 4
+    }
+  }
+}
+```
+
+### 3.4 Captured Output — Scoped `POST /analytics/cqi-narrative` (With PII-Safe `instructor_name` Filter)
+
+```json
+{
+  "status": "ok",
+  "summary": "Analysis of current term attainment reveals performance gaps in IT 101/CLO1 relative to target.",
+  "missing_sections": [
+    "cqi_entries"
+  ],
+  "fact_ids": [
+    "fact_scope_program_code",
+    "fact_scope_course_code",
+    "fact_scope_instructor",
+    "fact_meta_program_code",
+    "fact_meta_program_name",
+    "fact_meta_term_label",
+    "fact_meta_academic_year",
+    "fact_count_enrolled",
+    "fact_count_assessed",
+    "fact_clo_IT_101_CLO1_course",
+    "fact_clo_IT_101_CLO1_target",
+    "fact_clo_IT_101_CLO1_direct",
+    "fact_clo_IT_101_CLO1_indirect",
+    "fact_clo_IT_101_CLO1_composite",
+    "fact_clo_IT_101_CLO1_complete",
+    "fact_clo_IT_101_CLO1_status",
+    "fact_cqi_entries_summary"
+  ],
+  "scope_facts": [
+    {
+      "fact_id": "fact_scope_program_code",
+      "label": "Report Scope Program Code",
+      "value": "BSIT",
+      "unit": null,
+      "scope": "metadata",
+      "source_field": "program_code"
+    },
+    {
+      "fact_id": "fact_scope_course_code",
+      "label": "Report Scope Course Code",
+      "value": "IT 101",
+      "unit": null,
+      "scope": "metadata",
+      "source_field": "course_code"
+    },
+    {
+      "fact_id": "fact_scope_instructor",
+      "label": "Report Scope Level",
+      "value": "Single-instructor scoped pedagogy review (identity anonymized)",
+      "unit": null,
+      "scope": "metadata",
+      "source_field": "instructor_name"
+    }
+  ]
+}
+```
+
+
+---
+
+# Post-Defense Revision Evidence — Step 3: Two-Way F01-Synchronized Class Record Template Generator
+
+## 1. Two-Way F01-to-Excel Synchronization Workflow
+
+Steps 1 and 3 together establish a closed, zero-re-encoding two-way workflow between Program Chair F01 governance in the OBELISK webapp and the instructor's AUN-OBE Excel class record:
+
+```mermaid
+flowchart LR
+    PC["Program Chair Governs F01 in Webapp (Course, Section, CLOs, Bloom's, PLO Maps, Target %)"]
+    BE["Webapp Backend Reads F01 from Prisma"]
+    PY_GEN["Python POST /etl/generate-template (In-Memory BytesIO + BLANK.xlsx)"]
+    FAC["Faculty Downloads IT_101_BSIT-1A_ClassRecord.xlsx, Pastes Scores & Uploads Once"]
+    PY_AUTO["Python POST /etl/auto-preview & POST /upload/auto"]
+
+    PC --> BE --> PY_GEN --> FAC --> PY_AUTO
+```
+
+1. **Program Chair Governance (F01):** The Program Chair defines canonical `Course`, `ClassSection`, `Clo` statements, Bloom's levels, `CloToPloMap` links, and Target % inside the OBELISK webapp (Prisma).
+2. **Pre-Filled Blank Workbook Generation (`POST /etl/generate-template`):** Python loads the master blank workbook (`JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx`), preserves every sheet (`Dashboard`, `Direct CLO`, `README`, `Indirect CLO`, `SETUP`, `RECORD`, `GRADES`, `PRINTABLE (per grading)`, `PRINTABLE (GRADESHEET)`, `F12`) and dynamic formula intact, injects F01 metadata into `SETUP!B3:D5`, clears `SETUP!A9:E18`, writes up to 10 F01 CLOs/PLOs into rows `9..18`, and streams the `.xlsx` directly from `io.BytesIO()`.
+3. **Single-Upload Return Loop:** Because `Direct CLO!C3`, `Indirect CLO!C4`, `Dashboard!A14`, and `F12!D4` reference `SETUP!A9..A18` dynamically via Excel formulas, the faculty member only fills student scores/ratings and uploads the file once—where Step 1's `POST /etl/auto-preview` and `POST /upload/auto` verify 100% F01 metadata and CLO-to-PLO parity automatically.
+
+---
+
+## 2. Explicit Scope & Architectural Boundaries Preserved
+
+- **100% Stateless Execution:** Zero database reads/writes, zero Redis state, zero disk writes (`io.BytesIO()` only), and zero Registrar/SIS/GEO live connections.
+- **Strict Input Validation (`extra="forbid"`):** `GenerateTemplatePayload` and `TemplateCloItem` reject unknown fields, student PII fields (`student_name`, `student_id`), blank required fields, and `len(clos) > 10` with HTTP 422.
+- **Zero Regression:** `POST /upload`, `POST /upload/auto`, `POST /etl/auto-preview`, and all existing `/etl/*` and `/analytics/*` routes remain untouched.
+
+---
+
+## 3. Step 3 Verification & Round-Trip Evidence
+
+### 3.1 Test Execution Summary
+
+| Component | Command | Result |
+|---|---|---|
+| **Python Server (Offline `pytest` Suite)** | `env -u GEMINI_API_KEY -u GOOGLE_API_KEY -u OBELISK_WEBAPP_SHARED_SECRET .venv/bin/python -m pytest -v` | **11 passed, 0 failed** (5 in `testing_modules_post_defense/test_setup_automation.py`, 4 in `testing_modules_post_defense/test_step2_analytics_enhancements.py`, 2 in `testing_modules_post_defense/test_step3_template_generator.py`) |
+| **Python Server (Legacy Offline Verification)** | `.venv/bin/python -B testing_modules/old_test/run_all.py` | **50 unittests passed** (0 failures, 0 errors, 0 skipped) + `test_validate` **PASS** (exit 0) + `test_ai_module` **PASS** (exit 0) |
+
+### 3.2 Verified Round-Trip Assertions (`testing_modules_post_defense/test_step3_template_generator.py`)
+
+- **HTTP Response Headers:** `200 OK`, `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `Content-Disposition: attachment; filename="IT_101_BSIT-1A_ClassRecord.xlsx"`.
+- **Workbook Integrity & Dynamic Formulas:** Confirmed all 10 institutional worksheets preserved, `SETUP!B3:D5` and `SETUP!A9:E11` populated from F01 payload, `SETUP!A12:E18` cleared to `None`, and dynamic formulas (`Dashboard!A14`, `Direct CLO!C3`, `Indirect CLO!C4`, `F12!D4`) intact.
+- **Extraction & Scoring Round-Trip Parity:** Feeding the generated `.xlsx` bytes directly into `extract_workbook_with_setup_mappings()` recovered `detected_course_code: "IT 101"`, `detected_course_title: "Introduction to Computing"`, `detected_section: "BSIT - 1A"`, `detected_program: "BSIT"`, `detected_instructor_name: "Prof. Juan Dela Cruz"`, `clo_count: 3`, `auto_mapped_plo_pairs_count: 5`, and all 5 `(clo_code, plo_code)` pairs identically; populating simulated student scores produced 3 `StudentCLOAttainment` records at `80.0%` (`met_threshold: true`).

@@ -78,5 +78,12 @@ class DummyLoader(Loader):
                 for clo in setup_clos
             ]
 
+        identity_warnings = getattr(header, "_identity_warnings", None)
+        if identity_warnings is not None:
+            result["identity_warnings"] = [
+                warning.model_dump() if hasattr(warning, "model_dump") else warning
+                for warning in identity_warnings
+            ]
+
         await asyncio.sleep(0.05)
         return result

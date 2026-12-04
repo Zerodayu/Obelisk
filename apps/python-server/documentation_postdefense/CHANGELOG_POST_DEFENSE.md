@@ -21,8 +21,8 @@
 | `app/workers/worker.py` | Modified | Updated job dispatch to route `job.get("type") == "etl_auto"` to `run_auto_pipeline()`, leaving `"etl"` jobs on `run_full_pipeline()`. |
 | `app/api/routes/upload.py` | Modified | Preserved `POST /upload` verbatim; added `POST /upload/auto` (`202 Accepted`, optional `X-Webapp-Secret` check, enqueues `"etl_auto"` job with cleanup on `QueueOverloadedError` / `ConnectionError`). |
 | `app/api/routes/etl.py` | Modified | Preserved `/etl/{extract,transform,load,pipeline}` intact; added synchronous `POST /etl/auto-preview` using `tempfile.TemporaryDirectory()` (never writes to `UPLOAD_FOLDER` or Redis; returns `header`, `section`, `section_extraction`, `setup`, `setup_clos`, `clo_plo_mapping`, `setup_automation_summary`, and `attainments`). |
-| `pyproject.toml` | Modified | Added `[tool.pytest.ini_options] testpaths = ["tests"]`. |
-| `tests/test_setup_automation.py` | Added | Offline `pytest` unit & integration tests (5 test functions covering `mixed.xlsx` extraction parity, omitted `Mapped PLO(s)` / omitted `SETUP` fallback, `POST /etl/auto-preview`, `MissingWorksheet` 400 error handling, and `POST /upload/auto` -> `GET /jobs/{job_id}` vs legacy `POST /upload` using in-memory store). |
+| `pyproject.toml` | Modified | Added `[tool.pytest.ini_options] testpaths = ["testing_modules_post_defense"]`. |
+| `testing_modules_post_defense/test_setup_automation.py` | Added | Offline `pytest` unit & integration tests (5 test functions covering `mixed.xlsx` extraction parity, omitted `Mapped PLO(s)` / omitted `SETUP` fallback, `POST /etl/auto-preview`, `MissingWorksheet` 400 error handling, and `POST /upload/auto` -> `GET /jobs/{job_id}` vs legacy `POST /upload` using in-memory store). |
 | `documentations/INTEGRATION.md` | Modified | Non-destructively updated Template Rule #3 and Endpoint 1 with `POST /upload/auto`, `POST /etl/auto-preview`, `SetupCloMappingEntry`, `SetupCloDefinition`, and `SetupAutomationSummary` contracts while keeping `POST /upload` fallback documentation intact. |
 
 ### 1.2 `apps/backend` (Elysia API Gateway & Persistence)
@@ -57,10 +57,79 @@
 
 | Suite / Check | Result |
 |---|---|
-| Python `pytest -v` (offline, `GEMINI_API_KEY` / `GOOGLE_API_KEY` / `OBELISK_WEBAPP_SHARED_SECRET` unset) | **5 passed, 0 failed** (`tests/test_setup_automation.py`) |
+| Python `pytest -v` (offline, `GEMINI_API_KEY` / `GOOGLE_API_KEY` / `OBELISK_WEBAPP_SHARED_SECRET` unset) | **5 passed, 0 failed** (`testing_modules_post_defense/test_setup_automation.py`) |
 | Python legacy verification (`testing_modules/old_test/run_all.py`) | **50 unittests passed** (0 failures, 0 errors, 0 skipped), `test_validate` PASS, `test_ai_module` PASS |
 | Backend unit tests (`apps/backend`, `bun run test:unit`) | **256 pass, 0 fail** (1,983 `expect()` calls across 26 files) |
 | Backend lint (`apps/backend`, `bun run lint`) | **0 errors** |
 | Backend typecheck (`apps/backend`, `bun run typecheck`) | **0 errors** in all ingest/app files (2 pre-existing errors only in root `probe.ts`) |
 | Frontend lint (`bunx oxlint` on modified files) | **0 warnings, 0 errors** |
 | Frontend typecheck (`bunx tsc --noEmit`) | **0 errors** in modified files (4 pre-existing errors only in `components/ui/{dialog,progress,toast}.tsx`) |
+
+
+---
+
+# Post-Defense Changelog — Step 2
+
+**Revision Scope:** Stateless Python Analytics Rollups (`clo_attainment_rate_pct`, `by_course`, `by_instructor`, Scope Filtering), Student ID vs. Name Variation Warnings & Enriched `SetupAutomationSummary`  
+**Boundary Rules Preserved:**
+- `apps/python-server` remains 100% stateless (zero database access, zero Registrar/SIS/GEO connections, zero external `.env` API keys required for offline `pytest`).
+- `POST /upload`, `ExcelExtractor.extract()`, `run_full_pipeline()`, and all legacy `/etl/*` and `/analytics/*` request/response shapes remain backward-compatible.
+
+---
+
+## Step 2 — File-by-File Diff Summary (`apps/python-server`)
+
+| File | Status | Changes Implemented |
+|---|---|---|
+| `app/schemas/class_record.py` | Modified | Enriched `SetupAutomationSummary` with `detected_course_title: str \| None = None` and `detected_instructor_name: str \| None = None`; added strict `IdentityWarning` schema (`ConfigDict(extra="forbid")`); added `_identity_warnings` `PrivateAttr` on `ClassRecordHeader`. |
+| `app/etl/extract/extractor.py` | Modified | Resolved merge conflict markers in `_extract_setup_metadata()` in favor of `etl_const.SetupSheet.HEADER_*_LABELS`; extended `ExtractionResult` with optional `identity_warnings`; kept `student_id` authoritative while normalizing names with `.strip().upper()` during `extract_with_setup_mappings()` to emit non-blocking `identity_warnings` on `Direct CLO` vs `Indirect CLO` name variation; populated `detected_course_title` and `detected_instructor_name` in `SetupAutomationSummary`. Legacy `extract()` leaves `identity_warnings=None`. |
+| `app/etl/load/loader.py` | Modified | Included `identity_warnings` on `result["loaded"]` when attached by `run_auto_pipeline()`, omitting it on legacy `run_full_pipeline()` / `POST /upload`. |
+| `app/api/routes/etl.py` | Modified | Exposed `identity_warnings` in `POST /etl/auto-preview` JSON responses alongside enriched `setup_automation_summary`. |
+| `app/schemas/institutional_summary.py` | Modified | Added optional `instructor_name` on `CourseSubmission` and optional `program_code`, `course_code`, `instructor_name` scope filter fields on `InstitutionalSummaryPayload` (`extra="forbid"` preserved). |
+| `app/analytics/institutional_summary.py` | Modified | Implemented Dr. Murcia's `clo_attainment_rate_pct` (`(1/k) * sum((attaining_i / assessed_i) * 100)` rounded to 2 decimals) at overall, per-CLO, and per-group (`department_summary`, `program_summary`, `avp_group_summary`, `by_course`, `by_instructor`) levels; added `aggregate_by_course()` (`by_course`) and `aggregate_by_instructor()` (`by_instructor` with CLO attainment, `clo_attainment_rate_pct`, and `at_risk_records_count` / `at_risk_students_count`); added case-insensitive `_filter_submissions()` scoping on `compute_summary_only()` and `_alignment_rows()`. |
+| `app/schemas/cqi_narrative.py` | Modified | Added optional `program_code`, `course_code`, `instructor_name` scope filter fields on `CQIReportNarrativePayload` and optional `program_code` / `instructor_name` on `OutcomeAttainment` and `CQIEntry` while preserving `ConfigDict(extra="forbid")` and `FORBIDDEN_STUDENT_KEYS` checks. |
+| `app/analytics/cqi_narrative.py` | Modified | Added `_filter_narrative_items()` in `flatten_payload_to_facts()` to scope `outcomes` and `cqi_entries` by `program_code`, `course_code`, and `instructor_name`, emitting `fact_scope_program_code`, `fact_scope_course_code`, and non-PII `fact_scope_instructor` without ever passing personal instructor names into `<FACTS>`. |
+| `testing_modules_post_defense/test_setup_automation.py` | Modified | Updated `SetupAutomationSummary` assertions for `detected_course_title` and `detected_instructor_name`, and verified `identity_warnings == []` on `mixed.xlsx` auto flows while confirming legacy `POST /upload` omits `identity_warnings`. |
+| `testing_modules_post_defense/test_step2_analytics_enhancements.py` | Added | Added offline unit & FastAPI `TestClient` tests covering `clo_attainment_rate_pct` (`8/10, 7/10, 9/10, 6/10 -> 75.0`), `identity_warnings` (`"John Vianne V."` vs `"john vianne"`), `by_course` and `by_instructor` rollups, scoped filtering on `/analytics/summary` and `/analytics/cqi-narrative`, and enriched `SetupAutomationSummary`. |
+| `documentations/INTEGRATION.md` | Modified | Documented additive `POST /upload/auto`, `POST /etl/auto-preview`, `SetupAutomationSummary`, `identity_warnings`, `clo_attainment_rate_pct`, `by_course`, `by_instructor`, and optional scope filter contracts. |
+
+---
+
+## Step 2 — Verification Summary
+
+| Suite / Check | Command | Result |
+|---|---|---|
+| Python `pytest -v` (offline, `GEMINI_API_KEY` / `GOOGLE_API_KEY` / `OBELISK_WEBAPP_SHARED_SECRET` unset) | `env -u GEMINI_API_KEY -u GOOGLE_API_KEY -u OBELISK_WEBAPP_SHARED_SECRET .venv/bin/python -m pytest -v` | **9 passed, 0 failed** (5 in `testing_modules_post_defense/test_setup_automation.py`, 4 in `testing_modules_post_defense/test_step2_analytics_enhancements.py`) |
+| Python legacy verification (`testing_modules/old_test/run_all.py`) | `.venv/bin/python -B testing_modules/old_test/run_all.py` | **50 unittests passed** (0 failures, 0 errors, 0 skipped) + `test_validate` **PASS** (exit 0) + `test_ai_module` **PASS** (exit 0) |
+
+
+---
+
+# Post-Defense Changelog — Step 3
+
+**Revision Scope:** Stateless F01-to-Excel Class Record Template Generator (`POST /etl/generate-template`) + Round-Trip Tests & Documentation Sync  
+**Boundary Rules Preserved:**
+- `apps/python-server` remains 100% stateless (zero database access, zero Registrar/SIS/GEO connections, all `.xlsx` generation performed in-memory via `io.BytesIO()`).
+- `POST /upload`, `POST /upload/auto`, `POST /etl/auto-preview`, and all existing `/etl/*` and `/analytics/*` routes remain completely unchanged.
+
+---
+
+## Step 3 — File-by-File Diff Summary (`apps/python-server`)
+
+| File | Status | Changes Implemented |
+|---|---|---|
+| `app/etl/etl_const.py` | Modified | Added `SetupSheet` constants for `SETUP` header cell addresses (`B3:D5`), `CLO_MASTER_LIST_END_ROW = 18`, `CLO_MASTER_LIST_MAX_SLOTS = 10`, and `BLANK_TEMPLATE_CANDIDATE_PATHS`. |
+| `app/schemas/class_record.py` | Modified | Added strict Pydantic v2 (`ConfigDict(extra="forbid")`) schemas [`TemplateCloItem`](file:///home/hkfa/PycharmProjects/Obelisk/apps/python-server/app/schemas/class_record.py#L156-L169) and [`GenerateTemplatePayload`](file:///home/hkfa/PycharmProjects/Obelisk/apps/python-server/app/schemas/class_record.py#L172-L191) with non-blank field validation and `max_length=10` on `clos`. |
+| `app/etl/template_generator.py` | Added | Implemented [`resolve_blank_template_path`](file:///home/hkfa/PycharmProjects/Obelisk/apps/python-server/app/etl/template_generator.py#L22-L29), [`build_safe_template_filename`](file:///home/hkfa/PycharmProjects/Obelisk/apps/python-server/app/etl/template_generator.py#L32-L46), and [`generate_class_record_template`](file:///home/hkfa/PycharmProjects/Obelisk/apps/python-server/app/etl/template_generator.py#L49-L108) loading `JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx` (`data_only=False`), populating `SETUP` `B3:D5`, clearing `A9:E18` before writing `clos`, preserving all sheets/formulas, and serializing to `io.BytesIO()`. |
+| `app/api/routes/etl.py` | Modified | Exposed `POST /etl/generate-template` returning `StreamingResponse` (`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`) with sanitized `Content-Disposition` attachment filename, delegating workbook generation to `asyncio.to_thread`. |
+| `testing_modules_post_defense/test_step3_template_generator.py` | Added | Added offline tests covering `POST /etl/generate-template` headers/cells/formulas, blank rows `12..18`, full round-trip extraction parity via `extract_workbook_with_setup_mappings()` + `SimpleTransformer`, HTTP 422 checks (`clos > 10`, `extra="forbid"`), and `FileNotFoundError` on missing master template. |
+| `documentations/INTEGRATION.md` | Modified | Documented `POST /etl/generate-template` request schema (`GenerateTemplatePayload`), response headers, and validation rules. |
+
+---
+
+## Step 3 — Verification Summary
+
+| Suite / Check | Command | Result |
+|---|---|---|
+| Python `pytest -v` (offline, `GEMINI_API_KEY` / `GOOGLE_API_KEY` / `OBELISK_WEBAPP_SHARED_SECRET` unset) | `env -u GEMINI_API_KEY -u GOOGLE_API_KEY -u OBELISK_WEBAPP_SHARED_SECRET .venv/bin/python -m pytest -v` | **11 passed, 0 failed** (5 in `testing_modules_post_defense/test_setup_automation.py`, 4 in `testing_modules_post_defense/test_step2_analytics_enhancements.py`, 2 in `testing_modules_post_defense/test_step3_template_generator.py`) |
+| Python legacy verification (`testing_modules/old_test/run_all.py`) | `.venv/bin/python -B testing_modules/old_test/run_all.py` | **50 unittests passed** (0 failures, 0 errors, 0 skipped) + `test_validate` **PASS** (exit 0) + `test_ai_module` **PASS** (exit 0) |

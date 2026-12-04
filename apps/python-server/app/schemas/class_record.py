@@ -1,6 +1,6 @@
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 
 SectionExtractionStatus = Literal["ok", "missing_sheet", "missing_field", "unparseable"]
 
@@ -50,10 +50,24 @@ class SetupAutomationSummary(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     detected_course_code: str | None = None
+    detected_course_title: str | None = None
     detected_section: str | None = None
     detected_program: str | None = None
+    detected_instructor_name: str | None = None
     clo_count: int = 0
     auto_mapped_plo_pairs_count: int = 0
+
+
+class IdentityWarning(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    student_id: str
+    direct_name: str
+    indirect_name: str
+    direct_row: int
+    indirect_row: int
+    warning_type: Literal["name_variation"] = "name_variation"
+    message: str
 
 
 class ClassRecordHeader(BaseModel):
@@ -78,6 +92,7 @@ class ClassRecordHeader(BaseModel):
     _setup_data: Optional[SetupMetadata] = PrivateAttr(default=None)
     _setup_automation_summary: Optional[SetupAutomationSummary] = PrivateAttr(default=None)
     _setup_clos: Optional[list[SetupCloDefinition]] = PrivateAttr(default=None)
+    _identity_warnings: Optional[list[IdentityWarning]] = PrivateAttr(default=None)
 
 
 class RawScoreRecord(BaseModel):
@@ -129,3 +144,49 @@ class StudentCLOAttainment(BaseModel):
 
     # Present when the CLO was intentionally excluded from attainment computation.
     excluded_reason: str | None = None
+
+
+def _require_non_blank(value: str) -> str:
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError("Field must be a non-empty string.")
+    return cleaned
+
+
+class TemplateCloItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    clo_code: str = Field(..., min_length=1)
+    clo_statement: str = Field(..., min_length=1)
+    blooms_level: str | None = None
+    mapped_plos: list[str] = Field(default_factory=list)
+    target_pct: float = Field(default=70.0, ge=0.0, le=100.0)
+
+    @field_validator("clo_code", "clo_statement")
+    @classmethod
+    def validate_non_blank_text(cls, v: str) -> str:
+        return _require_non_blank(v)
+
+
+class GenerateTemplatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    course_code: str = Field(..., min_length=1)
+    course_title: str = Field(..., min_length=1)
+    section: str = Field(..., min_length=1)
+    semester_year: str = Field(..., min_length=1)
+    instructor_name: str = Field(..., min_length=1)
+    program: str = Field(..., min_length=1)
+    clos: list[TemplateCloItem] = Field(default_factory=list, max_length=10)
+
+    @field_validator(
+        "course_code",
+        "course_title",
+        "section",
+        "semester_year",
+        "instructor_name",
+        "program",
+    )
+    @classmethod
+    def validate_required_header_fields(cls, v: str) -> str:
+        return _require_non_blank(v)

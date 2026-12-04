@@ -171,9 +171,23 @@ class SetupSheet:
     CLO_MASTER_LIST_HEADER_SCAN_MAX_COL = 10
     CLO_MASTER_LIST_DEFAULT_HEADER_ROW = 8
     CLO_MASTER_LIST_DEFAULT_DATA_START_ROW = 9
+    CLO_MASTER_LIST_END_ROW = 18
+    CLO_MASTER_LIST_MAX_SLOTS = 10
     CLO_MASTER_LIST_STOP_PREFIXES = ("ASSESSMENT MASTER LIST", "NOTE:")
     CLO_MASTER_LIST_IGNORED_PLO_TOKENS = ("", "-", "N/A", "NA", "NONE")
     DEFAULT_CORRELATION_STRENGTH = 1.0
+
+    HEADER_COURSE_TITLE_CELL = "B3"
+    HEADER_COURSE_CODE_CELL = "D3"
+    HEADER_SECTION_CELL = "B4"
+    HEADER_TERM_CELL = "D4"
+    HEADER_FACULTY_CELL = "B5"
+    HEADER_PROGRAM_CELL = "D5"
+
+    BLANK_TEMPLATE_CANDIDATE_PATHS = (
+        "classrecord_templates/empty class record template/JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx",
+        "classrecord_templates/JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx",
+    )
 
     class CloMasterListColumns:
         """Default 1-indexed columns in the CLO MASTER LIST table."""

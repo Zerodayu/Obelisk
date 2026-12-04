@@ -109,6 +109,49 @@ with its evidence_fact_ids.
 # ---------------------------------------------------------------------------
 
 
+def _clean_scope_filter(val: Optional[str]) -> Optional[str]:
+    if val is None:
+        return None
+    cleaned = val.strip()
+    return cleaned if cleaned else None
+
+
+def _filter_narrative_items(
+    items: Optional[List[Any]],
+    program_code: Optional[str],
+    course_code: Optional[str],
+    instructor_name: Optional[str],
+) -> Optional[List[Any]]:
+    """
+    Filters outcomes or cqi_entries by optional scope filters whenever the
+    items carry the corresponding attribute. If no item carries a given field,
+    that filter acts as scope metadata without dropping caller-scoped records.
+    """
+    if not items:
+        return items
+
+    result = list(items)
+    if program_code and any(getattr(x, "program_code", None) for x in result):
+        target = program_code.upper()
+        result = [
+            x for x in result
+            if (getattr(x, "program_code", None) or "").strip().upper() == target
+        ]
+    if course_code and any(getattr(x, "course_code", None) for x in result):
+        target = course_code.upper()
+        result = [
+            x for x in result
+            if (getattr(x, "course_code", None) or "").strip().upper() == target
+        ]
+    if instructor_name and any(getattr(x, "instructor_name", None) for x in result):
+        target = instructor_name.upper()
+        result = [
+            x for x in result
+            if (getattr(x, "instructor_name", None) or "").strip().upper() == target
+        ]
+    return result
+
+
 def flatten_payload_to_facts(
     payload: CQIReportNarrativePayload,
 ) -> Tuple[List[FactItem], List[str]]:
@@ -120,8 +163,62 @@ def flatten_payload_to_facts(
     facts: List[FactItem] = []
     missing_sections: List[str] = []
 
+    scope_program = _clean_scope_filter(payload.program_code)
+    scope_course = _clean_scope_filter(payload.course_code)
+    scope_instructor = _clean_scope_filter(payload.instructor_name)
+
+    if scope_program:
+        facts.append(
+            FactItem(
+                fact_id="fact_scope_program_code",
+                label="Report Scope Program Code",
+                value=scope_program,
+                unit=None,
+                scope="metadata",
+                source_field="program_code",
+            )
+        )
+    if scope_course:
+        facts.append(
+            FactItem(
+                fact_id="fact_scope_course_code",
+                label="Report Scope Course Code",
+                value=scope_course,
+                unit=None,
+                scope="metadata",
+                source_field="course_code",
+            )
+        )
+    if scope_instructor:
+        facts.append(
+            FactItem(
+                fact_id="fact_scope_instructor",
+                label="Report Scope Level",
+                value="Single-instructor scoped pedagogy review (identity anonymized)",
+                unit=None,
+                scope="metadata",
+                source_field="instructor_name",
+            )
+        )
+
+    effective_program_term = payload.program_term
+    if (
+        effective_program_term is not None
+        and scope_program
+        and effective_program_term.program_code
+        and effective_program_term.program_code.strip().upper() != scope_program.upper()
+    ):
+        effective_program_term = None
+
+    filtered_outcomes = _filter_narrative_items(
+        payload.outcomes, scope_program, scope_course, scope_instructor
+    )
+    filtered_cqi_entries = _filter_narrative_items(
+        payload.cqi_entries, scope_program, scope_course, scope_instructor
+    )
+
     # 1. Program / Term metadata
-    if payload.program_term is None:
+    if effective_program_term is None:
         missing_sections.append("program_term")
         facts.append(
             FactItem(
@@ -134,7 +231,7 @@ def flatten_payload_to_facts(
             )
         )
     else:
-        pt = payload.program_term
+        pt = effective_program_term
         if pt.program_code:
             facts.append(
                 FactItem(
@@ -217,7 +314,7 @@ def flatten_payload_to_facts(
         )
 
     # 3. Outcomes
-    if not payload.outcomes:
+    if not filtered_outcomes:
         missing_sections.append("outcomes")
         facts.append(
             FactItem(
@@ -230,7 +327,7 @@ def flatten_payload_to_facts(
             )
         )
     else:
-        for idx, out in enumerate(payload.outcomes, start=1):
+        for idx, out in enumerate(filtered_outcomes, start=1):
             scope = f"{out.course_code}/{out.outcome_code}" if out.course_code else out.outcome_code
             code_safe = re.sub(r"[^A-Za-z0-9_]", "_", scope)
             base_id = out.fact_id or f"fact_{out.outcome_type.lower()}_{code_safe}"
@@ -361,7 +458,7 @@ def flatten_payload_to_facts(
                 )
 
     # 4. CQI Entries
-    if not payload.cqi_entries:
+    if not filtered_cqi_entries:
         missing_sections.append("cqi_entries")
         facts.append(
             FactItem(
@@ -374,7 +471,7 @@ def flatten_payload_to_facts(
             )
         )
     else:
-        for idx, entry in enumerate(payload.cqi_entries, start=1):
+        for idx, entry in enumerate(filtered_cqi_entries, start=1):
             entry_scope = f"{entry.course_code}/{entry.outcome_code}" if entry.course_code else entry.outcome_code
             code_safe = re.sub(r"[^A-Za-z0-9_]", "_", entry_scope)
             base_id = entry.fact_id or f"fact_cqi_{code_safe}_{idx}"

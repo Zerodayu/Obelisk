@@ -1,12 +1,16 @@
+import asyncio
 from pathlib import Path
 import tempfile
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi.responses import StreamingResponse
 from app.core.config import settings
 from app.core.exceptions import OBELISKError
 from app.etl.extract.extractor import ExcelExtractor, extract_workbook_with_setup_mappings
 from app.etl.transform.transformer import SimpleTransformer
 from app.etl.load.loader import DummyLoader
 from app.etl.abstracts import run_full_pipeline
+from app.etl.template_generator import generate_class_record_template
+from app.schemas.class_record import GenerateTemplatePayload
 from app.core.logging import logger
 
 router = APIRouter()
@@ -108,6 +112,7 @@ async def etl_auto_preview(file: UploadFile = File(...)) -> dict:
     setup = getattr(extracted, "setup", getattr(header, "_setup_data", None))
     setup_summary = getattr(extracted, "setup_automation_summary", getattr(header, "_setup_automation_summary", None))
     setup_clos = getattr(extracted, "setup_clos", getattr(header, "_setup_clos", None)) or []
+    identity_warnings = getattr(extracted, "identity_warnings", getattr(header, "_identity_warnings", None)) or []
 
     return {
         "status": "ok",
@@ -123,5 +128,56 @@ async def etl_auto_preview(file: UploadFile = File(...)) -> dict:
             if hasattr(setup_summary, "model_dump")
             else setup_summary
         ),
+        "identity_warnings": [
+            w.model_dump() if hasattr(w, "model_dump") else w for w in identity_warnings
+        ],
         "attainments": [record.model_dump() for record in attainments],
     }
+
+
+@router.post("/generate-template")
+async def etl_generate_template(payload: GenerateTemplatePayload) -> StreamingResponse:
+    """
+    Stateless F01-to-Excel template generator.
+    Loads the master blank AUN-OBE workbook, injects SETUP metadata and F01 CLOs/PLOs
+    in-memory, and streams back the ready-to-use .xlsx file without DB/Redis writes.
+    """
+    logger.info(
+        "api_etl_generate_template",
+        course_code=payload.course_code,
+        section=payload.section,
+        program=payload.program,
+        clos_count=len(payload.clos),
+    )
+    try:
+        workbook_bytes, safe_filename = await asyncio.to_thread(
+            generate_class_record_template, payload
+        )
+    except FileNotFoundError as exc:
+        logger.error("generate_template_missing_master", error=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc),
+        )
+    except OBELISKError as exc:
+        logger.warning(
+            "generate_template_validation_error",
+            error_type=exc.__class__.__name__,
+            details=exc.to_dict(),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=exc.to_dict(),
+        )
+    except Exception as exc:
+        logger.error("generate_template_unexpected_error", error=str(exc), exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Template generation failed: {exc}",
+        )
+
+    return StreamingResponse(
+        workbook_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{safe_filename}"'},
+    )

@@ -223,3 +223,107 @@ Target these exact patterns uncovered during the frontend audit:
 
 - [ ] **4. Add Export Entry Points for the New Mini-Reports**
   - Wire **"Course Attainment Mini-Report (PDF)"** and **"Program Attainment Mini-Report (PDF)"** into `components/dashboard/export-pdf-menu.tsx` (gated cleanly by role / selected dashboard context) and/or as dedicated **"Export Mini-Report PDF"** buttons inside `clo-summary-form.tsx` and `plo-summary-form.tsx`.
+
+
+---
+
+## 5. Step 2 Integration Guide — Identity Warnings, Attainment Rate & Scoped Reports
+
+> **Scope:** Frontend/backend consumer updates for Step 2 additive fields emitted by `apps/python-server`. All changes are backward-compatible and optional.
+
+### 5.1 Rendering `detected_course_title` & `detected_instructor_name` in Upload Previews
+
+`setup_automation_summary` in `POST /etl/auto-preview` and `POST /upload/auto` (`GET /jobs/{job_id}`) now includes two additional optional fields:
+- `detected_course_title`: `string | null` (e.g., `"Introduction to Computing"`)
+- `detected_instructor_name`: `string | null` (e.g., `"Sample: Prof. Juan Dela Cruz"`)
+
+**UI Guidance:**
+- Display `detected_course_code` + `detected_course_title` together (e.g., **`IT 101 — Introduction to Computing`**) and show **`Instructor: {detected_instructor_name}`** inside the `Auto-Detect from SETUP Sheet` preview card in `ClassRecordUpload` so faculty can visually confirm both subject and teacher before saving.
+
+### 5.2 Rendering Non-Blocking `identity_warnings` During Workbook Upload
+
+`POST /etl/auto-preview` and `GET /jobs/{job_id}` (for `etl_auto` jobs) now return `identity_warnings: IdentityWarning[]`:
+
+```json
+[
+  {
+    "student_id": "2026-0101",
+    "direct_name": "John Vianne V.",
+    "indirect_name": "john vianne",
+    "direct_row": 5,
+    "indirect_row": 5,
+    "warning_type": "name_variation",
+    "message": "Student ID '2026-0101' matched across Direct CLO ('John Vianne V.') and Indirect CLO ('john vianne') with name variation."
+  }
+]
+```
+
+**UI Guidance:**
+- **Non-blocking warning only:** Do **not** prevent the instructor from saving the upload. `student_id` has already been used as the authoritative join key, so all Direct + Indirect scores are intact.
+- When `identity_warnings.length > 0`, render a dismissible/collapsible **amber warning banner** (`warning-light`) above the preview table: *"Matched {n} student(s) by Student ID with minor name spelling/initial differences between Direct CLO and Indirect CLO."* Expand to list `student_id`, `direct_name` (row), and `indirect_name` (row) so faculty can clean up the Excel sheet in future cycles if desired.
+
+### 5.3 Displaying `clo_attainment_rate_pct` ("Percentage of Students Attaining CLOs")
+
+`POST /analytics/summary` now returns `clo_attainment_rate_pct` alongside existing mean attainment (`mean_attainment_pct` / `program_plo_average`):
+- **Top-level:** `summary.clo_attainment_rate_pct` (e.g., `75.0` for 75.00%)
+- **Per-group:** `program_summary[prog].clo_attainment_rate_pct`, `department_summary[dept].clo_attainment_rate_pct`, `by_course[course].clo_attainment_rate_pct`, `by_instructor[teacher].clo_attainment_rate_pct`
+- **Per-CLO inside each group:** `clos[cloCode].clo_attainment_rate_pct`, `clos[cloCode].attaining_students_count`, `clos[cloCode].assessed_students_count`
+
+**UI Guidance:**
+- Label this metric clearly in dashboards and PDF mini-reports as **"CLO Attainment Rate (% of Students Meeting >=70% Target)"** alongside the existing **"Mean Composite Attainment (%)"** so administrators see both the cohort pass-breadth and average score depth.
+
+### 5.4 Per-Teacher, Per-Subject & Per-Program Report Filter Options
+
+`POST /analytics/summary` exposes two new grouped rollup maps:
+- **`by_course[courseCode]`**: Consolidates multiple sections/instructors of the same course (`course_title`, `section_count`, `sections[]`, `instructors[]`, `clos`, `plos`, `clo_attainment_rate_pct`, `at_risk_records_count`, `at_risk_students_count`).
+- **`by_instructor[instructorName]`**: Reports per-teacher CLO attainment (`clos`, `mean_attainment_pct`, `clo_attainment_rate_pct`, `courses[]`, `sections[]`, `course_count`, `section_count`, `at_risk_records_count`, `at_risk_students_count`).
+
+Both `POST /analytics/summary` and `POST /analytics/cqi-narrative` accept optional scope filters:
+- `program_code?: string` (Per-Program filter, e.g., `"BSIT"`)
+- `course_code?: string` (Per-Subject filter, e.g., `"IT 101"`)
+- `instructor_name?: string` (Per-Teacher filter; anonymized internally before entering CQI Narrative `<FACTS>` so no personal name is echoed in AI outputs)
+
+**UI Guidance:**
+- Add a 3-control **Report Scope Filter Bar** (**Program**, **Subject / Course**, **Instructor**) on the analytics & CQI report generation screens, plus dedicated **By Subject (`by_course`)** and **By Teacher (`by_instructor`)** tabs/tables in Program Chair, Dean, and AQAU/VPAA dashboards.
+
+
+---
+
+## 6. Step 3 Integration Guide — Two-Way F01-Synchronized Class Record Template Download (Kim / Rixyne)
+
+> **Scope:** Backend proxy & Faculty UI wiring for `POST /etl/generate-template` so faculty download a pre-configured AUN-OBE class record populated directly from F01 governance data in Prisma.
+
+### 6.1 Recommended Webapp Backend Proxy Route (`apps/backend`)
+
+Expose either `GET /api/v1/sections/:id/class-record-template` (recommended 1-click download by section context) or `POST /api/v1/ingest/generate-template`:
+
+1. **Auth & Scope Gate:** Require authenticated session + `assertCanCaptureClassRecords(user.role)` + `assertClassSectionInScope(unitScopeOf(user), sectionId)`.
+2. **Read-Only Prisma Query:** Fetch the `ClassSection` with its `Course`, `Term`, `Program`, assigned `Faculty` (`instructorName`), and governed F01 `Clo[]` + `CloToPloMap[]` (ordered by `cloCode` ascending, max 10 CLOs):
+   - Map into Python's `GenerateTemplatePayload`:
+     ```ts
+     const payload = {
+       course_code: section.course.code,
+       course_title: section.course.title,
+       section: `${section.course.program.code} - ${section.sectionCode}`,
+       semester_year: `${section.term.semester}, AY ${section.term.schoolYear}`,
+       instructor_name: section.faculty?.name ?? user.name,
+       program: section.course.program.code,
+       clos: section.course.clos.slice(0, 10).map((clo) => ({
+         clo_code: clo.code,
+         clo_statement: clo.statement,
+         blooms_level: clo.bloomsLevel ?? null,
+         mapped_plos: clo.cloToPloMaps.map((m) => m.plo.code),
+         target_pct: clo.targetAttainmentPct ?? 70.0,
+       })),
+     };
+     ```
+3. **Call Python & Stream Back to Browser:**
+   - `POST ${PYTHON_ETL_URL}/etl/generate-template` with `Content-Type: application/json` (and `X-Webapp-Secret` if configured; `/etl/*` routes remain open internally).
+   - Forward the binary `ArrayBuffer` / stream with `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` and the `Content-Disposition` header returned by Python (e.g., `attachment; filename="IT_101_BSIT-1A_ClassRecord.xlsx"`).
+   - Never attach student names/IDs (`extra="forbid"` rejects them with HTTP 422).
+
+### 6.2 Faculty Upload Screen UX (`apps/frontend`)
+
+- On `components/forms/class-record-upload.tsx`, when a `classSection` is selected in the dashboard context, render a **"Download Pre-Filled Class Record Template (.xlsx)"** button alongside the upload dropzone.
+- Clicking it triggers a `fetch` (with credentials) to `GET /api/v1/sections/${classSection.id}/class-record-template`, converts the response to a `Blob`, and triggers an `<a download>` download using the server-provided `Content-Disposition` filename.
+- **Zero-Drift Loop:** Faculty open the downloaded `.xlsx` (which already contains F01 CLOs, Bloom's levels, Mapped PLOs, and Target % in `SETUP`, propagating dynamically to `Dashboard`, `Direct CLO`, `Indirect CLO`, and `F12`), paste their student roster and raw scores, and upload back via **Auto-Detect from SETUP Sheet** (`POST /api/v1/ingest/auto-preview`) -> **Upload via SETUP Auto-Map** (`POST /api/v1/ingest/upload-auto`).

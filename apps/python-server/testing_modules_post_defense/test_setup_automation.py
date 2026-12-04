@@ -148,8 +148,10 @@ async def test_extract_workbook_with_setup_mappings_mixed_template():
     summary = auto_res.setup_automation_summary.model_dump()
     assert summary == {
         "detected_course_code": "IT 101",
+        "detected_course_title": "Introduction to Computing",
         "detected_section": "BSIT - 1A",
         "detected_program": "BSIT",
+        "detected_instructor_name": "Sample: Prof. Juan Dela Cruz",
         "clo_count": 5,
         "auto_mapped_plo_pairs_count": 8,
     }
@@ -185,8 +187,10 @@ async def test_extract_workbook_with_setup_mappings_fallback_when_mappings_omitt
     assert res_no_plos.setup_automation_summary is not None
     assert res_no_plos.setup_automation_summary.model_dump() == {
         "detected_course_code": "CS 301",
+        "detected_course_title": "Software Engineering",
         "detected_section": "BSCS - 3A",
         "detected_program": "BSCS",
+        "detected_instructor_name": "Prof. Ada Lovelace",
         "clo_count": 2,
         "auto_mapped_plo_pairs_count": 0,
     }
@@ -204,8 +208,10 @@ async def test_extract_workbook_with_setup_mappings_fallback_when_mappings_omitt
     assert res_no_setup.setup_automation_summary is not None
     assert res_no_setup.setup_automation_summary.model_dump() == {
         "detected_course_code": None,
+        "detected_course_title": None,
         "detected_section": None,
         "detected_program": None,
+        "detected_instructor_name": None,
         "clo_count": 0,
         "auto_mapped_plo_pairs_count": 0,
     }
@@ -234,11 +240,14 @@ def test_etl_auto_preview_endpoint_mixed_and_fallback(tmp_path: Path):
         assert data["setup"]["program"] == "BSIT"
         assert data["setup_automation_summary"] == {
             "detected_course_code": "IT 101",
+            "detected_course_title": "Introduction to Computing",
             "detected_section": "BSIT - 1A",
             "detected_program": "BSIT",
+            "detected_instructor_name": "Sample: Prof. Juan Dela Cruz",
             "clo_count": 5,
             "auto_mapped_plo_pairs_count": 8,
         }
+        assert data["identity_warnings"] == []
         assert len(data["setup_clos"]) == 5
         assert len(data["clo_plo_mapping"]) == 8
         assert len(data["attainments"]) == 150
@@ -344,11 +353,14 @@ async def test_upload_auto_and_legacy_upload_job_flows(tmp_path: Path):
         loaded = job_data["result"]["loaded"]
         assert loaded["setup_automation_summary"] == {
             "detected_course_code": "IT 101",
+            "detected_course_title": "Introduction to Computing",
             "detected_section": "BSIT - 1A",
             "detected_program": "BSIT",
+            "detected_instructor_name": "Sample: Prof. Juan Dela Cruz",
             "clo_count": 5,
             "auto_mapped_plo_pairs_count": 8,
         }
+        assert loaded["identity_warnings"] == []
         assert len(loaded["clo_plo_mapping"]) == 8
         assert len(loaded["attainments"]) == 150
 
@@ -376,4 +388,5 @@ async def test_upload_auto_and_legacy_upload_job_flows(tmp_path: Path):
         legacy_loaded = legacy_poll.json()["result"]["loaded"]
         assert legacy_loaded["clo_plo_mapping"] == []
         assert "setup_automation_summary" not in legacy_loaded
+        assert "identity_warnings" not in legacy_loaded
         assert len(legacy_loaded["attainments"]) == 150

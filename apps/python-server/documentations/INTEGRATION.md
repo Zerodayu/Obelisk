@@ -64,6 +64,84 @@ Send `multipart/form-data` with the upload in the `file` field. The Python uploa
 { "job_id": "uuid-string", "status": "queued" }
 ```
 
+### Additive `SETUP` Auto-Detection Endpoints (`POST /upload/auto` & `POST /etl/auto-preview`)
+
+Both routes preserve `POST /upload` and `ExcelExtractor.extract()` untouched while additionally parsing the `SETUP` sheet's `CLO MASTER LIST` mappings, `SetupAutomationSummary`, and non-blocking `identity_warnings`:
+
+- **`POST /upload/auto` (202 Accepted)**: Shares the `X-Webapp-Secret` check and enqueues `"etl_auto"`. `GET /jobs/{job_id}` returns `result.loaded` with additive `setup_clos`, `clo_plo_mapping`, `setup_automation_summary`, and `identity_warnings` (omitted on legacy `POST /upload`).
+- **`POST /etl/auto-preview` (200 OK)**: Synchronous inspection endpoint using an ephemeral temp directory (no Redis/upload persistence). Returns `status`, `received_records`, `header`, `section`, `section_extraction`, `setup`, `setup_clos`, `clo_plo_mapping`, `setup_automation_summary`, `identity_warnings`, and `attainments`.
+
+#### `setup_automation_summary` (`SetupAutomationSummary`, `extra="forbid"`)
+
+| Field | Type | Description |
+|---|---|---|
+| `detected_course_code` | `string \| null` | Course code from `SETUP` (fallback to `header.course_code`). |
+| `detected_course_title` | `string \| null` | Course title from `SETUP` (fallback to `header.course_title`). |
+| `detected_section` | `string \| null` | Section string from `SETUP` (fallback to `header.section`). |
+| `detected_program` | `string \| null` | Program code from `SETUP` (fallback to parsed section program). |
+| `detected_instructor_name` | `string \| null` | Faculty/instructor name from `SETUP` (fallback to `header.instructor_name`). |
+| `clo_count` | `integer` | Number of non-blank CLOs in `CLO MASTER LIST`. |
+| `auto_mapped_plo_pairs_count` | `integer` | Number of expanded `(clo_code, plo_code)` mapping pairs. |
+
+#### `identity_warnings[]` (`IdentityWarning`, `extra="forbid"`)
+
+`student_id` remains the authoritative join key across `Direct CLO` and `Indirect CLO`. During `extract_with_setup_mappings()`, `/etl/auto-preview`, and `/upload/auto`, student names are normalized via `.strip().upper()`. Whenever the same `student_id` matches across both sheets with differing normalized names (e.g., `"John Vianne V."` vs. `"john vianne"`), a non-blocking warning is emitted without rejecting or duplicating the student record:
+
+```json
+{
+  "student_id": "2026-0101",
+  "direct_name": "John Vianne V.",
+  "indirect_name": "john vianne",
+  "direct_row": 5,
+  "indirect_row": 5,
+  "warning_type": "name_variation",
+  "message": "Student ID '2026-0101' matched across Direct CLO ('John Vianne V.') and Indirect CLO ('john vianne') with name variation."
+}
+```
+
+### Stateless F01-to-Excel Template Generator (`POST /etl/generate-template`)
+
+Generates a ready-to-use AUN-OBE class record `.xlsx` workbook in-memory (`io.BytesIO()`) from webapp F01 course, section, and CLO-to-PLO mapping data. Loads the master blank template (`JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx`), preserves all existing sheets (`Dashboard`, `Direct CLO`, `README`, `Indirect CLO`, `SETUP`, `RECORD`, `GRADES`, `PRINTABLE (per grading)`, `PRINTABLE (GRADESHEET)`, `F12`) and dynamic formulas intact, populates `SETUP` header cells (`B3:D5`) and clears/writes `CLO MASTER LIST` rows `9..18` (`A9:E18`).
+
+- **Request Body (`GenerateTemplatePayload`, `ConfigDict(extra="forbid")`)**:
+  ```json
+  {
+    "course_code": "IT 101",
+    "course_title": "Introduction to Computing",
+    "section": "BSIT - 1A",
+    "semester_year": "1st Sem, AY 2026-2027",
+    "instructor_name": "Prof. Juan Dela Cruz",
+    "program": "BSIT",
+    "clos": [
+      {
+        "clo_code": "CLO1",
+        "clo_statement": "Explain core computing concepts and architectures",
+        "blooms_level": "Understand",
+        "mapped_plos": ["PLO1"],
+        "target_pct": 70.0
+      },
+      {
+        "clo_code": "CLO2",
+        "clo_statement": "Analyze algorithmic time and space complexity",
+        "blooms_level": "Analyze",
+        "mapped_plos": ["PLO2", "PLO3"],
+        "target_pct": 75.0
+      }
+    ]
+  }
+  ```
+- **Schema Rules (`extra="forbid"`)**:
+  - `course_code`, `course_title`, `section`, `semester_year`, `instructor_name`, `program`: required non-blank strings.
+  - `clos`: list of `TemplateCloItem` (`extra="forbid"`), **`max_length=10`** (`CLO MASTER LIST` slots `A9:E18`). Each item requires non-blank `clo_code` and `clo_statement`, optional `blooms_level`, `mapped_plos: list[str]` (joined with `", "` into `SETUP` col D), and `target_pct: float = 70.0` (`0.0 <= target_pct <= 100.0`).
+  - Any unknown field, student PII key, blank required string, or `len(clos) > 10` returns **HTTP 422 Unprocessable Entity**.
+- **Success Response (`200 OK`)**:
+  - `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
+  - `Content-Disposition: attachment; filename="<course>_<section>_ClassRecord.xlsx"` (e.g., `IT_101_BSIT-1A_ClassRecord.xlsx`)
+  - Binary `.xlsx` stream.
+- **Error Responses**:
+  - **422 Unprocessable Entity**: Schema validation error (`extra="forbid"`, `len(clos) > 10`, blank fields).
+  - **500 Internal Server Error**: Master blank workbook missing on disk or unexpected openpyxl failure.
+
 ### `GET /jobs/`
 Returns a list of all job objects currently tracked in Redis. `/jobs/` is the canonical route; `/jobs` redirects with HTTP 307 under the current FastAPI configuration.
 
@@ -249,14 +327,20 @@ For `worst_performing_clos`, the implementation collects all `(group key, CLO)` 
 
 > ✅ **This endpoint is safe for any role.** It performs pure data aggregation and **never** triggers an AI/LLM call.
 
-**Request body:**
+**Request body (`InstitutionalSummaryPayload`, `extra="forbid"`):**
 ```json
 {
   "period": { "type": "semester", "label": "SY 2025-2026, 1st Sem" },
+  "program_code": "BSIT",
+  "course_code": "IT 101",
+  "instructor_name": "Prof. Juan Dela Cruz",
   "submissions": [
     {
       "department": "CITE",
       "program": "BSIT",
+      "course_code": "IT 101",
+      "section": "BSIT - 1A",
+      "instructor_name": "Prof. Juan Dela Cruz",
       "header": { ... },
       "attainments": [ ... ],
       "clo_plo_mapping": [ ... ]
@@ -264,6 +348,14 @@ For `worst_performing_clos`, the implementation collects all `(group key, CLO)` 
   ]
 }
 ```
+
+- **Optional Scope Filters (`program_code`, `course_code`, `instructor_name`)**: All three top-level filter fields are optional. When provided (non-blank), submissions are filtered case-insensitively (trimmed) before computing all rollups and `clo_attainment_rate_pct`, and the active filters are echoed under `filters`. When omitted, all submissions are included.
+- **Additive Rollups & `clo_attainment_rate_pct` Response Fields**:
+  - Top-level `clo_attainment_rate_pct` (`float`, rounded to 2 decimal places) implementing Dr. Murcia's formula across distinct `(course_code, clo_code)` pairs:
+    $$\text{CLO Attainment Rate (\%)} = \frac{1}{k} \sum_{i=1}^{k} \left( \frac{\text{students\_attaining\_clo}_i}{\text{total\_assessed\_students}_i} \times 100 \right)$$
+  - `clo_attainment_rate_pct` is also exposed on every group in `department_summary`, `program_summary`, `avp_group_summary`, `by_course`, and `by_instructor`, as well as per-CLO (`attaining_students_count`, `assessed_students_count`, `clo_attainment_rate_pct`) inside each group's `clos` map.
+  - `by_course`: Keyed by `course_code`, consolidating multiple sections/instructors of the same subject (`course_title`, `sections`, `instructors`, `section_count`, `clos`, `plos`, `clo_attainment_rate_pct`, `at_risk_records_count`, `at_risk_students_count`).
+  - `by_instructor`: Keyed by `instructor_name`, reporting per-teacher CLO attainment (`clos`, `mean_attainment_pct`, `clo_attainment_rate_pct`, `courses`, `sections`, `course_count`, `section_count`, `at_risk_records_count`, `at_risk_students_count`).
 
 #### Optional pedagogical alignment keys on `clo_plo_mapping`
 
@@ -353,6 +445,9 @@ Every section is optional. Missing sections become explicit `"missing/insufficie
 
 | Field | Type | Unit | Description |
 |---|---|---|---|
+| `program_code` | string (optional) | N/A | Optional top-level scope filter by program code (e.g., `"BSIT"`). Emits `fact_scope_program_code` when supplied. |
+| `course_code` | string (optional) | N/A | Optional top-level scope filter by course code (e.g., `"IT 101"`). Filters `outcomes[]` and `cqi_entries[]` carrying `course_code` and emits `fact_scope_course_code`. |
+| `instructor_name` | string (optional) | N/A | Optional top-level scope filter by instructor name. Filters `outcomes[]` and `cqi_entries[]` carrying `instructor_name`; emits non-PII `fact_scope_instructor` without passing personal names into `<FACTS>`. |
 | `program_term` | Object (optional) | N/A | Program and academic term metadata. |
 | `program_term.program_code` | string (optional) | N/A | Program code, e.g., `"BSIT"`. |
 | `program_term.program_name` | string (optional) | N/A | Program full title, e.g., `"Bachelor of Science in Information Technology"`. |
@@ -363,7 +458,9 @@ Every section is optional. Missing sections become explicit `"missing/insufficie
 | `counts.assessed_count` | integer (optional) | students (count >= 0) | Total assessed student count. |
 | `outcomes` | List[OutcomeAttainment] (optional) | N/A | Per-outcome attainment measurements for CLOs or PLOs. |
 | `outcomes[].outcome_type` | string (`"CLO"` or `"PLO"`) | N/A | Outcome level hierarchy. |
+| `outcomes[].program_code` | string (optional) | N/A | Optional program identifier used for `program_code` scope filtering. |
 | `outcomes[].course_code` | string (optional) | N/A | Course identifier, e.g., `"IT 101"`, `"CAP 102"`, `"BSIS 101"`. For course-level outcomes, sets the fact scope as `"COURSE/OUTCOME"` (e.g. `"IT 101/CLO3"`). |
+| `outcomes[].instructor_name` | string (optional) | N/A | Optional instructor identifier used solely for `instructor_name` scope filtering (never emitted to LLM prompt). |
 | `outcomes[].outcome_code` | string | N/A | Outcome code, e.g., `"CLO1"`, `"PLO2"`. Must be unique within the course (or unique overall for PLOs). Duplicates raise HTTP 422. |
 | `outcomes[].priority` | string (optional) | N/A | Webapp-computed priority level: `"CRITICAL"`, `"HIGH"`, `"MEDIUM"`, or `"LOW"`. For `"CRITICAL"` and `"HIGH"` outcomes, the validator enforces dedicated individual recommendations. |
 | `outcomes[].gap_pp` | float (optional) | pp (>= 0.0) | Webapp-computed attainment gap in percentage points (`target_pct - composite_pct`). Passed through as an immutable fact; Python never computes gaps. |
@@ -376,7 +473,9 @@ Every section is optional. Missing sections become explicit `"missing/insufficie
 | `outcomes[].status` | string (optional) | N/A | Webapp-computed status: `"MET"` or `"NOT MET"`. |
 | `outcomes[].fact_id` | string (optional) | N/A | Optional webapp-supplied fact identifier (if omitted, Python generates a deterministic ID). |
 | `cqi_entries` | List[CQIEntry] (optional) | N/A | Pre-computed CQI action plan items. |
+| `cqi_entries[].program_code` | string (optional) | N/A | Optional program identifier used for `program_code` scope filtering. |
 | `cqi_entries[].course_code` | string (optional) | N/A | Course identifier, e.g., `"IT 101"`. |
+| `cqi_entries[].instructor_name` | string (optional) | N/A | Optional instructor identifier used solely for `instructor_name` scope filtering (never emitted to LLM prompt). |
 | `cqi_entries[].outcome_code` | string | N/A | Associated outcome identifier. |
 | `cqi_entries[].status` | string | N/A | Attainment status: `"MET"` or `"NOT MET"`. |
 | `cqi_entries[].loop_status` | string (optional) | N/A | Loop status: `"CLOSED"`, `"OPEN_REASSESS"`, or `"OPEN_NOT_IMPLEMENTED"`. |

@@ -21,6 +21,7 @@ class CourseSubmission(BaseModel):
     
     course_code: Optional[str] = None
     section: Optional[str] = None
+    instructor_name: Optional[str] = None
     header: ClassRecordHeader
     attainments: List[StudentCLOAttainment]
     clo_plo_mapping: List[Dict[str, Any]]
@@ -32,3 +33,6 @@ class InstitutionalSummaryPayload(BaseModel):
 
     period: Period
     submissions: List[CourseSubmission]
+    program_code: Optional[str] = None
+    course_code: Optional[str] = None
+    instructor_name: Optional[str] = None
