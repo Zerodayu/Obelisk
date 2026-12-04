@@ -28,6 +28,7 @@ import {
 	type TableSpec,
 	layoutForCode,
 } from "@/lib/forms/layouts";
+import { applyManualData } from "@/lib/forms/manual-data";
 import { responsiblePartyLabel } from "@/lib/forms/responsible-party";
 import { roleLabel, type UserRole } from "@/lib/roles";
 import {
@@ -524,7 +525,6 @@ function PdfSection({
 												field.suffix,
 											),
 										)}
-										{field.source ? ` ${pdfSafe(field.source)}` : ""}
 									</Text>
 								</Field>
 							))}
@@ -597,13 +597,15 @@ export function SubmissionPdf({
 	const rawData = isRecord(submission.formData) ? submission.formData : {};
 	const layout = layoutForCode(formType?.code);
 	// NOTE: canonical forms render the same strict layout + derived fields as the filed web view.
+	// NOTE: OBE forms persist editable fields under `__manual`; merge first, then derive.
+	const merged = applyManualData({ ...rawData }, rawData);
 	const data = layout
-		? (applyDerivedFields(formType?.code ?? "", rawData) as Record<
+		? (applyDerivedFields(formType?.code ?? "", merged) as Record<
 				string,
 				unknown
 			>)
-		: rawData;
-	const entries = Object.entries(rawData);
+		: merged;
+	const entries = Object.entries(merged);
 	const preparedAt = submission.submittedAt ?? submission.createdAt;
 	const steps = [...(submission.approvalSteps ?? [])].sort(
 		(a, b) => a.sequenceNo - b.sequenceNo,
