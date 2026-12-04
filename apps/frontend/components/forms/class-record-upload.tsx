@@ -5,6 +5,7 @@ import {
 	AlertCircle,
 	AlertTriangle,
 	CheckCircle2,
+	Download,
 	Info,
 	RotateCcw,
 	Sparkles,
@@ -22,15 +23,12 @@ import {
 	type FileUploadItem,
 } from "@/components/upload/file-upload";
 import { api, isApiError } from "@/lib/api-client";
-<<<<<<< HEAD
 import { setClassSectionContextAtom } from "@/lib/store/atoms/academic";
-=======
 import { refreshScoreBandsAtom } from "@/lib/store/atoms/attainments";
 import {
 	refreshAtRiskAtom,
 	refreshStudentsVsAtRiskAtom,
 } from "@/lib/store/atoms/governance";
->>>>>>> origin/main
 import {
 	type AutoPreviewResponse,
 	completeIngestAtom,
@@ -89,6 +87,24 @@ interface StatusResponse {
 	error?: IngestJobError;
 }
 
+/** Human-readable label for one soft F01 variance. */
+function describeF01Variance(
+	v: import("@/lib/store/atoms/ingest").F01Variance,
+): string {
+	switch (v.kind) {
+		case "clo_added":
+			return `${v.cloCode} added (not in approved F01)`;
+		case "clo_removed":
+			return `${v.cloCode} removed (in approved F01)`;
+		case "clo_changed":
+			return `${v.cloCode} ${v.field} changed: ${v.baseline ?? "—"} → ${v.uploaded ?? "—"}`;
+		case "mapping_added":
+			return `${v.cloCode} → ${v.ploCode} mapping added`;
+		case "mapping_removed":
+			return `${v.cloCode} → ${v.ploCode} mapping removed`;
+	}
+}
+
 /** One count in the review panel's stats grid. */
 function ReviewStat({ label, value }: { label: string; value: number }) {
 	return (
@@ -117,6 +133,7 @@ export function ClassRecordUpload() {
 		mismatches: string[];
 	} | null>(null);
 	const [autoDetecting, setAutoDetecting] = useState(false);
+	const [downloadingTemplate, setDownloadingTemplate] = useState(false);
 	const [autoPreviewData, setAutoPreviewData] =
 		useState<AutoPreviewResponse | null>(null);
 
@@ -132,14 +149,11 @@ export function ClassRecordUpload() {
 	const setFailIngest = useSetAtom(failIngestAtom);
 	const setResetIngest = useSetAtom(resetIngestAtom);
 	const setRefreshHistory = useSetAtom(refreshUploadHistoryAtom);
-<<<<<<< HEAD
 	const setSectionContext = useSetAtom(setClassSectionContextAtom);
-=======
 	const setRefreshAtRisk = useSetAtom(refreshAtRiskAtom);
 	const setRefreshStudentsVsAtRisk = useSetAtom(refreshStudentsVsAtRiskAtom);
 	const setRefreshScoreBands = useSetAtom(refreshScoreBandsAtom);
 	const setRefreshComputationRuns = useSetAtom(refreshComputationRunsAtom);
->>>>>>> origin/main
 
 	useEffect(() => {
 		setIsMounted(true);
@@ -191,6 +205,35 @@ export function ClassRecordUpload() {
 	}, []);
 
 	// Resets the uploaded file so user can pick a different workbook.
+	const handleDownloadTemplate = useCallback(async () => {
+		if (!classSectionId.trim()) return;
+		setDownloadingTemplate(true);
+		try {
+			const { blob, filename } = await api.downloadBlob(
+				`/sections/${classSectionId}/class-record-template`,
+			);
+			const url = URL.createObjectURL(blob);
+			const anchor = document.createElement("a");
+			anchor.href = url;
+			anchor.download = filename ?? "ClassRecord.xlsx";
+			document.body.appendChild(anchor);
+			anchor.click();
+			anchor.remove();
+			setTimeout(() => URL.revokeObjectURL(url), 60_000);
+			toast.success({ title: "Class record template downloaded" });
+		} catch (e) {
+			toastError({
+				title: "Download failed",
+				description:
+					e instanceof Error ? e.message : "Could not download template.",
+				status: isApiError(e) ? e.status : undefined,
+				scope: "class-record-template",
+			});
+		} finally {
+			setDownloadingTemplate(false);
+		}
+	}, [classSectionId]);
+
 	const handleResetFile = useCallback(() => {
 		discardReviewed();
 		setItems([]);
@@ -397,7 +440,9 @@ export function ClassRecordUpload() {
 		}
 	}
 
-	async function startUploadTo(endpoint: "/ingest/upload" | "/ingest/upload-auto") {
+	async function startUploadTo(
+		endpoint: "/ingest/upload" | "/ingest/upload-auto",
+	) {
 		if (!file || !classSectionId.trim()) return;
 
 		setSectionAtUpload(classSectionId.trim());
@@ -531,6 +576,26 @@ export function ClassRecordUpload() {
 			{/* Class section comes from the Academic Context card on the Dashboard. */}
 			{!classSectionId ? <ContextRequired scope="class-section" /> : null}
 
+			{/* Two-way F01: download pre-configured class-record workbook, paste roster, upload back. */}
+			<div className="border-border bg-card flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3">
+				<p className="text-muted-foreground text-xs">
+					Download your pre-configured F01 class record, paste a synthetic
+					roster + scores into <span className="font-medium">RECORD</span>, then
+					upload it back.
+				</p>
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					className="rounded-full"
+					disabled={!classSectionId.trim() || downloadingTemplate || isWorking}
+					onClick={() => void handleDownloadTemplate()}
+				>
+					<Download className="mr-1.5 size-4" />
+					{downloadingTemplate ? "Preparing…" : "Download Class Record (.xlsx)"}
+				</Button>
+			</div>
+
 			{/* File Upload Zone */}
 			<FileUpload
 				accept=".csv,.tsv,.xls,.xlsx"
@@ -557,23 +622,32 @@ export function ClassRecordUpload() {
 							</p>
 							<p className="text-muted-foreground text-xs">
 								{[
-									autoPreviewData.setup_automation_summary
-										?.detected_course_code ??
-										autoPreviewData.setup?.course_code,
-									autoPreviewData.setup?.course_title,
-									autoPreviewData.setup_automation_summary
-										?.detected_section ??
+									[
+										autoPreviewData.setup_automation_summary
+											?.detected_course_code ??
+											autoPreviewData.setup?.course_code,
+										autoPreviewData.setup_automation_summary
+											?.detected_course_title ??
+											autoPreviewData.setup?.course_title,
+									]
+										.filter(Boolean)
+										.join(" — "),
+									autoPreviewData.setup_automation_summary?.detected_section ??
 										autoPreviewData.section?.code,
-									autoPreviewData.setup_automation_summary
-										?.detected_program ??
+									autoPreviewData.setup_automation_summary?.detected_program ??
 										autoPreviewData.section?.program,
-									autoPreviewData.setup?.term ??
-										autoPreviewData.header.term,
-									autoPreviewData.setup?.faculty_name ??
-										autoPreviewData.header.instructor,
+									autoPreviewData.setup?.term ?? autoPreviewData.header.term,
 								]
 									.filter(Boolean)
 									.join(" · ") || "No SETUP metadata detected"}
+							</p>
+							<p className="text-muted-foreground text-xs">
+								Instructor:{" "}
+								{autoPreviewData.setup_automation_summary
+									?.detected_instructor_name ??
+									autoPreviewData.setup?.faculty_name ??
+									autoPreviewData.header.instructor ??
+									"—"}
 							</p>
 						</div>
 
@@ -633,12 +707,8 @@ export function ClassRecordUpload() {
 									{autoPreviewData.setup_clos.map((clo) => (
 										<tr key={clo.clo_code}>
 											<td className="px-3 py-2 font-medium">{clo.clo_code}</td>
-											<td className="px-3 py-2">
-												{clo.clo_statement || "—"}
-											</td>
-											<td className="px-3 py-2">
-												{clo.blooms_level || "—"}
-											</td>
+											<td className="px-3 py-2">{clo.clo_statement || "—"}</td>
+											<td className="px-3 py-2">{clo.blooms_level || "—"}</td>
 											<td className="px-3 py-2">
 												{clo.mapped_plos.length > 0
 													? clo.mapped_plos.join(", ")
@@ -806,7 +876,6 @@ export function ClassRecordUpload() {
 						</ul>
 					)}
 
-<<<<<<< HEAD
 					{preview.setup_automation_summary && (
 						<p className="text-primary text-xs font-medium">
 							SETUP Auto-Mapping: {preview.setup_automation_summary.clo_count}{" "}
@@ -816,16 +885,47 @@ export function ClassRecordUpload() {
 						</p>
 					)}
 
-					{preview.unmatchedClos.length > 0 && (
-=======
 					{preview.newClos.length > 0 && (
->>>>>>> origin/main
 						<p className="text-muted-foreground text-xs">
 							New CLO codes (created on save):{" "}
 							{preview.newClos
 								.map((c) => `${c.cloCode} (${c.rows})`)
 								.join(", ")}
 						</p>
+					)}
+
+					{/* Non-blocking amber banner — minor spelling / middle-initial mismatches; Save stays enabled. */}
+					{(preview.identity_warnings?.length ?? 0) > 0 && (
+						<div className="border-warning/30 bg-warning/10 dark:bg-warning/20 rounded-lg border p-3 text-xs">
+							<p className="font-semibold">
+								Matched {preview.identity_warnings!.length} student(s) by
+								Student ID with minor name spelling/initial differences between
+								Direct CLO and Indirect CLO.
+							</p>
+							<ul className="mt-1 list-disc space-y-0.5 pl-4">
+								{preview.identity_warnings!.map((w, idx) => (
+									<li key={idx}>
+										<span className="font-medium">{w.student_id}</span>: &ldquo;
+										{w.direct_name}&rdquo; vs &ldquo;{w.indirect_name}&rdquo;
+									</li>
+								))}
+							</ul>
+						</div>
+					)}
+
+					{/* Soft F01 variance flags vs stored Prisma F01 baseline — Program Chair review/approval. */}
+					{(preview.f01Variances?.length ?? 0) > 0 && (
+						<div className="border-warning/30 bg-warning/10 dark:bg-warning/20 rounded-lg border p-3 text-xs">
+							<p className="font-semibold">
+								F01 variance ({preview.f01Variances!.length}) — flagged for
+								Program Chair review/approval
+							</p>
+							<ul className="mt-1 list-disc space-y-0.5 pl-4">
+								{preview.f01Variances!.map((v, idx) => (
+									<li key={idx}>{describeF01Variance(v)}</li>
+								))}
+							</ul>
+						</div>
 					)}
 
 					<div className="flex justify-end gap-2">

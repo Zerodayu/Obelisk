@@ -228,6 +228,42 @@ export const api = {
 	/** Special-purpose multipart file upload. */
 	upload,
 
+	/** GET a binary resource (e.g. .xlsx) as a Blob + server filename, with credentials. */
+	async downloadBlob(
+		path: string,
+		opts: Omit<RequestOptions, "method" | "body"> = {},
+	): Promise<{ blob: Blob; filename: string | null }> {
+		const { credentials = true, signal } = opts;
+		const url = new URL(`${API_ROOT}${path}`);
+		let res: Response;
+		try {
+			res = await fetch(url, {
+				method: "GET",
+				credentials: credentials ? "include" : "omit",
+				signal,
+				cache: "no-store",
+			});
+		} catch (e) {
+			const message = e instanceof Error ? e.message : String(e);
+			throw new ApiError(message, { status: undefined });
+		}
+		if (!res.ok) {
+			let payload: ApiErrorPayload | undefined;
+			try {
+				payload = (await res.json()) as ApiErrorPayload;
+			} catch {
+				payload = undefined;
+			}
+			const message =
+				payload?.message ?? payload?.error ?? `Request failed (${res.status})`;
+			throw new ApiError(message, { status: res.status, payload });
+		}
+		// NOTE: server-provided Content-Disposition filename wins.
+		const disposition = res.headers.get("Content-Disposition") ?? "";
+		const match = disposition.match(/filename="?([^";]+)"?/i);
+		return { blob: await res.blob(), filename: match?.[1] ?? null };
+	},
+
 	me: () => request<MeResponse>("/auth/me"),
 };
 

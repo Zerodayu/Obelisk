@@ -15,6 +15,7 @@ import { periodicPlugin } from "./v1/periodic/controller";
 import { planPlugin } from "./v1/plan/controller";
 import { reportsPlugin } from "./v1/reports/controller";
 import { rollupPlugin } from "./v1/rollup/controller";
+import { sectionsPlugin } from "./v1/sections/controller";
 
 export const apiRoutesV1 = new Elysia({ prefix: "api/v1" })
 	.use(authPlugin)
@@ -29,6 +30,7 @@ export const apiRoutesV1 = new Elysia({ prefix: "api/v1" })
 	.use(checkPlugin)
 	.use(periodicPlugin)
 	.use(reportsPlugin)
+	.use(sectionsPlugin)
 	.use(atRiskPlugin)
 	.use(auditPlugin)
 	.use(aiPlugin);
