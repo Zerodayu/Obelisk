@@ -76,11 +76,38 @@ export interface SetupCloDefinition {
 
 export interface SetupAutomationSummary {
 	detected_course_code?: string | null;
+	detected_course_title?: string | null;
 	detected_section?: string | null;
 	detected_program?: string | null;
+	detected_instructor_name?: string | null;
 	clo_count: number;
 	auto_mapped_plo_pairs_count: number;
 }
+
+/** Non-blocking `identity_warnings` — same Student ID, name variation across sheets. */
+export interface IdentityWarning {
+	student_id: string;
+	direct_name: string;
+	indirect_name: string;
+	direct_row?: number;
+	indirect_row?: number;
+	warning_type?: string;
+	message?: string;
+}
+
+/** One soft F01 variance vs stored Prisma baseline — for Program Chair review/approval. */
+export type F01Variance =
+	| { kind: "clo_added"; cloCode: string }
+	| { kind: "clo_removed"; cloCode: string }
+	| {
+			kind: "clo_changed";
+			cloCode: string;
+			field: "clo_statement" | "blooms_level" | "target_pct";
+			baseline: string | number | null;
+			uploaded: string | number | null;
+	  }
+	| { kind: "mapping_added"; cloCode: string; ploCode: string }
+	| { kind: "mapping_removed"; cloCode: string; ploCode: string };
 
 export interface AutoPreviewResponse {
 	status: string;
@@ -111,6 +138,8 @@ export interface AutoPreviewResponse {
 	setup_clos: SetupCloDefinition[];
 	clo_plo_mapping: SetupCloMappingEntry[];
 	setup_automation_summary: SetupAutomationSummary | null;
+	identity_warnings?: IdentityWarning[];
+	f01Variances?: F01Variance[];
 	matchedSection: {
 		id: string;
 		sectionCode: string;
@@ -134,8 +163,10 @@ export interface UploadPreview {
 		program?: string | null;
 	} | null;
 	setup_automation_summary?: SetupAutomationSummary | null;
-	setup_clos?: SetupCloDefinition[];
+	setup_clos?: SetupCloDefinition[] | null;
 	clo_plo_mapping?: SetupCloMappingEntry[];
+	identity_warnings?: IdentityWarning[];
+	f01Variances?: F01Variance[];
 }
 
 /** Mirrors the backend `UploadRecord` JSON contract from `GET /ingest/history`. */

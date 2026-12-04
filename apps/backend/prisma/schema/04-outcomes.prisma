@@ -3,6 +3,9 @@ model Clo {
   courseId    String @map("course_id")
   code        String
   description String
+  // NOTE: F01 curriculum-map fields — null falls back to no Bloom's level / 70.00 target.
+  bloomsLevel       String?  @map("blooms_level")
+  targetAttainmentPct Decimal? @map("target_attainment_pct") @db.Decimal(5, 2)
 
   course          Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
   cloToPloMaps    CloToPloMap[]

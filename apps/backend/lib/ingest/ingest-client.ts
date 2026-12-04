@@ -56,10 +56,23 @@ export interface SetupCloDefinition {
 
 export interface SetupAutomationSummary {
 	detected_course_code?: string | null;
+	detected_course_title?: string | null;
 	detected_section?: string | null;
 	detected_program?: string | null;
+	detected_instructor_name?: string | null;
 	clo_count: number;
 	auto_mapped_plo_pairs_count: number;
+}
+
+/** Non-blocking `identity_warnings` — same Student ID, name variation across sheets. */
+export interface IdentityWarning {
+	student_id: string;
+	direct_name: string;
+	indirect_name: string;
+	direct_row?: number;
+	indirect_row?: number;
+	warning_type?: string;
+	message?: string;
 }
 
 export interface AutoPreviewResponse {
@@ -72,6 +85,7 @@ export interface AutoPreviewResponse {
 	setup_clos: SetupCloDefinition[];
 	clo_plo_mapping: SetupCloMappingEntry[];
 	setup_automation_summary: SetupAutomationSummary | null;
+	identity_warnings?: IdentityWarning[];
 	attainments: Record<string, unknown>[];
 }
 
@@ -85,6 +99,7 @@ export interface EtlLoadedData {
 	setup?: EtlSetupInfo;
 	setup_automation_summary?: SetupAutomationSummary | null;
 	setup_clos?: SetupCloDefinition[] | null;
+	identity_warnings?: IdentityWarning[];
 }
 
 // This is the shape of the 'result' field in a completed job
@@ -123,9 +138,11 @@ export type SummaryPeriod = {
 export interface AnalyticsCourseSubmission {
 	department?: string | null;
 	program?: string | null;
+	program_code?: string | null;
 	avp_group?: string | null;
 	course_code?: string | null;
 	section?: string | null;
+	instructor_name?: string | null;
 	header: Record<string, unknown>;
 	attainments: Record<string, unknown>[];
 	clo_plo_mapping: Record<string, unknown>[];
@@ -134,6 +151,10 @@ export interface AnalyticsCourseSubmission {
 export interface AnalyticsSubmissionsPayload {
 	period: SummaryPeriod;
 	submissions: AnalyticsCourseSubmission[];
+	/** Optional scope filters (case-insensitive, trimmed; intersected with caller scope). */
+	program_code?: string;
+	course_code?: string;
+	instructor_name?: string;
 }
 
 export interface AnalyticsMappedCloSummary {
@@ -147,18 +168,23 @@ export interface AnalyticsPloSummary {
 	plo_completeness_pct: number;
 	plo_rule3_met: boolean;
 	mapped_clos: AnalyticsMappedCloSummary[];
+	clo_attainment_rate_pct?: number;
 }
 
 export interface AnalyticsCloSummary {
 	mean_attainment_pct: number;
 	record_count: number;
 	rule1_met: boolean;
+	attaining_students_count?: number;
+	assessed_students_count?: number;
+	clo_attainment_rate_pct?: number;
 }
 
 export interface AnalyticsLevelSummary {
 	total_attainment_records: number;
 	clos: Record<string, AnalyticsCloSummary>;
 	plos: Record<string, AnalyticsPloSummary>;
+	clo_attainment_rate_pct?: number;
 }
 
 export interface AnalyticsProgramSummary extends AnalyticsLevelSummary {
@@ -179,6 +205,16 @@ export interface AnalyticsSummaryResponse {
 	program_summary: Record<string, AnalyticsProgramSummary>;
 	avp_group_summary: Record<string, AnalyticsLevelSummary>;
 	worst_performing_clos: AnalyticsWorstPerformer[];
+	/** Dr. Murcia's CLO Attainment Rate (% of Students Meeting >=70% Target). */
+	clo_attainment_rate_pct?: number;
+	/** Per-Subject rollup keyed by course_code. */
+	by_course?: Record<string, AnalyticsLevelSummary & Record<string, unknown>>;
+	/** Per-Teacher rollup keyed by instructor_name. */
+	by_instructor?: Record<
+		string,
+		AnalyticsLevelSummary & Record<string, unknown>
+	>;
+	filters?: Record<string, unknown>;
 }
 
 /**
@@ -232,6 +268,10 @@ export interface CqiNarrativePayload {
 	counts?: { enrolled_count?: number; assessed_count?: number };
 	outcomes?: CqiNarrativeOutcome[];
 	cqi_entries?: CqiNarrativeEntry[];
+	/** Optional scope filters. */
+	program_code?: string;
+	course_code?: string;
+	instructor_name?: string;
 }
 
 export interface CqiNarrativeRecommendation {
@@ -392,7 +432,10 @@ export class IngestClient {
 	 * header metadata, CLO definitions, Bloom's levels, and CLO-to-PLO mappings
 	 * without enqueuing a job.
 	 */
-	async autoPreview(file: Blob, filename: string): Promise<AutoPreviewResponse> {
+	async autoPreview(
+		file: Blob,
+		filename: string,
+	): Promise<AutoPreviewResponse> {
 		const form = new FormData();
 		form.append("file", file, filename);
 
@@ -576,7 +619,9 @@ export class IngestClient {
 	 * percentages; the endpoint never recalculates them. Allows up to two LLM
 	 * calls (one validation retry), hence the generous timeout.
 	 */
-	async cqiNarrative(payload: CqiNarrativePayload): Promise<CqiNarrativeResponse> {
+	async cqiNarrative(
+		payload: CqiNarrativePayload,
+	): Promise<CqiNarrativeResponse> {
 		return this.postJson<CqiNarrativeResponse>(
 			payload,
 			"/analytics/cqi-narrative",
@@ -584,6 +629,79 @@ export class IngestClient {
 			45_000,
 		);
 	}
+
+	/**
+	 * Stateless F01-to-Excel class-record template (`POST /etl/generate-template`).
+	 * No student data is sent; returns the raw `.xlsx` bytes + response headers.
+	 */
+	async generateTemplate(payload: GenerateTemplatePayload): Promise<{
+		body: ArrayBuffer;
+		contentType: string;
+		contentDisposition: string | null;
+	}> {
+		const response = await fetch(`${this.baseUrl}/etl/generate-template`, {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				// NOTE: optional caller secret — python-server ignores it when
+				// OBELISK_WEBAPP_SHARED_SECRET is unset.
+				...(env.PYTHON_WEBAPP_SHARED_SECRET
+					? { "X-Webapp-Secret": env.PYTHON_WEBAPP_SHARED_SECRET }
+					: {}),
+			},
+			body: JSON.stringify(payload),
+		});
+
+		if (!response.ok) {
+			try {
+				const errorBody = (await response.json()) as {
+					detail: StructuredError | string;
+				};
+				if (typeof errorBody.detail === "string") {
+					throw new PythonServerError({
+						error_type: "request_validation_error",
+						message: errorBody.detail,
+					});
+				}
+				if (errorBody.detail) {
+					throw new PythonServerError(errorBody.detail);
+				}
+			} catch (e) {
+				if (e instanceof PythonServerError) throw e;
+			}
+			throw new PythonServerError({
+				error_type: "TemplateGenerationFailed",
+				message: `Template generation failed with status ${response.status}`,
+			});
+		}
+
+		return {
+			body: await response.arrayBuffer(),
+			contentType:
+				response.headers.get("Content-Type") ??
+				"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+			contentDisposition: response.headers.get("Content-Disposition"),
+		};
+	}
+}
+
+/** Python `GenerateTemplatePayload` (`extra="forbid"`, `max 10 CLOs`, no student PII). */
+export interface GenerateTemplatePayload {
+	course_code: string;
+	course_title: string;
+	section: string;
+	semester_year: string;
+	instructor_name: string;
+	program: string;
+	clos: GenerateTemplateClo[];
+}
+
+export interface GenerateTemplateClo {
+	clo_code: string;
+	clo_statement: string;
+	blooms_level?: string | null;
+	mapped_plos: string[];
+	target_pct?: number;
 }
 
 export const ingestClient = new IngestClient(env.PYTHON_SERVER_URL);

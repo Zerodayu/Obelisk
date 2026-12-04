@@ -8,6 +8,7 @@ import { assertClassSectionInScope, unitScopeOf } from "@lib/unit-scope";
 import { authPlugin } from "@v1/auth/controller";
 import { Elysia, t } from "elysia";
 
+import { InvalidPloCodeError } from "./f01-variance";
 import {
 	AutoPreviewSchema,
 	CloRawDataSubmissionSchema,
@@ -70,6 +71,14 @@ export const ingestPlugin = new Elysia({
 		}
 		if (error instanceof SectionBindingMismatchError) {
 			return status(400, { error: error.message });
+		}
+		if (error instanceof InvalidPloCodeError) {
+			return status(400, {
+				error: error.message,
+				error_type: "InvalidPloCodeError",
+				invalidPloCodes: error.invalidPloCodes,
+				validPloCodes: error.validPloCodes,
+			});
 		}
 	})
 	.post(

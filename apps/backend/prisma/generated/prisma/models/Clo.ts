@@ -20,8 +20,18 @@ export type CloModel = runtime.Types.Result.DefaultSelection<Prisma.$CloPayload>
 
 export type AggregateClo = {
   _count: CloCountAggregateOutputType | null
+  _avg: CloAvgAggregateOutputType | null
+  _sum: CloSumAggregateOutputType | null
   _min: CloMinAggregateOutputType | null
   _max: CloMaxAggregateOutputType | null
+}
+
+export type CloAvgAggregateOutputType = {
+  targetAttainmentPct: runtime.Decimal | null
+}
+
+export type CloSumAggregateOutputType = {
+  targetAttainmentPct: runtime.Decimal | null
 }
 
 export type CloMinAggregateOutputType = {
@@ -29,6 +39,8 @@ export type CloMinAggregateOutputType = {
   courseId: string | null
   code: string | null
   description: string | null
+  bloomsLevel: string | null
+  targetAttainmentPct: runtime.Decimal | null
 }
 
 export type CloMaxAggregateOutputType = {
@@ -36,6 +48,8 @@ export type CloMaxAggregateOutputType = {
   courseId: string | null
   code: string | null
   description: string | null
+  bloomsLevel: string | null
+  targetAttainmentPct: runtime.Decimal | null
 }
 
 export type CloCountAggregateOutputType = {
@@ -43,15 +57,27 @@ export type CloCountAggregateOutputType = {
   courseId: number
   code: number
   description: number
+  bloomsLevel: number
+  targetAttainmentPct: number
   _all: number
 }
 
+
+export type CloAvgAggregateInputType = {
+  targetAttainmentPct?: true
+}
+
+export type CloSumAggregateInputType = {
+  targetAttainmentPct?: true
+}
 
 export type CloMinAggregateInputType = {
   id?: true
   courseId?: true
   code?: true
   description?: true
+  bloomsLevel?: true
+  targetAttainmentPct?: true
 }
 
 export type CloMaxAggregateInputType = {
@@ -59,6 +85,8 @@ export type CloMaxAggregateInputType = {
   courseId?: true
   code?: true
   description?: true
+  bloomsLevel?: true
+  targetAttainmentPct?: true
 }
 
 export type CloCountAggregateInputType = {
@@ -66,6 +94,8 @@ export type CloCountAggregateInputType = {
   courseId?: true
   code?: true
   description?: true
+  bloomsLevel?: true
+  targetAttainmentPct?: true
   _all?: true
 }
 
@@ -107,6 +137,18 @@ export type CloAggregateArgs<ExtArgs extends runtime.Types.Extensions.InternalAr
   /**
    * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
    * 
+   * Select which fields to average
+  **/
+  _avg?: CloAvgAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
+   * Select which fields to sum
+  **/
+  _sum?: CloSumAggregateInputType
+  /**
+   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+   * 
    * Select which fields to find the minimum value
   **/
   _min?: CloMinAggregateInputType
@@ -137,6 +179,8 @@ export type CloGroupByArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs
   take?: number
   skip?: number
   _count?: CloCountAggregateInputType | true
+  _avg?: CloAvgAggregateInputType
+  _sum?: CloSumAggregateInputType
   _min?: CloMinAggregateInputType
   _max?: CloMaxAggregateInputType
 }
@@ -146,7 +190,11 @@ export type CloGroupByOutputType = {
   courseId: string
   code: string
   description: string
+  bloomsLevel: string | null
+  targetAttainmentPct: runtime.Decimal | null
   _count: CloCountAggregateOutputType | null
+  _avg: CloAvgAggregateOutputType | null
+  _sum: CloSumAggregateOutputType | null
   _min: CloMinAggregateOutputType | null
   _max: CloMaxAggregateOutputType | null
 }
@@ -174,6 +222,8 @@ export type CloWhereInput = {
   courseId?: Prisma.StringFilter<"Clo"> | string
   code?: Prisma.StringFilter<"Clo"> | string
   description?: Prisma.StringFilter<"Clo"> | string
+  bloomsLevel?: Prisma.StringNullableFilter<"Clo"> | string | null
+  targetAttainmentPct?: Prisma.DecimalNullableFilter<"Clo"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   course?: Prisma.XOR<Prisma.CourseScalarRelationFilter, Prisma.CourseWhereInput>
   cloToPloMaps?: Prisma.CloToPloMapListRelationFilter
   assessmentItems?: Prisma.AssessmentItemListRelationFilter
@@ -185,6 +235,8 @@ export type CloOrderByWithRelationInput = {
   courseId?: Prisma.SortOrder
   code?: Prisma.SortOrder
   description?: Prisma.SortOrder
+  bloomsLevel?: Prisma.SortOrderInput | Prisma.SortOrder
+  targetAttainmentPct?: Prisma.SortOrderInput | Prisma.SortOrder
   course?: Prisma.CourseOrderByWithRelationInput
   cloToPloMaps?: Prisma.CloToPloMapOrderByRelationAggregateInput
   assessmentItems?: Prisma.AssessmentItemOrderByRelationAggregateInput
@@ -200,6 +252,8 @@ export type CloWhereUniqueInput = Prisma.AtLeast<{
   courseId?: Prisma.StringFilter<"Clo"> | string
   code?: Prisma.StringFilter<"Clo"> | string
   description?: Prisma.StringFilter<"Clo"> | string
+  bloomsLevel?: Prisma.StringNullableFilter<"Clo"> | string | null
+  targetAttainmentPct?: Prisma.DecimalNullableFilter<"Clo"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   course?: Prisma.XOR<Prisma.CourseScalarRelationFilter, Prisma.CourseWhereInput>
   cloToPloMaps?: Prisma.CloToPloMapListRelationFilter
   assessmentItems?: Prisma.AssessmentItemListRelationFilter
@@ -211,9 +265,13 @@ export type CloOrderByWithAggregationInput = {
   courseId?: Prisma.SortOrder
   code?: Prisma.SortOrder
   description?: Prisma.SortOrder
+  bloomsLevel?: Prisma.SortOrderInput | Prisma.SortOrder
+  targetAttainmentPct?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.CloCountOrderByAggregateInput
+  _avg?: Prisma.CloAvgOrderByAggregateInput
   _max?: Prisma.CloMaxOrderByAggregateInput
   _min?: Prisma.CloMinOrderByAggregateInput
+  _sum?: Prisma.CloSumOrderByAggregateInput
 }
 
 export type CloScalarWhereWithAggregatesInput = {
@@ -224,12 +282,16 @@ export type CloScalarWhereWithAggregatesInput = {
   courseId?: Prisma.StringWithAggregatesFilter<"Clo"> | string
   code?: Prisma.StringWithAggregatesFilter<"Clo"> | string
   description?: Prisma.StringWithAggregatesFilter<"Clo"> | string
+  bloomsLevel?: Prisma.StringNullableWithAggregatesFilter<"Clo"> | string | null
+  targetAttainmentPct?: Prisma.DecimalNullableWithAggregatesFilter<"Clo"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
 }
 
 export type CloCreateInput = {
   id: string
   code: string
   description: string
+  bloomsLevel?: string | null
+  targetAttainmentPct?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   course: Prisma.CourseCreateNestedOneWithoutClosInput
   cloToPloMaps?: Prisma.CloToPloMapCreateNestedManyWithoutCloInput
   assessmentItems?: Prisma.AssessmentItemCreateNestedManyWithoutCloInput
@@ -241,6 +303,8 @@ export type CloUncheckedCreateInput = {
   courseId: string
   code: string
   description: string
+  bloomsLevel?: string | null
+  targetAttainmentPct?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   cloToPloMaps?: Prisma.CloToPloMapUncheckedCreateNestedManyWithoutCloInput
   assessmentItems?: Prisma.AssessmentItemUncheckedCreateNestedManyWithoutCloInput
   cloAttainments?: Prisma.CloAttainmentUncheckedCreateNestedManyWithoutCloInput
@@ -250,6 +314,8 @@ export type CloUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.StringFieldUpdateOperationsInput | string
+  bloomsLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetAttainmentPct?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   course?: Prisma.CourseUpdateOneRequiredWithoutClosNestedInput
   cloToPloMaps?: Prisma.CloToPloMapUpdateManyWithoutCloNestedInput
   assessmentItems?: Prisma.AssessmentItemUpdateManyWithoutCloNestedInput
@@ -261,6 +327,8 @@ export type CloUncheckedUpdateInput = {
   courseId?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.StringFieldUpdateOperationsInput | string
+  bloomsLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetAttainmentPct?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   cloToPloMaps?: Prisma.CloToPloMapUncheckedUpdateManyWithoutCloNestedInput
   assessmentItems?: Prisma.AssessmentItemUncheckedUpdateManyWithoutCloNestedInput
   cloAttainments?: Prisma.CloAttainmentUncheckedUpdateManyWithoutCloNestedInput
@@ -271,12 +339,16 @@ export type CloCreateManyInput = {
   courseId: string
   code: string
   description: string
+  bloomsLevel?: string | null
+  targetAttainmentPct?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
 }
 
 export type CloUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.StringFieldUpdateOperationsInput | string
+  bloomsLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetAttainmentPct?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
 }
 
 export type CloUncheckedUpdateManyInput = {
@@ -284,6 +356,8 @@ export type CloUncheckedUpdateManyInput = {
   courseId?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.StringFieldUpdateOperationsInput | string
+  bloomsLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetAttainmentPct?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
 }
 
 export type CloListRelationFilter = {
@@ -306,6 +380,12 @@ export type CloCountOrderByAggregateInput = {
   courseId?: Prisma.SortOrder
   code?: Prisma.SortOrder
   description?: Prisma.SortOrder
+  bloomsLevel?: Prisma.SortOrder
+  targetAttainmentPct?: Prisma.SortOrder
+}
+
+export type CloAvgOrderByAggregateInput = {
+  targetAttainmentPct?: Prisma.SortOrder
 }
 
 export type CloMaxOrderByAggregateInput = {
@@ -313,6 +393,8 @@ export type CloMaxOrderByAggregateInput = {
   courseId?: Prisma.SortOrder
   code?: Prisma.SortOrder
   description?: Prisma.SortOrder
+  bloomsLevel?: Prisma.SortOrder
+  targetAttainmentPct?: Prisma.SortOrder
 }
 
 export type CloMinOrderByAggregateInput = {
@@ -320,6 +402,12 @@ export type CloMinOrderByAggregateInput = {
   courseId?: Prisma.SortOrder
   code?: Prisma.SortOrder
   description?: Prisma.SortOrder
+  bloomsLevel?: Prisma.SortOrder
+  targetAttainmentPct?: Prisma.SortOrder
+}
+
+export type CloSumOrderByAggregateInput = {
+  targetAttainmentPct?: Prisma.SortOrder
 }
 
 export type CloScalarRelationFilter = {
@@ -415,6 +503,8 @@ export type CloCreateWithoutCourseInput = {
   id: string
   code: string
   description: string
+  bloomsLevel?: string | null
+  targetAttainmentPct?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   cloToPloMaps?: Prisma.CloToPloMapCreateNestedManyWithoutCloInput
   assessmentItems?: Prisma.AssessmentItemCreateNestedManyWithoutCloInput
   cloAttainments?: Prisma.CloAttainmentCreateNestedManyWithoutCloInput
@@ -424,6 +514,8 @@ export type CloUncheckedCreateWithoutCourseInput = {
   id: string
   code: string
   description: string
+  bloomsLevel?: string | null
+  targetAttainmentPct?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   cloToPloMaps?: Prisma.CloToPloMapUncheckedCreateNestedManyWithoutCloInput
   assessmentItems?: Prisma.AssessmentItemUncheckedCreateNestedManyWithoutCloInput
   cloAttainments?: Prisma.CloAttainmentUncheckedCreateNestedManyWithoutCloInput
@@ -463,12 +555,16 @@ export type CloScalarWhereInput = {
   courseId?: Prisma.StringFilter<"Clo"> | string
   code?: Prisma.StringFilter<"Clo"> | string
   description?: Prisma.StringFilter<"Clo"> | string
+  bloomsLevel?: Prisma.StringNullableFilter<"Clo"> | string | null
+  targetAttainmentPct?: Prisma.DecimalNullableFilter<"Clo"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
 }
 
 export type CloCreateWithoutCloToPloMapsInput = {
   id: string
   code: string
   description: string
+  bloomsLevel?: string | null
+  targetAttainmentPct?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   course: Prisma.CourseCreateNestedOneWithoutClosInput
   assessmentItems?: Prisma.AssessmentItemCreateNestedManyWithoutCloInput
   cloAttainments?: Prisma.CloAttainmentCreateNestedManyWithoutCloInput
@@ -479,6 +575,8 @@ export type CloUncheckedCreateWithoutCloToPloMapsInput = {
   courseId: string
   code: string
   description: string
+  bloomsLevel?: string | null
+  targetAttainmentPct?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   assessmentItems?: Prisma.AssessmentItemUncheckedCreateNestedManyWithoutCloInput
   cloAttainments?: Prisma.CloAttainmentUncheckedCreateNestedManyWithoutCloInput
 }
@@ -503,6 +601,8 @@ export type CloUpdateWithoutCloToPloMapsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.StringFieldUpdateOperationsInput | string
+  bloomsLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetAttainmentPct?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   course?: Prisma.CourseUpdateOneRequiredWithoutClosNestedInput
   assessmentItems?: Prisma.AssessmentItemUpdateManyWithoutCloNestedInput
   cloAttainments?: Prisma.CloAttainmentUpdateManyWithoutCloNestedInput
@@ -513,6 +613,8 @@ export type CloUncheckedUpdateWithoutCloToPloMapsInput = {
   courseId?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.StringFieldUpdateOperationsInput | string
+  bloomsLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetAttainmentPct?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   assessmentItems?: Prisma.AssessmentItemUncheckedUpdateManyWithoutCloNestedInput
   cloAttainments?: Prisma.CloAttainmentUncheckedUpdateManyWithoutCloNestedInput
 }
@@ -521,6 +623,8 @@ export type CloCreateWithoutAssessmentItemsInput = {
   id: string
   code: string
   description: string
+  bloomsLevel?: string | null
+  targetAttainmentPct?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   course: Prisma.CourseCreateNestedOneWithoutClosInput
   cloToPloMaps?: Prisma.CloToPloMapCreateNestedManyWithoutCloInput
   cloAttainments?: Prisma.CloAttainmentCreateNestedManyWithoutCloInput
@@ -531,6 +635,8 @@ export type CloUncheckedCreateWithoutAssessmentItemsInput = {
   courseId: string
   code: string
   description: string
+  bloomsLevel?: string | null
+  targetAttainmentPct?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   cloToPloMaps?: Prisma.CloToPloMapUncheckedCreateNestedManyWithoutCloInput
   cloAttainments?: Prisma.CloAttainmentUncheckedCreateNestedManyWithoutCloInput
 }
@@ -555,6 +661,8 @@ export type CloUpdateWithoutAssessmentItemsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.StringFieldUpdateOperationsInput | string
+  bloomsLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetAttainmentPct?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   course?: Prisma.CourseUpdateOneRequiredWithoutClosNestedInput
   cloToPloMaps?: Prisma.CloToPloMapUpdateManyWithoutCloNestedInput
   cloAttainments?: Prisma.CloAttainmentUpdateManyWithoutCloNestedInput
@@ -565,6 +673,8 @@ export type CloUncheckedUpdateWithoutAssessmentItemsInput = {
   courseId?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.StringFieldUpdateOperationsInput | string
+  bloomsLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetAttainmentPct?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   cloToPloMaps?: Prisma.CloToPloMapUncheckedUpdateManyWithoutCloNestedInput
   cloAttainments?: Prisma.CloAttainmentUncheckedUpdateManyWithoutCloNestedInput
 }
@@ -573,6 +683,8 @@ export type CloCreateWithoutCloAttainmentsInput = {
   id: string
   code: string
   description: string
+  bloomsLevel?: string | null
+  targetAttainmentPct?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   course: Prisma.CourseCreateNestedOneWithoutClosInput
   cloToPloMaps?: Prisma.CloToPloMapCreateNestedManyWithoutCloInput
   assessmentItems?: Prisma.AssessmentItemCreateNestedManyWithoutCloInput
@@ -583,6 +695,8 @@ export type CloUncheckedCreateWithoutCloAttainmentsInput = {
   courseId: string
   code: string
   description: string
+  bloomsLevel?: string | null
+  targetAttainmentPct?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   cloToPloMaps?: Prisma.CloToPloMapUncheckedCreateNestedManyWithoutCloInput
   assessmentItems?: Prisma.AssessmentItemUncheckedCreateNestedManyWithoutCloInput
 }
@@ -607,6 +721,8 @@ export type CloUpdateWithoutCloAttainmentsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.StringFieldUpdateOperationsInput | string
+  bloomsLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetAttainmentPct?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   course?: Prisma.CourseUpdateOneRequiredWithoutClosNestedInput
   cloToPloMaps?: Prisma.CloToPloMapUpdateManyWithoutCloNestedInput
   assessmentItems?: Prisma.AssessmentItemUpdateManyWithoutCloNestedInput
@@ -617,6 +733,8 @@ export type CloUncheckedUpdateWithoutCloAttainmentsInput = {
   courseId?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.StringFieldUpdateOperationsInput | string
+  bloomsLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetAttainmentPct?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   cloToPloMaps?: Prisma.CloToPloMapUncheckedUpdateManyWithoutCloNestedInput
   assessmentItems?: Prisma.AssessmentItemUncheckedUpdateManyWithoutCloNestedInput
 }
@@ -625,12 +743,16 @@ export type CloCreateManyCourseInput = {
   id: string
   code: string
   description: string
+  bloomsLevel?: string | null
+  targetAttainmentPct?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
 }
 
 export type CloUpdateWithoutCourseInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.StringFieldUpdateOperationsInput | string
+  bloomsLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetAttainmentPct?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   cloToPloMaps?: Prisma.CloToPloMapUpdateManyWithoutCloNestedInput
   assessmentItems?: Prisma.AssessmentItemUpdateManyWithoutCloNestedInput
   cloAttainments?: Prisma.CloAttainmentUpdateManyWithoutCloNestedInput
@@ -640,6 +762,8 @@ export type CloUncheckedUpdateWithoutCourseInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.StringFieldUpdateOperationsInput | string
+  bloomsLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetAttainmentPct?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   cloToPloMaps?: Prisma.CloToPloMapUncheckedUpdateManyWithoutCloNestedInput
   assessmentItems?: Prisma.AssessmentItemUncheckedUpdateManyWithoutCloNestedInput
   cloAttainments?: Prisma.CloAttainmentUncheckedUpdateManyWithoutCloNestedInput
@@ -649,6 +773,8 @@ export type CloUncheckedUpdateManyWithoutCourseInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   code?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.StringFieldUpdateOperationsInput | string
+  bloomsLevel?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  targetAttainmentPct?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
 }
 
 
@@ -705,6 +831,8 @@ export type CloSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = ru
   courseId?: boolean
   code?: boolean
   description?: boolean
+  bloomsLevel?: boolean
+  targetAttainmentPct?: boolean
   course?: boolean | Prisma.CourseDefaultArgs<ExtArgs>
   cloToPloMaps?: boolean | Prisma.Clo$cloToPloMapsArgs<ExtArgs>
   assessmentItems?: boolean | Prisma.Clo$assessmentItemsArgs<ExtArgs>
@@ -717,6 +845,8 @@ export type CloSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extension
   courseId?: boolean
   code?: boolean
   description?: boolean
+  bloomsLevel?: boolean
+  targetAttainmentPct?: boolean
   course?: boolean | Prisma.CourseDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["clo"]>
 
@@ -725,6 +855,8 @@ export type CloSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extension
   courseId?: boolean
   code?: boolean
   description?: boolean
+  bloomsLevel?: boolean
+  targetAttainmentPct?: boolean
   course?: boolean | Prisma.CourseDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["clo"]>
 
@@ -733,9 +865,11 @@ export type CloSelectScalar = {
   courseId?: boolean
   code?: boolean
   description?: boolean
+  bloomsLevel?: boolean
+  targetAttainmentPct?: boolean
 }
 
-export type CloOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "courseId" | "code" | "description", ExtArgs["result"]["clo"]>
+export type CloOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "courseId" | "code" | "description" | "bloomsLevel" | "targetAttainmentPct", ExtArgs["result"]["clo"]>
 export type CloInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   course?: boolean | Prisma.CourseDefaultArgs<ExtArgs>
   cloToPloMaps?: boolean | Prisma.Clo$cloToPloMapsArgs<ExtArgs>
@@ -763,6 +897,8 @@ export type $CloPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
     courseId: string
     code: string
     description: string
+    bloomsLevel: string | null
+    targetAttainmentPct: runtime.Decimal | null
   }, ExtArgs["result"]["clo"]>
   composites: {}
 }
@@ -1194,6 +1330,8 @@ export interface CloFieldRefs {
   readonly courseId: Prisma.FieldRef<"Clo", 'String'>
   readonly code: Prisma.FieldRef<"Clo", 'String'>
   readonly description: Prisma.FieldRef<"Clo", 'String'>
+  readonly bloomsLevel: Prisma.FieldRef<"Clo", 'String'>
+  readonly targetAttainmentPct: Prisma.FieldRef<"Clo", 'Decimal'>
 }
     
 

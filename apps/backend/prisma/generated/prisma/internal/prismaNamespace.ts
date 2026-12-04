@@ -4358,7 +4358,9 @@ export const CloScalarFieldEnum = {
   id: 'id',
   courseId: 'courseId',
   code: 'code',
-  description: 'description'
+  description: 'description',
+  bloomsLevel: 'bloomsLevel',
+  targetAttainmentPct: 'targetAttainmentPct'
 } as const
 
 export type CloScalarFieldEnum = (typeof CloScalarFieldEnum)[keyof typeof CloScalarFieldEnum]

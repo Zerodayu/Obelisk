@@ -8,6 +8,7 @@ import type {
 	EtlSectionExtractionStatus,
 	EtlSectionInfo,
 	EtlSetupInfo,
+	IdentityWarning,
 	SetupAutomationSummary,
 	SetupCloDefinition,
 	SetupCloMappingEntry,
@@ -23,6 +24,13 @@ import { cloAttainmentUnitWhere, type UnitScope } from "@lib/unit-scope";
 import type { Prisma, UploadRecord } from "@prisma/generated/prisma/client";
 import { submissionService } from "@v1/forms/service";
 
+import {
+	type F01Variance,
+	InvalidPloCodeError,
+	compareF01,
+	type BaselineClo,
+	mappingPairs,
+} from "./f01-variance";
 import {
 	compareSectionToWorkbook,
 	type SectionComparisonResult,
@@ -100,6 +108,10 @@ export type PersistenceSummary = {
 	atRiskFlagsCreated: number;
 	cloMatchFailures: { cloCode: string; studentName: string; reason: string }[];
 	verification?: SectionComparisonResult;
+	/** Soft F01 variances vs stored baseline — for Program Chair review/approval. */
+	f01Variances?: F01Variance[];
+	/** `CloToPloMap` rows upserted from `loaded.clo_plo_mapping`. */
+	cloPloMapsUpserted?: number;
 };
 
 /**
@@ -117,6 +129,10 @@ export interface UploadPreview {
 	setup_automation_summary?: SetupAutomationSummary | null;
 	setup_clos?: SetupCloDefinition[] | null;
 	clo_plo_mapping?: SetupCloMappingEntry[];
+	/** Non-blocking name-variation warnings — `student_id` stays the join key. */
+	identity_warnings?: IdentityWarning[];
+	/** Soft F01 variances vs stored baseline — for Program Chair review/approval. */
+	f01Variances?: F01Variance[];
 }
 
 export type AttainmentRosterRow = {
@@ -279,6 +295,17 @@ export class AttainmentService {
 			);
 		}
 
+		// NOTE: F01 check before any write — invalid PLOs hard-reject; variances are soft.
+		const f01Variances = await this.checkF01(
+			programId,
+			courseId,
+			etlLoadedData.setup_clos,
+			etlLoadedData.clo_plo_mapping as
+				| SetupCloMappingEntry[]
+				| null
+				| undefined,
+		);
+
 		const summary: PersistenceSummary = {
 			computationRunId: "",
 			studentsProcessed: 0,
@@ -287,11 +314,14 @@ export class AttainmentService {
 			atRiskFlagsCreated: 0,
 			cloMatchFailures: [],
 			verification,
+			f01Variances,
+			cloPloMapsUpserted: 0,
 		};
 
 		const snapshotWithVerification = {
 			...etlLoadedData,
 			verification,
+			f01Variances,
 		};
 
 		const computationRun = await prisma.computationRun.create({
@@ -424,7 +454,160 @@ export class AttainmentService {
 			}
 		}
 
+		// NOTE: F01 — apply uploaded CLO fields, then auto-upsert CloToPloMap from loaded.clo_plo_mapping.
+		if (Array.isArray(etlLoadedData.setup_clos)) {
+			await this.applySetupClos(courseId, etlLoadedData.setup_clos);
+		}
+		// NOTE: auto-upsert only for F01-synced (etl_auto) jobs carrying a CLO master list.
+		summary.cloPloMapsUpserted = Array.isArray(etlLoadedData.setup_clos)
+			? await this.upsertCloPloMappings(
+					programId,
+					courseId,
+					etlLoadedData.clo_plo_mapping as
+						| SetupCloMappingEntry[]
+						| null
+						| undefined,
+				)
+			: 0;
+
 		return summary;
+	}
+
+	/**
+	 * F01 variance check: compare uploaded `setup_clos` + `clo_plo_mapping`
+	 * against stored Prisma baseline; hard-reject PLO codes not in the program.
+	 */
+	async checkF01(
+		programId: string,
+		courseId: string,
+		setupClos: SetupCloDefinition[] | null | undefined,
+		mapping: SetupCloMappingEntry[] | null | undefined,
+	): Promise<F01Variance[]> {
+		const hasSetup = Array.isArray(setupClos) && setupClos.length > 0;
+		const hasMapping = Array.isArray(mapping) && mapping.length > 0;
+		// NOTE: only F01-synced (etl_auto) workbooks carrying a CLO master list are checked.
+		if (!hasSetup) return [];
+
+		const [clos, plos] = await Promise.all([
+			prisma.clo.findMany({
+				where: { courseId },
+				include: {
+					cloToPloMaps: { include: { plo: { select: { code: true } } } },
+				},
+			}),
+			prisma.plo.findMany({ where: { programId }, select: { code: true } }),
+		]);
+
+		const baselineClos: BaselineClo[] = clos.map((clo) => ({
+			code: clo.code,
+			description: clo.description,
+			bloomsLevel: clo.bloomsLevel ?? null,
+			targetAttainmentPct:
+				clo.targetAttainmentPct == null
+					? null
+					: Number(clo.targetAttainmentPct),
+			mappedPlos: clo.cloToPloMaps.map((map) => map.plo.code),
+		}));
+		const validPloCodes = plos.map((plo) => plo.code);
+
+		const { f01Variances, invalidPloCodes } = compareF01(
+			setupClos,
+			mapping,
+			baselineClos,
+			validPloCodes,
+		);
+
+		if (invalidPloCodes.length > 0) {
+			throw new InvalidPloCodeError(invalidPloCodes, [...validPloCodes].sort());
+		}
+
+		return f01Variances;
+	}
+
+	/** Apply uploaded F01 CLO fields (statement / Bloom's / target) onto stored Clos. */
+	private async applySetupClos(
+		courseId: string,
+		setupClos: SetupCloDefinition[],
+	): Promise<void> {
+		for (const clo of setupClos) {
+			const code = (clo.clo_code ?? "").trim();
+			if (!code) continue;
+			await prisma.clo.upsert({
+				where: { courseId_code: { courseId, code } },
+				create: {
+					id: crypto.randomUUID(),
+					courseId,
+					code,
+					description: clo.clo_statement?.trim() || "(no description)",
+					bloomsLevel: clo.blooms_level ?? null,
+					targetAttainmentPct: clo.target_pct == null ? null : clo.target_pct,
+				},
+				update: {
+					...(clo.clo_statement?.trim()
+						? { description: clo.clo_statement.trim() }
+						: {}),
+					bloomsLevel: clo.blooms_level ?? null,
+					...(clo.target_pct == null
+						? {}
+						: { targetAttainmentPct: clo.target_pct }),
+				},
+			});
+		}
+	}
+
+	/** Auto-upsert `CloToPloMap` rows from `loaded.clo_plo_mapping`. Returns rows upserted. */
+	private async upsertCloPloMappings(
+		programId: string,
+		courseId: string,
+		mapping: SetupCloMappingEntry[] | null | undefined,
+	): Promise<number> {
+		const pairs = mappingPairs(mapping);
+		if (pairs.length === 0) return 0;
+
+		const plos = await prisma.plo.findMany({
+			where: { programId },
+			select: { id: true, code: true },
+		});
+		const ploByCode = new Map(
+			plos.map((plo) => [plo.code.trim().toUpperCase(), plo.id]),
+		);
+		const weights = new Map(
+			(mapping ?? []).map((entry) => [
+				`${(entry.clo_code ?? "").trim().toUpperCase()}|${(entry.plo_code ?? "").trim().toUpperCase()}`,
+				typeof entry.correlation_strength === "number" &&
+				Number.isFinite(entry.correlation_strength)
+					? entry.correlation_strength
+					: 1,
+			]),
+		);
+
+		let upserted = 0;
+		for (const { cloCode, ploCode } of pairs) {
+			const ploId = ploByCode.get(ploCode.trim().toUpperCase());
+			if (!ploId) continue; // NOTE: invalid PLOs already rejected in checkF01.
+			const clo = await prisma.clo.upsert({
+				where: { courseId_code: { courseId, code: cloCode } },
+				create: {
+					id: crypto.randomUUID(),
+					courseId,
+					code: cloCode,
+					description: "(no description)",
+				},
+				update: {},
+				select: { id: true },
+			});
+			const weight =
+				weights.get(
+					`${cloCode.trim().toUpperCase()}|${ploCode.trim().toUpperCase()}`,
+				) ?? 1;
+			await prisma.cloToPloMap.upsert({
+				where: { cloId_ploId: { cloId: clo.id, ploId } },
+				create: { id: crypto.randomUUID(), cloId: clo.id, ploId, weight },
+				update: { weight },
+			});
+			upserted++;
+		}
+		return upserted;
 	}
 
 	/**
@@ -435,8 +618,19 @@ export class AttainmentService {
 		etlLoadedData: TypedEtlLoadedData,
 		classSectionId: string,
 	): Promise<UploadPreview> {
-		const { courseId, academicContext } =
+		const { courseId, programId, academicContext } =
 			await this.resolveAcademicChain(classSectionId);
+
+		// NOTE: preview runs the same F01 validation as save — invalid PLOs block.
+		const f01Variances = await this.checkF01(
+			programId,
+			courseId,
+			etlLoadedData.setup_clos,
+			etlLoadedData.clo_plo_mapping as
+				| SetupCloMappingEntry[]
+				| null
+				| undefined,
+		);
 
 		const verification = compareSectionToWorkbook(academicContext, {
 			section: etlLoadedData.section,
@@ -490,6 +684,8 @@ export class AttainmentService {
 							etlLoadedData.clo_plo_mapping as SetupCloMappingEntry[],
 					}
 				: {}),
+			identity_warnings: etlLoadedData.identity_warnings ?? [],
+			f01Variances,
 		};
 	}
 
@@ -1221,7 +1417,8 @@ export class IngestService {
 
 		const courseCode = preview.setup_automation_summary?.detected_course_code;
 		const sectionCode =
-			preview.section?.code ?? preview.setup_automation_summary?.detected_section;
+			preview.section?.code ??
+			preview.setup_automation_summary?.detected_section;
 		const programCode =
 			preview.setup_automation_summary?.detected_program ??
 			preview.section?.program;
@@ -1287,6 +1484,17 @@ export class IngestService {
 			}
 		}
 
+		// NOTE: F01 check against the matched section's stored baseline; invalid PLOs block.
+		let f01Variances: F01Variance[] = [];
+		if (matchedSection) {
+			f01Variances = await attainmentService.checkF01(
+				matchedSection.course.programId,
+				matchedSection.course.id,
+				preview.setup_clos ?? [],
+				preview.clo_plo_mapping ?? [],
+			);
+		}
+
 		return {
 			status: preview.status,
 			received_records: preview.received_records,
@@ -1300,6 +1508,8 @@ export class IngestService {
 			setup_clos: preview.setup_clos ?? [],
 			clo_plo_mapping: preview.clo_plo_mapping ?? [],
 			setup_automation_summary: preview.setup_automation_summary ?? null,
+			identity_warnings: preview.identity_warnings ?? [],
+			f01Variances,
 			matchedSection,
 		};
 	}
@@ -1574,6 +1784,7 @@ export class IngestService {
 
 			return result;
 		} catch (error) {
+			if (error instanceof InvalidPloCodeError) throw error;
 			return this.failJob(jobId, record, error);
 		} finally {
 			inFlightJobs.delete(jobId);
@@ -1691,6 +1902,7 @@ export class IngestService {
 				jobCompletionCache.set(jobId, result);
 				return result;
 			} catch (error) {
+				if (error instanceof InvalidPloCodeError) throw error;
 				return this.failJob(jobId, record, error);
 			}
 		}
