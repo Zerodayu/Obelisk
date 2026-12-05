@@ -92,29 +92,6 @@ export function CloSummaryForm() {
 
 	const auto = useAutoGenerate([classSectionId], handleGenerate);
 
-	if (!payload) {
-		return (
-			<Frame>
-				<FrameHeader>
-					<FrameTitle>Generate CLO Attainment Summary</FrameTitle>
-					<FrameDescription>
-						Compute per-CLO attainment for a class section using Direct × 70% +
-						Indirect × 30%.
-					</FrameDescription>
-				</FrameHeader>
-				<FramePanel>
-					{!classSectionId ? (
-						<ContextRequired scope="class-section" />
-					) : (
-						<GeneratingState busy={loading || auto.busy} retry={auto.retry} />
-					)}
-				</FramePanel>
-			</Frame>
-		);
-	}
-
-	const layout = layoutForCode("clo_attainment_summary");
-
 	const exportMiniReport = useCallback(async () => {
 		if (!payload) return;
 		try {
@@ -168,6 +145,29 @@ export function CloSummaryForm() {
 		}
 	}, [payload]);
 
+	if (!payload) {
+		return (
+			<Frame>
+				<FrameHeader>
+					<FrameTitle>Generate CLO Attainment Summary</FrameTitle>
+					<FrameDescription>
+						Compute per-CLO attainment for a class section using Direct × 70% +
+						Indirect × 30%.
+					</FrameDescription>
+				</FrameHeader>
+				<FramePanel>
+					{!classSectionId ? (
+						<ContextRequired scope="class-section" />
+					) : (
+						<GeneratingState busy={loading || auto.busy} retry={auto.retry} />
+					)}
+				</FramePanel>
+			</Frame>
+		);
+	}
+
+	const layout = layoutForCode("clo_attainment_summary");
+
 	const saveManualFields = async () => {
 		setSaving(true);
 		try {
@@ -195,6 +195,28 @@ export function CloSummaryForm() {
 	return (
 		<div className="space-y-4">
 			<SubmissionStatusCard submissionId={payload.formSubmissionId} />
+			<div className="border-border bg-card flex flex-wrap gap-6 rounded-xl border p-3 text-sm">
+				<div>
+					<p className="text-muted-foreground text-xs">
+						Mean Composite Attainment (%)
+					</p>
+					<p className="text-lg font-semibold">
+						{payload.summary.averagePct != null
+							? `${payload.summary.averagePct}%`
+							: "—"}
+					</p>
+				</div>
+				<div>
+					<p className="text-muted-foreground text-xs">
+						CLO Attainment Rate — % of Students Meeting &gt;=70% Target
+					</p>
+					<p className="text-lg font-semibold">
+						{payload.summary.cloAttainmentRatePct != null
+							? `${payload.summary.cloAttainmentRatePct}%`
+							: "—"}
+					</p>
+				</div>
+			</div>
 			{layout ? (
 				<FormLayoutEditor
 					data={payload}

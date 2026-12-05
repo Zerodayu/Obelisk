@@ -13,6 +13,7 @@ import {
 	type ReportScope,
 	scopeToParams,
 } from "@/components/reports/report-scope-filter-bar";
+import { ScopedRollupTables } from "@/components/reports/scoped-rollup-tables";
 import {
 	Frame,
 	FrameDescription,
@@ -26,11 +27,16 @@ import { layoutForCode } from "@/lib/forms/layouts";
 import { saveWithManualData } from "@/lib/forms/manual-persistence";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import {
+	programsAtom,
 	selectedProgramIdAtom,
 	selectedTermIdAtom,
 } from "@/lib/store/atoms/academic";
 import { refreshPloAttainmentsAtom } from "@/lib/store/atoms/attainments";
-import { generatePloSummary } from "@/server/actions/rollup";
+import {
+	generatePloSummary,
+	getScopedAnalyticsSummary,
+	type ScopedAnalyticsSummary,
+} from "@/server/actions/rollup";
 
 interface PloSummaryRow {
 	ploCode: string;
@@ -71,9 +77,16 @@ interface PloSummaryPayload {
 
 export function PloSummaryForm() {
 	const [payload, setPayload] = useState<PloSummaryPayload | null>(null);
+	const [analyticsSummary, setAnalyticsSummary] =
+		useState<ScopedAnalyticsSummary | null>(null);
+	const [courseOptions, setCourseOptions] = useState<
+		{ code: string; title: string }[]
+	>([]);
+	const [instructorOptions, setInstructorOptions] = useState<string[]>([]);
 	// NOTE: academic context comes from the dashboard picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
+	const programs = useAtomValue(programsAtom);
 	const [loading, setLoading] = useState(false);
 	const [dirty, setDirty] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -84,11 +97,42 @@ export function PloSummaryForm() {
 		if (!programId.trim() || !termId.trim()) return;
 		setLoading(true);
 		try {
-			const result = await generatePloSummary({
-				programId: programId.trim(),
-				termId: termId.trim(),
-				...scopeToParams(scope),
-			});
+			const scopeParams = scopeToParams(scope);
+			const [result, scopedRes] = await Promise.all([
+				generatePloSummary({
+					programId: programId.trim(),
+					termId: termId.trim(),
+					...scopeParams,
+				}),
+				getScopedAnalyticsSummary({
+					programId: programId.trim(),
+					termId: termId.trim(),
+					...scopeParams,
+				}),
+			]);
+			if (scopedRes.ok) {
+				setAnalyticsSummary(scopedRes.data);
+				// Keep full datalist options when unfiltered so narrowing doesn't erase choices.
+				if (
+					!scopeParams.program_code &&
+					!scopeParams.course_code &&
+					!scopeParams.instructor_name
+				) {
+					setCourseOptions(
+						Object.entries(scopedRes.data.by_course ?? {})
+							.map(([code, entry]) => ({
+								code,
+								title: entry.course_title ?? code,
+							}))
+							.sort((a, b) => a.code.localeCompare(b.code)),
+					);
+					setInstructorOptions(
+						Object.keys(scopedRes.data.by_instructor ?? {}).sort((a, b) =>
+							a.localeCompare(b),
+						),
+					);
+				}
+			}
 			if (result.ok) {
 				setPayload(result.data.payload as unknown as PloSummaryPayload);
 				setDirty(false);
@@ -217,6 +261,9 @@ export function PloSummaryForm() {
 				scope={scope}
 				onChange={setScope}
 				onApply={auto.retry}
+				programs={programs.map((p) => ({ code: p.code, name: p.name }))}
+				courses={courseOptions}
+				instructors={instructorOptions}
 			/>
 
 			<div className="border-border bg-card flex flex-wrap gap-3 rounded-xl border p-3 text-sm">
@@ -241,6 +288,9 @@ export function PloSummaryForm() {
 					</p>
 				</div>
 			</div>
+
+			<ScopedRollupTables summary={analyticsSummary} loading={loading} />
+
 			{layout ? (
 				<FormLayoutEditor
 					data={payload}

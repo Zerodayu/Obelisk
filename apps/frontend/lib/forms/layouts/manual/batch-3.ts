@@ -1366,6 +1366,13 @@ export const cloAttainmentSummaryLayout: FormLayout = {
 								readOnly: true,
 								source: COURSE_SOURCE,
 							},
+							{
+								key: "cloAttainmentRatePct",
+								label: "CLO Attainment Rate (%)",
+								format: "percent",
+								readOnly: true,
+								source: RAW_CLO_SOURCE,
+							},
 							{ key: "level", label: "Level", readOnly: true },
 							{ key: "status", label: "Status ≥70%", readOnly: true },
 						],
@@ -1382,6 +1389,11 @@ export const cloAttainmentSummaryLayout: FormLayout = {
 								label: "Full-Term CLO Att (%)",
 								format: "percent",
 							},
+							{
+								key: "cloAttainmentRatePct",
+								label: "CLO Attainment Rate (%)",
+								format: "percent",
+							},
 							{ key: "level", label: "Level" },
 							{ key: "status", label: "Status ≥70%" },
 						],
@@ -1394,6 +1406,12 @@ export const cloAttainmentSummaryLayout: FormLayout = {
 						{
 							key: "summary.averagePct",
 							label: "Cohort Average",
+							format: "percent",
+							readOnly: true,
+						},
+						{
+							key: "summary.cloAttainmentRatePct",
+							label: "CLO Attainment Rate (% Meeting ≥70%)",
 							format: "percent",
 							readOnly: true,
 						},

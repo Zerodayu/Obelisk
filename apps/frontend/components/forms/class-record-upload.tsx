@@ -32,13 +32,16 @@ import {
 import {
 	type AutoPreviewResponse,
 	completeIngestAtom,
+	type F01Variance,
 	failIngestAtom,
+	type IdentityWarning,
 	ingestJobIdAtom,
 	ingestPreviewAtom,
 	ingestStatusAtom,
 	markProcessingAtom,
 	markReviewAtom,
 	markSavingAtom,
+	type PersistenceSummary,
 	refreshComputationRunsAtom,
 	refreshUploadHistoryAtom,
 	resetIngestAtom,
@@ -70,27 +73,13 @@ interface StatusResponse {
 	/** Set on `ready` — the pre-save summary; nothing is persisted yet. */
 	preview?: UploadPreview;
 	etl?: unknown;
-	persistence?: {
-		computationRunId: string;
-		studentsProcessed: number;
-		studentsCreated: number;
-		cloAttainmentsCreated: number;
-		atRiskFlagsCreated: number;
-		cloMatchFailures: {
-			cloCode: string;
-			studentName: string;
-			reason: string;
-		}[];
-		verification?: SectionComparisonResult;
-	};
+	persistence?: PersistenceSummary;
 	verification?: SectionComparisonResult;
 	error?: IngestJobError;
 }
 
 /** Human-readable label for one soft F01 variance. */
-function describeF01Variance(
-	v: import("@/lib/store/atoms/ingest").F01Variance,
-): string {
+function describeF01Variance(v: F01Variance): string {
 	switch (v.kind) {
 		case "clo_added":
 			return `${v.cloCode} added (not in approved F01)`;
@@ -103,6 +92,49 @@ function describeF01Variance(
 		case "mapping_removed":
 			return `${v.cloCode} → ${v.ploCode} mapping removed`;
 	}
+}
+
+/** Non-blocking amber banner — same Student ID, minor name variation across sheets. */
+function IdentityWarningsBanner({
+	warnings,
+}: {
+	warnings?: IdentityWarning[];
+}) {
+	if (!warnings || warnings.length === 0) return null;
+	return (
+		<div className="border-warning/30 bg-warning/10 dark:bg-warning/20 rounded-lg border p-3 text-xs">
+			<p className="font-semibold">
+				Matched {warnings.length} student(s) by Student ID with minor name
+				spelling/initial differences between Direct CLO and Indirect CLO.
+			</p>
+			<ul className="mt-1 list-disc space-y-0.5 pl-4">
+				{warnings.map((w, idx) => (
+					<li key={idx}>
+						<span className="font-medium">{w.student_id}</span>: &ldquo;
+						{w.direct_name}&rdquo; vs &ldquo;{w.indirect_name}&rdquo;
+					</li>
+				))}
+			</ul>
+		</div>
+	);
+}
+
+/** Soft F01 variance flags vs stored Prisma F01 baseline — Program Chair review/approval. */
+function F01VariancesBanner({ variances }: { variances?: F01Variance[] }) {
+	if (!variances || variances.length === 0) return null;
+	return (
+		<div className="border-warning/30 bg-warning/10 dark:bg-warning/20 rounded-lg border p-3 text-xs">
+			<p className="font-semibold">
+				F01 variance ({variances.length}) — flagged for Program Chair
+				review/approval
+			</p>
+			<ul className="mt-1 list-disc space-y-0.5 pl-4">
+				{variances.map((v, idx) => (
+					<li key={idx}>{describeF01Variance(v)}</li>
+				))}
+			</ul>
+		</div>
+	);
 }
 
 /** One count in the review panel's stats grid. */
@@ -723,6 +755,9 @@ export function ClassRecordUpload() {
 							</table>
 						</div>
 					)}
+
+					<IdentityWarningsBanner warnings={autoPreviewData.identity_warnings} />
+					<F01VariancesBanner variances={autoPreviewData.f01Variances} />
 				</div>
 			)}
 
@@ -894,39 +929,8 @@ export function ClassRecordUpload() {
 						</p>
 					)}
 
-					{/* Non-blocking amber banner — minor spelling / middle-initial mismatches; Save stays enabled. */}
-					{(preview.identity_warnings?.length ?? 0) > 0 && (
-						<div className="border-warning/30 bg-warning/10 dark:bg-warning/20 rounded-lg border p-3 text-xs">
-							<p className="font-semibold">
-								Matched {preview.identity_warnings!.length} student(s) by
-								Student ID with minor name spelling/initial differences between
-								Direct CLO and Indirect CLO.
-							</p>
-							<ul className="mt-1 list-disc space-y-0.5 pl-4">
-								{preview.identity_warnings!.map((w, idx) => (
-									<li key={idx}>
-										<span className="font-medium">{w.student_id}</span>: &ldquo;
-										{w.direct_name}&rdquo; vs &ldquo;{w.indirect_name}&rdquo;
-									</li>
-								))}
-							</ul>
-						</div>
-					)}
-
-					{/* Soft F01 variance flags vs stored Prisma F01 baseline — Program Chair review/approval. */}
-					{(preview.f01Variances?.length ?? 0) > 0 && (
-						<div className="border-warning/30 bg-warning/10 dark:bg-warning/20 rounded-lg border p-3 text-xs">
-							<p className="font-semibold">
-								F01 variance ({preview.f01Variances!.length}) — flagged for
-								Program Chair review/approval
-							</p>
-							<ul className="mt-1 list-disc space-y-0.5 pl-4">
-								{preview.f01Variances!.map((v, idx) => (
-									<li key={idx}>{describeF01Variance(v)}</li>
-								))}
-							</ul>
-						</div>
-					)}
+					<IdentityWarningsBanner warnings={preview.identity_warnings} />
+					<F01VariancesBanner variances={preview.f01Variances} />
 
 					<div className="flex justify-end gap-2">
 						<Button variant="outline" onClick={handleResetFile}>

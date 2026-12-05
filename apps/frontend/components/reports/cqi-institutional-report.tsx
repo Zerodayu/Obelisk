@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
 	CloAttainmentBars,
@@ -30,6 +30,10 @@ import {
 	humanizeStatus,
 	PROPOSED_PENDING_REVIEW_LABEL,
 } from "@/lib/constants/obe";
+import {
+	type ClassSection,
+	listClassSections,
+} from "@/server/actions/academic";
 import {
 	type CqiReport,
 	type ReportFinding,
@@ -347,6 +351,7 @@ export function CqiInstitutionalReportView() {
 	const [loading, setLoading] = useState(false);
 	const [generating, setGenerating] = useState(false);
 	const [scope, setScope] = useState<ReportScope>(EMPTY_REPORT_SCOPE);
+	const [sections, setSections] = useState<ClassSection[]>([]);
 	const [exporting, setExporting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -354,10 +359,19 @@ export function CqiInstitutionalReportView() {
 		async (nextTermId?: string, nextProgramId?: string) => {
 			setLoading(true);
 			setError(null);
-			const result = await getCqiInstitutionalReport(
-				nextTermId || undefined,
-				nextProgramId || undefined,
-			);
+			const [result, sectionRes] = await Promise.all([
+				getCqiInstitutionalReport(
+					nextTermId || undefined,
+					nextProgramId || undefined,
+				),
+				listClassSections(
+					nextProgramId || undefined,
+					nextTermId || undefined,
+				),
+			]);
+			if (sectionRes.ok) {
+				setSections(sectionRes.data);
+			}
 			if (result.ok) {
 				setReport(result.data);
 				// NOTE: reflect the backend-resolved term in the select on first load.
@@ -370,6 +384,42 @@ export function CqiInstitutionalReportView() {
 		},
 		[],
 	);
+
+	const scopePrograms = useMemo(
+		() => report?.scope.programs ?? [],
+		[report?.scope.programs],
+	);
+
+	const scopeCourses = useMemo(() => {
+		const byCode = new Map<string, string>();
+		for (const section of sections) {
+			if (section.course.code) {
+				byCode.set(section.course.code, section.course.title);
+			}
+		}
+		for (const outcome of report?.outcomes ?? []) {
+			if (outcome.courseCode && !byCode.has(outcome.courseCode)) {
+				byCode.set(outcome.courseCode, outcome.courseCode);
+			}
+		}
+		for (const mapping of report?.alignment.mappings ?? []) {
+			if (mapping.courseCode && !byCode.has(mapping.courseCode)) {
+				byCode.set(mapping.courseCode, mapping.courseCode);
+			}
+		}
+		return [...byCode.entries()]
+			.map(([code, title]) => ({ code, title }))
+			.sort((a, b) => a.code.localeCompare(b.code));
+	}, [sections, report?.outcomes, report?.alignment.mappings]);
+
+	const scopeInstructors = useMemo(() => {
+		const names = new Set<string>();
+		for (const section of sections) {
+			const name = section.faculty?.name?.trim();
+			if (name) names.add(name);
+		}
+		return [...names].sort((a, b) => a.localeCompare(b));
+	}, [sections]);
 
 	useEffect(() => {
 		void load(termId, programId);
@@ -509,8 +559,14 @@ export function CqiInstitutionalReportView() {
 								{generating ? "Generating…" : "Generate AI narrative"}
 							</Button>
 						</div>
-						<div className="mt-2">
-							<ReportScopeFilterBar scope={scope} onChange={setScope} />
+						<div className="mt-2 flex w-full flex-wrap items-center justify-between gap-3">
+							<ReportScopeFilterBar
+								scope={scope}
+								onChange={setScope}
+								programs={scopePrograms}
+								courses={scopeCourses}
+								instructors={scopeInstructors}
+							/>
 							<Button
 								variant="outline"
 								onClick={() => void exportPdf()}

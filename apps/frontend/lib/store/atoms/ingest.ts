@@ -51,6 +51,10 @@ export interface PersistenceSummary {
 		reason: string;
 	}[];
 	verification?: SectionComparisonResult;
+	/** Soft F01 variances vs stored baseline — for Program Chair review/approval. */
+	f01Variances?: F01Variance[];
+	/** `CloToPloMap` rows upserted from `loaded.clo_plo_mapping`. */
+	cloPloMapsUpserted?: number;
 }
 
 /**
