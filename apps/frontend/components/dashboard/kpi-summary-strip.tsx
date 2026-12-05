@@ -104,7 +104,7 @@ export function SectionKpiSummaryStrip() {
 			<KpiMetricCard
 				label="CLO Attainment Rate %"
 				value={formatPct(meanAttainmentRate)}
-				subtitle="Students meeting ≥70% target across CLOs"
+				subtitle="% of Assessed Students Meeting CLO Target (Default >=70%; equals Enrolled at 100% completeness)"
 				tone={
 					meanAttainmentRate === null
 						? "default"

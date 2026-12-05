@@ -56,7 +56,7 @@ interface CloSummaryPayload {
 		level: string | null;
 		belowCount: number;
 		totalCount: number;
-		/** CLO Attainment Rate (% of Students Meeting >=70% Target). */
+		/** CLO Attainment Rate (% of Assessed Students Meeting CLO Target (Default >=70%; equals Enrolled at 100% completeness)). */
 		cloAttainmentRatePct?: number | null;
 		atRiskStudentsCount?: number | null;
 		atRiskFlagsCount?: number | null;
@@ -227,7 +227,8 @@ export function CloSummaryForm() {
 				</div>
 				<div>
 					<p className="text-muted-foreground text-xs">
-						CLO Attainment Rate — % of Students Meeting &gt;=70% Target
+						CLO Attainment Rate — % of Assessed Students Meeting CLO Target
+						(Default &gt;=70%; equals Enrolled at 100% completeness)
 					</p>
 					<p className="text-lg font-semibold">
 						{payload.summary.cloAttainmentRatePct != null

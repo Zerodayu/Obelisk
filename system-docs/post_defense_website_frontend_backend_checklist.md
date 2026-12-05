@@ -15,17 +15,17 @@
   - [x] **Frontend (`apps/frontend`):** Add a **"Download Class Record (.xlsx)"** button on the Faculty upload/section view (`class-record-upload.tsx`) so teachers can download their pre-configured workbook, paste their roster/scores into `RECORD`, and upload it back.
 - [x] **F01 Variance Flagging on Upload (`POST /ingest/auto-preview` & `POST /ingest/upload-auto`)**
   - [x] **Backend (`apps/backend`):** During upload review/save, compare the uploaded `setup_clos` and `clo_plo_mapping` against Prisma's stored F01 baseline; reject invalid PLO codes not registered under the section's program and flag any mapping variances for Program Chair review/approval.
-  - [x] **Backend (`apps/backend`):** Ensure `POST /ingest/upload/:jobId/save` auto-upserts `CloToPloMap` rows from `loaded.clo_plo_mapping` when approved.
+  - [x] **Backend (`apps/backend`):** Snapshot the validated `effectiveCloPloMapping` per `ComputationRun.etlSnapshotJson` (scoped to `classSectionId` + `termId` + `facultyId`) during upload save—without mutating canonical `CloToPloMap` rows on unapproved faculty upload—and promote approved mappings into `CloToPloMap` (deleting stale pairs inside a transaction) **only on Program Chair approval** (`clo_raw_data` approval effect / `POST /ingest/runs/:computationRunId/approve-f01`). Rollups resolve from each run's snapshot first so concurrent instructors and cross-term runs never overwrite each other.
 
-  > NOTE: `InvalidPloCodeError` (400, lists valid program PLOs); variances are **non-blocking** + stored on `ComputationRun.etlSnapshotJson.f01Variances`; `CloToPloMap` upserted but not deleted; Program-Chair review uses existing F01 `cloToPloMapService`. Scope is F01 `etl_auto` (`setup_clos` present).
+  > NOTE: `InvalidPloCodeError` (400, lists valid program PLOs); variances are **non-blocking** + stored on `ComputationRun.etlSnapshotJson.f01Variances`; unapproved uploads never mutate `CloToPloMap`; Program-Chair approval cleanly syncs `CloToPloMap` (deleting removed pairs + upserting approved ones). Scope is F01 `etl_auto` (`setup_clos` present).
 - [x] **Enriched Upload Preview & Non-Blocking Student ID Name-Variation Warnings**
   - [x] **Backend + Frontend:** Forward and display `detected_course_title` and `detected_instructor_name` in the `SETUP` auto-detect preview card.
   - [x] **Frontend (`apps/frontend`):** When `identity_warnings.length > 0`, show a **non-blocking amber warning banner** listing `student_id`, `direct_name`, and `indirect_name` so faculty see minor spelling/middle-initial mismatches without blocking their upload save.
 - [x] **Dr. Murcia's CLO Attainment Rate (`clo_attainment_rate_pct`) & Scoped Rollups**
-  - [x] **Backend + Frontend:** Forward and display `clo_attainment_rate_pct` ("CLO Attainment Rate — % of Students Meeting >=70% Target") alongside existing mean attainment in dashboards and PDF reports.
-  - [x] **Backend + Frontend:** Expose Python's `by_course` (**Per-Subject**) and `by_instructor` (**Per-Teacher**) rollups and wire a 3-control **Report Scope Filter Bar** (**Program**, **Subject / Course**, **Instructor**) to `POST /analytics/summary` and `POST /analytics/cqi-narrative`.
+  - [x] **Backend + Frontend:** Forward and display `clo_attainment_rate_pct` (**"CLO Attainment Rate — % of Assessed Students Meeting CLO Target (Default >=70%; equals Enrolled at 100% completeness)"**) comparing composite scores against each CLO's F01 `targetAttainmentPct` (defaulting to `70.0`) consistently across Python `/analytics/summary`, Backend `PloSummaryService`, and upload `buildPreview`.
+  - [x] **Backend + Frontend:** Expose Python's `by_course` (**Per-Subject**) and `by_instructor` (**Per-Teacher**) rollups and wire a 3-control **Report Scope Filter Bar** (**Program**, **Subject / Course**, **Instructor**) for deterministic scoped rollups (`POST /analytics/summary`) for Program Chairs and Deans, while **AI institutional narrative generation (`POST /analytics/cqi-narrative`) remains strictly VPAA-only**.
 
-  > NOTE: Filters reach Python `POST /analytics/summary` (`/api/v1/rollup/plo-attainment-summary/generate` + `/api/v1/rollup/analytics-summary`) and `POST /analytics/cqi-narrative` (`/api/v1/reports/cqi-institutional/narrative`); **frontend calls backend only**, scope intersected with server `unitScope`. `clo_attainment_rate_pct` forwarded unscaled.
+  > NOTE: Deterministic scoped rollups reach Python `POST /analytics/summary` via `/api/v1/rollup/plo-attainment-summary/generate` + `/api/v1/rollup/analytics-summary`; AI institutional narrative generation (`POST /analytics/cqi-narrative` / `/api/v1/reports/cqi-institutional/narrative`) remains **strictly VPAA-only** per the manuscript, questionnaire, and REC/client agreement; **frontend calls backend only**, scope intersected with server `unitScope`. `clo_attainment_rate_pct` forwarded unscaled.
 
 ---
 
@@ -73,7 +73,7 @@ Use this end-to-end test protocol after wiring Sections 1–3 to verify the full
 2. **Pre-Configured Class Record Download (Faculty):** Faculty selects `IT 101 (BSIT - 1A)` and clicks **"Download Class Record (.xlsx)"**. Backend queries Prisma F01 data $\rightarrow$ calls Python `POST /etl/generate-template` $\rightarrow$ downloads `IT_101_BSIT-1A_ClassRecord.xlsx` with `SETUP` already populated and `RECORD` / `F12` ready for roster entry.
 3. **Copy-Paste Synthetic Roster & Scores (Excel / LibreOffice):** Faculty generates/pastes 10–30 **100% synthetic/random students** (IDs, names, raw Prelim/Midterm/Final assessment scores in `RECORD`, and 1–5 Likert ratings in `F12`), saves the workbook, and uploads it back to OBELISK.
 4. **Auto-Preview, Validation & Variance Check (Upload):** Faculty clicks **Auto-Detect from SETUP Sheet** (`POST /api/v1/ingest/auto-preview`). OBELISK extracts `SETUP` metadata + CLOs/PLOs, validates PLO codes against the BSIT program, checks for `identity_warnings` (Student ID match with name variation), flags any F01 deviations for Program Chair review, and lets Faculty save via **Upload via SETUP Auto-Map** (`POST /api/v1/ingest/upload-auto`).
-5. **Deterministic Rollups, Mini-Reports & Scoped CQI:** Faculty exports the **1–2 Page Course Attainment Mini-Report (PDF)**; Program Chair / Dean / AQAU / VPAA view `clo_attainment_rate_pct`, filter analytics by **Program / Subject / Instructor**, and generate scoped CQI narratives.
+5. **Deterministic Rollups, Mini-Reports & Scoped CQI:** Faculty exports the **1–2 Page Course Attainment Mini-Report (PDF)**; Program Chair / Dean / AQAU / VPAA view `clo_attainment_rate_pct` and use the 3-control **Report Scope Filter Bar** (**Program / Subject / Instructor**) for deterministic scoped rollups, while AI institutional CQI narrative generation remains **strictly VPAA-only**.
 
 ---
 
@@ -93,7 +93,7 @@ Use this end-to-end test protocol after wiring Sections 1–3 to verify the full
   - **Pass Criteria ("If You See X, It Passes"):**
     - `auto-preview` displays `detected_course_code`, `detected_course_title`, `detected_instructor_name`, `cloAttainmentRatePct`, and all `setup_clos` + `clo_plo_mapping` pairs with **zero template or formula errors**.
     - Student count (`students`), attainment row count (`students × CLOs` = 75 rows), and unique at-risk student vs. CLO-flag counts match the pasted synthetic roster.
-    - Clicking **Save Attainment Records** persists `ComputationRun`, `StudentCloAttainment`, and `CloToPloMap` rows cleanly with **zero HTTP 400/422/500 errors**.
+    - Clicking **Save Attainment Records** persists `ComputationRun` (including the section/term-scoped `effectiveCloPloMapping` snapshot) and `StudentCloAttainment` rows cleanly with **zero HTTP 400/422/500 errors** (and canonical `CloToPloMap` rows promote only on Program Chair approval).
 
 - [x] **Test Case 3 — Student ID Primary-Key Matching, Non-Blocking `identity_warnings` & Faculty Mini-Report PDF**
   - **Verified (2026-12-05):** Non-blocking `identity_warnings` amber banner verified on student `2026-0005` alongside **Faculty Course Attainment Mini-Report (PDF)** export.
@@ -106,7 +106,7 @@ Use this end-to-end test protocol after wiring Sections 1–3 to verify the full
   - **Verified (2026-12-05):** Program Chair **BSIT PLO rollup** and **Program Attainment Mini-Report (PDF)** verified end-to-end (and Invalid PLO / F01 variance guardrails verified in unit tests + ingest service).
   - **Action:** Open Program Chair dashboard for **BSIT**, inspect `clo_attainment_rate_pct`, scoped Program/Subject (`by_course`)/Instructor (`by_instructor`) rollups, and export **Program Attainment Mini-Report (PDF)** (plus verify `PLO99` rejection / soft F01 variance flagging).
   - **Pass Criteria ("If You See X, It Passes"):**
-    - Both **Mean Composite Attainment (%)** and **CLO Attainment Rate (% of Students Meeting >=70% Target)** display accurately and update when scoped by Program, Subject, or Instructor.
+    - Both **Mean Composite Attainment (%)** and **CLO Attainment Rate (% of Assessed Students Meeting CLO Target (Default >=70%; equals Enrolled at 100% completeness))** display accurately and update when scoped by Program, Subject, or Instructor.
     - **Program Attainment Mini-Report (PDF)** renders cleanly in **1–2 pages** with humanized status pills (**Pending Review**, **Open — Re-assess**, etc.), collapsed audit UUID accordions, and Program Chair + Dean signature blocks.
 
 - [ ] **Test Case 5 — VPAA Institutional CQI Report Visual Check (`vpaa@jmcfi.edu.ph`)**

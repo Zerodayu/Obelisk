@@ -57,7 +57,7 @@ const floorConfig = {
 
 const rateConfig = {
 	rate: {
-		label: "Students Meeting ≥70%",
+		label: "Assessed Students Meeting CLO Target (Default >=70%)",
 		colors: { light: ["var(--chart-5)"] },
 	},
 } satisfies ChartConfig;
@@ -247,7 +247,8 @@ export function PeoAttainmentBars({
 }
 
 /**
- * CLO Attainment Rate per CLO (% of assessed students meeting >=70% target).
+ * CLO Attainment Rate per CLO (% of Assessed Students Meeting CLO Target
+ * (Default >=70%; equals Enrolled at 100% completeness)).
  * Complements `CloAttainmentBars` (cohort mean score depth) with pass-breadth
  * per CLO and `attaining / assessed` student counts in the tooltip.
  */
@@ -290,7 +291,7 @@ export function CloAttainmentRateBars({
 						typeof assessed === "number" &&
 						assessed > 0
 					) {
-						return `${value.toFixed(1)}% (${attained}/${assessed} students ≥70%)`;
+						return `${value.toFixed(1)}% (${attained}/${assessed} assessed students meeting CLO target)`;
 					}
 					return `${value.toFixed(1)}%`;
 				}}

@@ -25,6 +25,7 @@ class CourseSubmission(BaseModel):
     header: ClassRecordHeader
     attainments: List[StudentCLOAttainment]
     clo_plo_mapping: List[Dict[str, Any]]
+    clo_targets: Optional[Dict[str, float]] = None
 
 
 class InstitutionalSummaryPayload(BaseModel):

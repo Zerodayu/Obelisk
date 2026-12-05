@@ -43,7 +43,28 @@ def _is_eligible_attainment(attainment: StudentCLOAttainment) -> bool:
     )
 
 
-def _is_attaining_record(attainment: StudentCLOAttainment | Dict[str, Any]) -> bool:
+def _build_submission_clo_targets(sub: CourseSubmission) -> Dict[str, float]:
+    """Build uppercased CLO -> target attainment % map (defaulting to 70.0 when absent)."""
+    targets: Dict[str, float] = {}
+    for entry in sub.clo_plo_mapping:
+        code = _clean_optional_str(
+            str(entry.get("clo_code")) if entry.get("clo_code") is not None else None
+        )
+        raw_target = entry.get("target_pct")
+        if code and isinstance(raw_target, (int, float)):
+            targets[code.upper()] = float(raw_target)
+    if sub.clo_targets:
+        for raw_code, raw_target in sub.clo_targets.items():
+            code = _clean_optional_str(raw_code)
+            if code and isinstance(raw_target, (int, float)):
+                targets[code.upper()] = float(raw_target)
+    return targets
+
+
+def _is_attaining_record(
+    attainment: StudentCLOAttainment | Dict[str, Any],
+    target_pct: Optional[float] = None,
+) -> bool:
     if isinstance(attainment, dict):
         met = attainment.get("met_threshold")
         comp = attainment.get("composite_clo_attainment_pct")
@@ -53,36 +74,42 @@ def _is_attaining_record(attainment: StudentCLOAttainment | Dict[str, Any]) -> b
         comp = attainment.composite_clo_attainment_pct
         direct = attainment.direct_clo_attainment_pct
 
-    if met is not None:
-        return bool(met)
-    threshold_pct = etl_const.Transformation.INSTITUTIONAL_THRESHOLD * 100.0
+    threshold_pct = (
+        float(target_pct)
+        if target_pct is not None
+        else etl_const.Transformation.INSTITUTIONAL_THRESHOLD * 100.0
+    )
     if comp is not None:
         return float(comp) >= threshold_pct
     if direct is not None:
         return (float(direct) * 100.0) >= threshold_pct
+    if met is not None:
+        return bool(met)
     return False
 
 
 def _compute_clo_attainment_rate_pct(submissions: List[CourseSubmission]) -> float:
     """
-    Computes Dr. Murcia's Percentage of Students Attaining CLOs:
+    Computes Dr. Murcia's Percentage of Assessed Students Attaining CLOs:
     CLO Attainment Rate (%) = (1 / k) * sum_{i=1..k} ((students_attaining_clo_i / total_assessed_students_i) * 100)
-    Grouped per distinct (course_code, clo_code) so sections of the same course
-    consolidate per CLO while distinct courses remain separate CLOs.
+    Compares each assessed student's composite score against the CLO's F01 target
+    (defaulting to 70.0 when unset), grouped per distinct (course_code, clo_code).
     """
-    clo_buckets: Dict[tuple[Optional[str], str], List[StudentCLOAttainment]] = defaultdict(list)
+    clo_buckets: Dict[tuple[Optional[str], str], List[tuple[StudentCLOAttainment, Optional[float]]]] = defaultdict(list)
     for sub in submissions:
         course_code = _effective_course_code(sub)
+        targets = _build_submission_clo_targets(sub)
         for att in sub.attainments:
             if not _is_eligible_attainment(att):
                 continue
-            clo_buckets[(course_code, att.clo_code)].append(att)
+            target_pct = targets.get(att.clo_code.strip().upper())
+            clo_buckets[(course_code, att.clo_code)].append((att, target_pct))
 
     if not clo_buckets:
         return 0.0
 
     per_clo_rates = [
-        (sum(1 for r in records if _is_attaining_record(r)) / len(records)) * 100.0
+        (sum(1 for r, tgt in records if _is_attaining_record(r, target_pct=tgt)) / len(records)) * 100.0
         for records in clo_buckets.values()
     ]
     return round(sum(per_clo_rates) / len(per_clo_rates), 2)
@@ -222,13 +249,14 @@ def _generic_aggregator(
         group_name = key_fn(sub) if key_fn is not None else getattr(sub, group_by_key or "")
         if group_name is None:
             continue
+        targets = _build_submission_clo_targets(sub)
         summary[group_name]["submissions"].append(sub)
         for attainment in sub.attainments:
             if not _is_eligible_attainment(attainment):
                 continue
-            summary[group_name]["clo_data"][attainment.clo_code].append(
-                attainment.model_dump()
-            )
+            dumped = attainment.model_dump()
+            dumped["_target_pct"] = targets.get(attainment.clo_code.strip().upper())
+            summary[group_name]["clo_data"][attainment.clo_code].append(dumped)
 
     results = {}
     for name, data in summary.items():
@@ -243,7 +271,11 @@ def _generic_aggregator(
             rule1_met_status = (
                 attainments[0].get("rule1_met", False) if attainments else False
             )
-            attaining_count = sum(1 for a in attainments if _is_attaining_record(a))
+            attaining_count = sum(
+                1
+                for a in attainments
+                if _is_attaining_record(a, target_pct=a.get("_target_pct"))
+            )
             assessed_count = len(attainments)
             clo_rate_pct = (
                 round((attaining_count / assessed_count) * 100.0, 2)

@@ -136,7 +136,8 @@ export function ProgramAttainmentMiniReport(
 					</View>
 					<View style={styles.kpi}>
 						<Text style={styles.kpiLabel}>
-							CLO Attainment Rate (% of Students Meeting &gt;=70% Target)
+							CLO Attainment Rate (% of Assessed Students Meeting CLO Target
+							(Default &gt;=70%; equals Enrolled at 100% completeness))
 						</Text>
 						<Text style={styles.kpiValue}>
 							{pct(p.summary.cloAttainmentRatePct)}

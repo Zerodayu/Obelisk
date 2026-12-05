@@ -7,6 +7,8 @@ import {
 	type CohortPloEntryInput,
 	cohortCqiTriggered,
 	cohortMeanPct,
+	resolveRunCloPloMapping,
+	resolveRunCloTargets,
 	SCORE_BANDS,
 	scoreBandOf,
 	summarizeRunAtRiskFlags,
@@ -272,6 +274,65 @@ describe("summarizeRunAtRiskFlags", () => {
 		expect(summary).toEqual({
 			atRiskStudentsCount: 3,
 			atRiskFlagsCount: 5,
+		});
+	});
+});
+
+describe("resolveRunCloPloMapping", () => {
+	it("prefers run.etlSnapshotJson.effectiveCloPloMapping over canonical course maps for cross-term isolation", () => {
+		const canonicalNextYear = [
+			{ clo_code: "CLO1", plo_code: "PLO4", correlation_strength: 1 },
+		];
+		const runSnapshot = {
+			effectiveCloPloMapping: [
+				{
+					clo_code: "CLO1",
+					plo_code: "PLO1",
+					correlation_strength: 0.9,
+					target_pct: 75,
+				},
+			],
+		};
+
+		expect(resolveRunCloPloMapping(runSnapshot, canonicalNextYear)).toEqual([
+			{
+				clo_code: "CLO1",
+				plo_code: "PLO1",
+				correlation_strength: 0.9,
+				target_pct: 75,
+			},
+		]);
+	});
+
+	it("falls back to canonical course CloToPloMap only for legacy runs without an effective snapshot", () => {
+		const canonical = [
+			{ clo_code: "CLO1", plo_code: "PLO2", correlation_strength: 1 },
+		];
+		expect(resolveRunCloPloMapping({}, canonical)).toEqual(canonical);
+		expect(resolveRunCloPloMapping(null, canonical)).toEqual(canonical);
+	});
+});
+
+describe("resolveRunCloTargets", () => {
+	it("overlays run-level setup_clos target_pct onto canonical course targets", () => {
+		const targets = resolveRunCloTargets(
+			{
+				effectiveCloTargets: { CLO1: 75 },
+				setup_clos: [
+					{
+						clo_code: "CLO2",
+						clo_statement: "S2",
+						mapped_plos: [],
+						target_pct: 80,
+					},
+				],
+			},
+			{ CLO1: 70, CLO3: 72 },
+		);
+		expect(targets).toEqual({
+			CLO1: 75,
+			CLO2: 80,
+			CLO3: 72,
 		});
 	});
 });

@@ -969,6 +969,7 @@ export function ClassRecordUpload() {
 										<ReviewStat
 											label="CLO Attainment Rate"
 											value={`${(autoPreviewData.cloAttainmentRatePct ?? 0).toFixed(1)}%`}
+											hint="% of assessed students meeting CLO target (default ≥70%)"
 										/>
 										<ReviewStat
 											label="SETUP CLOs"
@@ -1280,6 +1281,7 @@ export function ClassRecordUpload() {
 										<ReviewStat
 											label="CLO Attainment Rate"
 											value={`${(preview.cloAttainmentRatePct ?? 0).toFixed(1)}%`}
+											hint="% of assessed students meeting CLO target (default ≥70%)"
 										/>
 									</dl>
 

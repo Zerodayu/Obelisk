@@ -547,3 +547,39 @@ def test_cqi_narrative_scope_filters_and_strict_schema():
         serialized_facts = str(data["facts_used"])
         assert "Juan Dela Cruz" not in serialized_facts
         assert "Juan Dela Cruz" not in (data["prompt_used"] or "")
+
+
+def test_clo_attainment_rate_respects_f01_target_pct():
+    """
+    When a CLO specifies a custom F01 targetAttainmentPct (e.g. 85.0),
+    clo_attainment_rate_pct must compare composite scores against that CLO target
+    rather than the default 70.0 floor.
+    """
+    sub = _build_submission(
+        department="CITE",
+        program="BSIT",
+        avp_group="CITE",
+        course_code="IT 202",
+        course_title="Data Structures",
+        section="BSIT - 2A",
+        instructor_name="Prof. Alan Turing",
+        clo_pass_counts={"CLO1": (2, 2)},  # Both score 80.0
+        clo_plo_mapping=[
+            {"clo_code": "CLO1", "plo_code": "PLO1", "correlation_strength": 1.0}
+        ],
+    )
+    sub["clo_targets"] = {"CLO1": 85.0}
+
+    with patch("app.main.start_worker"):
+        resp = TestClient(app).post(
+            "/analytics/summary",
+            json={
+                "period": {"type": "semester", "label": "1st Sem, AY 2026-2027"},
+                "submissions": [sub],
+            },
+        )
+    assert resp.status_code == 200, resp.text
+    prog = resp.json()["program_summary"]["BSIT"]
+    assert prog["clo_attainment_rate_pct"] == 0.0
+    assert prog["clos"]["CLO1"]["attaining_students_count"] == 0
+    assert prog["clos"]["CLO1"]["assessed_students_count"] == 2

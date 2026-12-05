@@ -1411,7 +1411,8 @@ export const cloAttainmentSummaryLayout: FormLayout = {
 						},
 						{
 							key: "summary.cloAttainmentRatePct",
-							label: "CLO Attainment Rate (% Meeting ≥70%)",
+							label:
+								"CLO Attainment Rate (% of Assessed Students Meeting CLO Target (Default >=70%; equals Enrolled at 100% completeness))",
 							format: "percent",
 							readOnly: true,
 						},
