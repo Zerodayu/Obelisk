@@ -1,10 +1,9 @@
-import { generateTheme, tokensToCssVars, Variant } from "material-shadcn";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
 
 import "./globals.css";
 
-import { CORPORATE_LIGHT_TOKENS, Theme } from "@/components/theme";
+import { Theme } from "@/components/theme";
 import { Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { UmamiConsentDrawer } from "@/components/umami/umami-consent";
@@ -25,44 +24,6 @@ const geistMono = Geist_Mono({
 	subsets: ["latin"],
 });
 
-/**
- * The material-shadcn theme (seed/variant/contrast are fixed in the layout —
- * no UI changes them), generated once on the server and rendered into a
- * `<style>` in <head> so the FIRST paint already uses the real themed palette
- * (both modes), not the plain globals.css fallback colors. The tiny inline
- * script below only has to flip the `.dark`/`.light` class + colorScheme
- * before paint to pick which palette applies. After hydration the
- * material-shadcn `<Theme>` provider re-applies identical values (idempotent).
- */
-const theme = generateTheme({
-	seed: "#1E3A8A",
-	variant: Variant.FIDELITY,
-	contrast: 0,
-});
-
-const LIGHT_VARS = {
-	...tokensToCssVars(theme.light),
-	...CORPORATE_LIGHT_TOKENS,
-};
-const DARK_VARS = tokensToCssVars(theme.dark);
-
-function varsToCss(selector: string, vars: Record<string, string>): string {
-	const body = Object.entries(vars)
-		.map(([key, value]) => `${key}:${value};`)
-		.join("");
-	return `${selector}{${body}}`;
-}
-
-// `html:root` / `html.dark` out-specify globals.css's `:root` / `.dark` (both
-// (0,1,0)) regardless of stylesheet order, so our tokens always win pre-paint.
-const THEME_CSS = `${varsToCss("html:root", LIGHT_VARS)}${varsToCss("html.dark", DARK_VARS)}`;
-
-/**
- * Resolves the persisted/system mode and applies the `.dark`/`.light` class +
- * `colorScheme` to <html> before first paint so the browser paints the correct
- * pre-rendered palette above. Reads THEME_STORAGE_KEY (JSON {seed, variant,
- * colorMode}) and falls back to the legacy "theme" key (light/dark/system).
- */
 const THEME_INIT_SCRIPT = `(function () {
   try {
     var stored = null;
@@ -73,7 +34,15 @@ const THEME_INIT_SCRIPT = `(function () {
       }
     } catch (e) {}
     if (!stored) {
-      stored = "light";
+      try {
+        var legacy = localStorage.getItem("theme");
+        if (legacy === "light" || legacy === "dark" || legacy === "system") {
+          stored = legacy;
+        }
+      } catch (e) {}
+    }
+    if (!stored) {
+      stored = "system";
     }
     var root = document.documentElement;
     var resolved =
@@ -112,18 +81,10 @@ export default function RootLayout({
 			)}
 		>
 			<head>
-				{/* Themed tokens for both modes, present in the first HTML paint. */}
-				{/* biome-ignore lint/security/noDangerouslySetInnerHtml: static generated CSS vars, no user input */}
-				<style dangerouslySetInnerHTML={{ __html: THEME_CSS }} />
 				{/* biome-ignore lint/security/noDangerouslySetInnerHtml: static theme-init script, no user input */}
 				<script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
 			</head>
-			<Theme
-				seed="#1E3A8A"
-				variant={Variant.FIDELITY}
-				colorMode="light"
-				storageKey={THEME_STORAGE_KEY}
-			>
+			<Theme colorMode="system" storageKey={THEME_STORAGE_KEY}>
 				<StoreProvider>
 					<TooltipProvider>
 						<body className="flex min-h-full flex-col">

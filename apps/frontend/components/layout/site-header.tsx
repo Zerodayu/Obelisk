@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 
 import { AcademicContextStatus } from "@/components/layout/academic-context-status";
+import { ModeToggle } from "@/components/layout/mode-toggle";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { titleForPathname } from "@/config/navigation";
@@ -21,6 +22,9 @@ export function SiteHeader() {
 				/>
 				<h1 className="text-base font-medium">{title}</h1>
 				<AcademicContextStatus />
+				<div className="ml-auto">
+					<ModeToggle />
+				</div>
 			</div>
 		</header>
 	);
