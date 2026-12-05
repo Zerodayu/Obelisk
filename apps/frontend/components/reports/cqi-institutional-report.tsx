@@ -1,5 +1,6 @@
 "use client";
 
+import { createListCollection } from "@ark-ui/react";
 import { useAtomValue } from "jotai";
 import { CheckCircle2Icon, ChevronDownIcon, FilterIcon } from "lucide-react";
 import Link from "next/link";
@@ -34,8 +35,14 @@ import {
 	FrameTitle,
 } from "@/components/reui/frame";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ProgramSelect } from "@/components/ui/program-select";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { TermSelect } from "@/components/ui/term-select";
 import { toast, toastError } from "@/components/ui/toast";
 import {
@@ -114,7 +121,7 @@ function FindingList({
 					{findings.map((finding) => (
 						<li
 							key={finding.outcomeKey}
-							className="rounded-md border p-3 text-sm"
+							className="border-border rounded-lg border p-3 text-sm"
 						>
 							<div className="flex flex-wrap items-center gap-2">
 								<span className="font-medium">{finding.outcomeCode}</span>
@@ -144,9 +151,9 @@ function FindingList({
 
 function Metric({ label, value }: { label: string; value: string }) {
 	return (
-		<div className="rounded-md border p-3">
-			<p className="text-muted-foreground text-xs uppercase">{label}</p>
-			<p className="mt-1 text-lg font-semibold">{value}</p>
+		<div className="min-w-0">
+			<p className="text-muted-foreground text-xs font-medium">{label}</p>
+			<p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
 		</div>
 	);
 }
@@ -154,8 +161,8 @@ function Metric({ label, value }: { label: string; value: string }) {
 function Row({ label, value }: { label: string; value: string }) {
 	return (
 		<tr className="border-b last:border-0">
-			<td className="text-muted-foreground w-56 py-2 pr-4">{label}</td>
-			<td className="py-2">{value}</td>
+			<td className="text-muted-foreground w-56 px-3 py-2">{label}</td>
+			<td className="px-3 py-2">{value}</td>
 		</tr>
 	);
 }
@@ -218,21 +225,21 @@ function OutcomeTable({ rows }: { rows: CqiReport["outcomes"] }) {
 			<table className="w-full text-sm">
 				<thead>
 					<tr className="text-muted-foreground border-b text-left">
-						<th className="py-2 pr-4">Outcome</th>
-						<th className="py-2 pr-4">Program</th>
-						<th className="py-2 pr-4 text-right">Target</th>
-						<th className="py-2 pr-4 text-right">Direct</th>
-						<th className="py-2 pr-4 text-right">Indirect</th>
-						<th className="py-2 pr-4 text-right">Composite</th>
-						<th className="py-2 pr-4 text-right">Median</th>
-						<th className="py-2 pr-4 text-right">N</th>
-						<th className="py-2 pr-4">Status</th>
+						<th className="px-3 py-2">Outcome</th>
+						<th className="px-3 py-2">Program</th>
+						<th className="px-3 py-2 text-right">Target</th>
+						<th className="px-3 py-2 text-right">Direct</th>
+						<th className="px-3 py-2 text-right">Indirect</th>
+						<th className="px-3 py-2 text-right">Composite</th>
+						<th className="px-3 py-2 text-right">Median</th>
+						<th className="px-3 py-2 text-right">N</th>
+						<th className="px-3 py-2">Status</th>
 					</tr>
 				</thead>
 				<tbody>
 					{rows.map((row) => (
 						<tr key={row.key} className="border-b last:border-0">
-							<td className="py-2 pr-4">
+							<td className="px-3 py-2">
 								<span className="font-medium">{row.code}</span>
 								{row.derived ? (
 									<Badge variant="outline" className="ml-2">
@@ -240,18 +247,18 @@ function OutcomeTable({ rows }: { rows: CqiReport["outcomes"] }) {
 									</Badge>
 								) : null}
 							</td>
-							<td className="py-2 pr-4">{row.programCode}</td>
-							<td className="py-2 pr-4 text-right">
+							<td className="px-3 py-2">{row.programCode}</td>
+							<td className="px-3 py-2 text-right">
 								{pct(row.effectiveTargetPct)}
 							</td>
-							<td className="py-2 pr-4 text-right">{pct(row.directPct)}</td>
-							<td className="py-2 pr-4 text-right">{pct(row.indirectPct)}</td>
-							<td className="py-2 pr-4 text-right font-medium">
+							<td className="px-3 py-2 text-right">{pct(row.directPct)}</td>
+							<td className="px-3 py-2 text-right">{pct(row.indirectPct)}</td>
+							<td className="px-3 py-2 text-right font-medium">
 								{pct(row.compositePct)}
 							</td>
-							<td className="py-2 pr-4 text-right">{pct(row.medianPct)}</td>
-							<td className="py-2 pr-4 text-right">{row.assessedCount}</td>
-							<td className="py-2 pr-4">{statusBadge(row.status)}</td>
+							<td className="px-3 py-2 text-right">{pct(row.medianPct)}</td>
+							<td className="px-3 py-2 text-right">{row.assessedCount}</td>
+							<td className="px-3 py-2">{statusBadge(row.status)}</td>
 						</tr>
 					))}
 				</tbody>
@@ -281,27 +288,27 @@ function StatusHeatmap({ report }: { report: CqiReport }) {
 			<table className="w-full text-sm">
 				<thead>
 					<tr className="text-muted-foreground border-b text-left">
-						<th className="py-2 pr-4">Program</th>
-						<th className="py-2 pr-4">MET</th>
-						<th className="py-2 pr-4">NOT MET</th>
-						<th className="py-2 pr-4">Not available</th>
+						<th className="px-3 py-2">Program</th>
+						<th className="px-3 py-2">MET</th>
+						<th className="px-3 py-2">NOT MET</th>
+						<th className="px-3 py-2">Not available</th>
 					</tr>
 				</thead>
 				<tbody>
 					{rows.map((row) => (
 						<tr key={row.program} className="border-b last:border-0">
-							<td className="py-2 pr-4 font-medium">{row.program}</td>
-							<td className="py-2 pr-4">
-								<span className="bg-success/15 text-success-foreground inline-block min-w-8 rounded px-2 py-1 text-center">
+							<td className="px-3 py-2 font-medium">{row.program}</td>
+							<td className="px-3 py-2">
+								<span className="bg-success/10 text-success-foreground inline-block min-w-8 rounded px-2 py-1 text-center">
 									{row.met}
 								</span>
 							</td>
-							<td className="py-2 pr-4">
-								<span className="bg-destructive/15 text-destructive-foreground inline-block min-w-8 rounded px-2 py-1 text-center">
+							<td className="px-3 py-2">
+								<span className="bg-destructive/10 text-destructive-foreground inline-block min-w-8 rounded px-2 py-1 text-center">
 									{row.notMet}
 								</span>
 							</td>
-							<td className="py-2 pr-4">
+							<td className="px-3 py-2">
 								<span className="bg-muted text-muted-foreground inline-block min-w-8 rounded px-2 py-1 text-center">
 									{row.unavailable}
 								</span>
@@ -335,7 +342,7 @@ function AuditTraceability({
 					: "");
 
 	return (
-		<div className="rounded-md border p-3">
+		<div className="border-border rounded-lg border p-3">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div>
 					<h3 className="font-semibold">
@@ -617,9 +624,18 @@ export function CqiInstitutionalReportView() {
 		(r) => r.needsAttention,
 	).length;
 	const escalatedCount = report?.nextCycle.escalatedOutcomes.length ?? 0;
+	const subjectCollection = createListCollection({
+		items: scopeCourses.map((course) => ({
+			value: course.code,
+			label: `${course.code} — ${course.title}`,
+		})),
+	});
+	const instructorCollection = createListCollection({
+		items: scopeInstructors.map((name) => ({ value: name, label: name })),
+	});
 
 	return (
-		<div className="min-h-full space-y-6 bg-background p-6">
+		<div className="bg-background min-h-full space-y-6 p-6">
 			<Frame>
 				<FrameHeader>
 					<div className="space-y-4">
@@ -657,7 +673,7 @@ export function CqiInstitutionalReportView() {
 							</div>
 						</div>
 
-						<div className="grid gap-3 rounded-xl border border-slate-200 bg-background p-3 sm:grid-cols-2 lg:grid-cols-4">
+						<div className="border-border bg-background grid gap-3 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-4">
 							<div className="space-y-1">
 								<span className="text-muted-foreground block text-xs font-medium">
 									Academic Term
@@ -690,39 +706,53 @@ export function CqiInstitutionalReportView() {
 								<span className="text-muted-foreground block text-xs font-medium">
 									Subject / Course
 								</span>
-								<Input
-									value={scope.subject}
-									list="scope-courses"
-									placeholder="All subjects"
-									onChange={(e) =>
-										setScope({ ...scope, subject: e.target.value })
+								<Select
+									value={scope.subject ? [scope.subject] : undefined}
+									onValueChange={(details) =>
+										setScope((prev) => ({
+											...prev,
+											subject: details.value[0] ?? "",
+										}))
 									}
-								/>
-								<datalist id="scope-courses">
-									{scopeCourses.map((c) => (
-										<option key={c.code} value={c.code}>
-											{c.title}
-										</option>
-									))}
-								</datalist>
+									collection={subjectCollection}
+								>
+									<SelectTrigger className="w-full" showClear>
+										<SelectValue placeholder="All subjects" />
+									</SelectTrigger>
+									<SelectContent>
+										{subjectCollection.items.map((item) => (
+											<SelectItem key={item.value} item={item}>
+												{item.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
 							</div>
 							<div className="space-y-1">
 								<span className="text-muted-foreground block text-xs font-medium">
 									Instructor
 								</span>
-								<Input
-									value={scope.instructor}
-									list="scope-instructors"
-									placeholder="All instructors"
-									onChange={(e) =>
-										setScope({ ...scope, instructor: e.target.value })
+								<Select
+									value={scope.instructor ? [scope.instructor] : undefined}
+									onValueChange={(details) =>
+										setScope((prev) => ({
+											...prev,
+											instructor: details.value[0] ?? "",
+										}))
 									}
-								/>
-								<datalist id="scope-instructors">
-									{scopeInstructors.map((name) => (
-										<option key={name} value={name} />
-									))}
-								</datalist>
+									collection={instructorCollection}
+								>
+									<SelectTrigger className="w-full" showClear>
+										<SelectValue placeholder="All instructors" />
+									</SelectTrigger>
+									<SelectContent>
+										{instructorCollection.items.map((item) => (
+											<SelectItem key={item.value} item={item}>
+												{item.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
 							</div>
 						</div>
 					</div>
@@ -756,7 +786,7 @@ export function CqiInstitutionalReportView() {
 							</span>
 						</div>
 					)}
-					<p className="mt-2 text-xs font-medium tracking-wide text-amber-700 uppercase">
+					<p className="text-warning-foreground mt-2 text-xs font-medium tracking-wide uppercase">
 						Draft — subject to faculty review
 					</p>
 				</FramePanel>
@@ -800,7 +830,7 @@ export function CqiInstitutionalReportView() {
 							]}
 						/>
 
-						<div className="rounded-b-xl border border-border bg-card p-5 shadow-xs">
+						<div className="border-border bg-card rounded-b-xl border p-5 shadow-xs">
 							<div
 								className={
 									activeTab === "compliance" ? "block space-y-5" : "hidden"
@@ -841,8 +871,8 @@ export function CqiInstitutionalReportView() {
 									</FrameHeader>
 									<FramePanel>
 										{visibleComplianceRows.length === 0 ? (
-											<div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-900">
-												<CheckCircle2Icon className="size-4 text-emerald-600" />
+											<div className="border-success/15 bg-success/10 text-success-foreground flex items-center gap-2 rounded-lg border p-4 text-sm">
+												<CheckCircle2Icon className="text-success size-4" />
 												<span>
 													All programs meet compliance and ≥70% attainment
 													benchmarks.
@@ -852,7 +882,7 @@ export function CqiInstitutionalReportView() {
 											<div className="overflow-x-auto rounded-lg border">
 												<table className="w-full text-sm">
 													<thead>
-														<tr className="text-muted-foreground border-b bg-background text-left text-xs uppercase">
+														<tr className="text-muted-foreground bg-background border-b text-left text-xs uppercase">
 															<th className="px-3 py-2">Program</th>
 															<th className="px-3 py-2 text-right">
 																Overall PLO %
@@ -867,7 +897,7 @@ export function CqiInstitutionalReportView() {
 													<tbody>
 														{visibleComplianceRows.map((row) => (
 															<tr
-																className="border-b last:border-0 hover:bg-background"
+																className="hover:bg-background border-b last:border-0"
 																key={row.programCode}
 															>
 																<td className="px-3 py-2 whitespace-nowrap">
@@ -970,7 +1000,7 @@ export function CqiInstitutionalReportView() {
 											/>
 										</div>
 										{report.programSummaries.length > 0 ? (
-											<div className="rounded-md border p-3 text-sm">
+											<div className="text-sm">
 												<p className="font-medium">Program-level at-risk</p>
 												<ul className="text-muted-foreground mt-1 list-disc pl-5 text-sm">
 													{report.programSummaries.map((program) => (
@@ -983,7 +1013,7 @@ export function CqiInstitutionalReportView() {
 											</div>
 										) : null}
 										{narrative?.summary ? (
-											<div className="rounded-md border p-3 text-sm">
+											<div className="text-sm">
 												<p>{narrative.summary}</p>
 												<p className="text-muted-foreground mt-2 text-xs">
 													AI narrative ·{" "}
@@ -1004,9 +1034,9 @@ export function CqiInstitutionalReportView() {
 								</Frame>
 
 								{/* 2 & 3. Scope, methodology & OBE alignment (collapsed by default) */}
-								<div className="rounded-xl border border-slate-200 bg-background">
+								<div className="border-border bg-background rounded-xl border">
 									<button
-										className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-muted"
+										className="text-foreground hover:bg-muted flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium"
 										onClick={() => setDetailsOpen((prev) => !prev)}
 										type="button"
 									>
@@ -1103,7 +1133,7 @@ export function CqiInstitutionalReportView() {
 													</table>
 												</div>
 												{report.completeness.missingSections.length > 0 ? (
-													<div className="rounded-md border border-dashed p-3 text-sm">
+													<div className="border-border rounded-lg border border-dashed p-3 text-sm">
 														<p className="font-medium">
 															Missing / insufficient data
 														</p>
@@ -1117,7 +1147,7 @@ export function CqiInstitutionalReportView() {
 													</div>
 												) : null}
 												{narrative?.dataLimitations.length ? (
-													<div className="rounded-md border border-dashed p-3 text-sm">
+													<div className="border-border rounded-lg border border-dashed p-3 text-sm">
 														<p className="font-medium">Data limitations</p>
 														<ul className="text-muted-foreground mt-1 list-disc pl-5 text-xs">
 															{narrative.dataLimitations.map((item) => (
@@ -1190,12 +1220,12 @@ export function CqiInstitutionalReportView() {
 															<table className="w-full text-sm">
 																<thead>
 																	<tr className="text-muted-foreground border-b text-left">
-																		<th className="py-2 pr-4">Course / CLO</th>
-																		<th className="py-2 pr-4">PLO</th>
-																		<th className="py-2 pr-4 text-right">
+																		<th className="px-3 py-2">Course / CLO</th>
+																		<th className="px-3 py-2">PLO</th>
+																		<th className="px-3 py-2 text-right">
 																			Weight
 																		</th>
-																		<th className="py-2 pr-4">Stage</th>
+																		<th className="px-3 py-2">Stage</th>
 																	</tr>
 																</thead>
 																<tbody>
@@ -1204,18 +1234,18 @@ export function CqiInstitutionalReportView() {
 																			key={`${mapping.programCode}-${mapping.courseCode}-${mapping.cloCode}-${mapping.ploCode}`}
 																			className="border-b last:border-0"
 																		>
-																			<td className="py-2 pr-4">
+																			<td className="px-3 py-2">
 																				{mapping.courseCode} / {mapping.cloCode}
 																			</td>
-																			<td className="py-2 pr-4">
+																			<td className="px-3 py-2">
 																				{mapping.ploCode}
 																			</td>
-																			<td className="py-2 pr-4 text-right">
+																			<td className="px-3 py-2 text-right">
 																				{mapping.weight === null
 																					? "—"
 																					: mapping.weight.toFixed(1)}
 																			</td>
-																			<td className="py-2 pr-4">
+																			<td className="px-3 py-2">
 																				{mapping.stage ?? "—"}
 																			</td>
 																		</tr>
@@ -1397,13 +1427,13 @@ export function CqiInstitutionalReportView() {
 													<table className="w-full text-sm">
 														<thead>
 															<tr className="text-muted-foreground border-b text-left">
-																<th className="py-2 pr-4">Outcome</th>
-																<th className="py-2 pr-4 text-right">Prior</th>
-																<th className="py-2 pr-4 text-right">
+																<th className="px-3 py-2">Outcome</th>
+																<th className="px-3 py-2 text-right">Prior</th>
+																<th className="px-3 py-2 text-right">
 																	Current
 																</th>
-																<th className="py-2 pr-4 text-right">Delta</th>
-																<th className="py-2 pr-4">Comparability</th>
+																<th className="px-3 py-2 text-right">Delta</th>
+																<th className="px-3 py-2">Comparability</th>
 															</tr>
 														</thead>
 														<tbody>
@@ -1412,23 +1442,23 @@ export function CqiInstitutionalReportView() {
 																	key={row.outcomeKey}
 																	className="border-b last:border-0"
 																>
-																	<td className="py-2 pr-4">
+																	<td className="px-3 py-2">
 																		{row.outcomeCode}
 																	</td>
-																	<td className="py-2 pr-4 text-right">
+																	<td className="px-3 py-2 text-right">
 																		{row.comparable ? pct(row.priorPct) : "—"}
 																	</td>
-																	<td className="py-2 pr-4 text-right">
+																	<td className="px-3 py-2 text-right">
 																		{pct(row.currentPct)}
 																	</td>
-																	<td className="py-2 pr-4 text-right">
+																	<td className="px-3 py-2 text-right">
 																		{row.comparable
 																			? row.deltaPct === null
 																				? "—"
 																				: `${row.deltaPct > 0 ? "+" : ""}${row.deltaPct.toFixed(2)} pp`
 																			: "not comparable"}
 																	</td>
-																	<td className="text-muted-foreground py-2 pr-4 text-xs">
+																	<td className="text-muted-foreground px-3 py-2 text-xs">
 																		{row.comparable
 																			? "same outcome, both cycles"
 																			: row.reason}
@@ -1460,8 +1490,8 @@ export function CqiInstitutionalReportView() {
 									</FrameHeader>
 									<FramePanel>
 										{report.nextCycle.escalatedOutcomes.length === 0 ? (
-											<div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-900">
-												<CheckCircle2Icon className="size-4 shrink-0 text-emerald-600" />
+											<div className="border-success/15 bg-success/10 text-success-foreground flex items-center gap-2 rounded-lg border p-4 text-sm">
+												<CheckCircle2Icon className="text-success size-4 shrink-0" />
 												<span>
 													No active systemic CAPA plans — 0 escalated outcomes
 													in this cycle.
@@ -1534,7 +1564,7 @@ export function CqiInstitutionalReportView() {
 													{report.findings.hypotheses.map((hypothesis) => (
 														<li
 															key={hypothesis.hypothesis}
-															className="rounded-md border p-3 text-sm"
+															className="border-border rounded-lg border p-3 text-sm"
 														>
 															<div className="flex flex-wrap items-center gap-2">
 																<Badge variant="warning-light">
@@ -1567,7 +1597,7 @@ export function CqiInstitutionalReportView() {
 									</FrameHeader>
 									<FramePanel className="space-y-4">
 										{narrative ? (
-											<div className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm">
+											<div className="border-border flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
 												<span className="font-medium">AI narrative:</span>
 												{statusBadge(narrative.status)}
 												{narrative.status === "pending_review" ? (
@@ -1602,7 +1632,7 @@ export function CqiInstitutionalReportView() {
 											narrative.recommendations.map((recommendation, index) => (
 												<div
 													key={`${recommendation.problem}-${index}`}
-													className="rounded-md border p-3 text-sm"
+													className="border-border rounded-lg border p-3 text-sm"
 												>
 													<div className="flex flex-wrap items-center gap-2">
 														<Badge variant="info-light">
@@ -1681,13 +1711,13 @@ export function CqiInstitutionalReportView() {
 												<table className="w-full text-sm">
 													<thead>
 														<tr className="text-muted-foreground border-b text-left">
-															<th className="py-2 pr-4">Outcome</th>
-															<th className="py-2 pr-4">Prior</th>
-															<th className="py-2 pr-4">Current</th>
-															<th className="py-2 pr-4">Delta</th>
-															<th className="py-2 pr-4">Implemented</th>
-															<th className="py-2 pr-4">Loop</th>
-															<th className="py-2 pr-4">Owner role</th>
+															<th className="px-3 py-2">Outcome</th>
+															<th className="px-3 py-2">Prior</th>
+															<th className="px-3 py-2">Current</th>
+															<th className="px-3 py-2">Delta</th>
+															<th className="px-3 py-2">Implemented</th>
+															<th className="px-3 py-2">Loop</th>
+															<th className="px-3 py-2">Owner role</th>
 														</tr>
 													</thead>
 													<tbody>
@@ -1696,21 +1726,21 @@ export function CqiInstitutionalReportView() {
 																key={entry.entryId}
 																className="border-b last:border-0"
 															>
-																<td className="py-2 pr-4 font-medium">
+																<td className="px-3 py-2 font-medium">
 																	{entry.outcomeCode}
 																</td>
-																<td className="py-2 pr-4">
+																<td className="px-3 py-2">
 																	{pct(entry.priorAttainmentPct)}
 																</td>
-																<td className="py-2 pr-4">
+																<td className="px-3 py-2">
 																	{pct(entry.currentAttainmentPct)}
 																</td>
-																<td className="py-2 pr-4">
+																<td className="px-3 py-2">
 																	{entry.deltaPct === null
 																		? "—"
 																		: `${entry.deltaPct > 0 ? "+" : ""}${entry.deltaPct.toFixed(2)} pp`}
 																</td>
-																<td className="py-2 pr-4">
+																<td className="px-3 py-2">
 																	{entry.implementationStatus ? (
 																		<CompactStatusPill
 																			value={entry.implementationStatus}
@@ -1719,7 +1749,7 @@ export function CqiInstitutionalReportView() {
 																		<CompactStatusPill value="PENDING" />
 																	)}
 																</td>
-																<td className="py-2 pr-4">
+																<td className="px-3 py-2">
 																	<div className="flex flex-wrap items-center gap-1.5">
 																		{entry.loopStatus ? (
 																			<CompactStatusPill
@@ -1733,7 +1763,7 @@ export function CqiInstitutionalReportView() {
 																		) : null}
 																	</div>
 																</td>
-																<td className="py-2 pr-4">
+																<td className="px-3 py-2">
 																	{entry.ownerRole || "—"}
 																</td>
 															</tr>
@@ -1843,9 +1873,9 @@ export function CqiInstitutionalReportView() {
 								</Frame>
 
 								{/* 10. Appendices (collapsed by default) */}
-								<div className="rounded-xl border border-slate-200 bg-background">
+								<div className="border-border bg-background rounded-xl border">
 									<button
-										className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-muted"
+										className="text-foreground hover:bg-muted flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium"
 										onClick={() => setAppendicesOpen((prev) => !prev)}
 										type="button"
 									>
