@@ -612,7 +612,7 @@ export function SubmissionPdf({
 	const layout = layoutForCode(formType?.code);
 	// NOTE: canonical forms render the same strict layout + derived fields as the filed web view.
 	// NOTE: OBE forms persist editable fields under `__manual`; merge first, then derive.
-	const merged = applyManualData({ ...rawData }, rawData);
+	const merged = applyManualData({ ...rawData }, rawData, layout);
 	const data = layout
 		? (applyDerivedFields(formType?.code ?? "", merged) as Record<
 				string,

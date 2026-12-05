@@ -231,7 +231,8 @@ export async function hydrateFormPayload<T>(
 			`/forms/${id}`,
 		);
 		const formData = await seedFormSnapshot(submission);
-		return applyManualData(payload, formData);
+		const layout = layoutForCode(submission.formType?.code);
+		return applyManualData(payload, formData, layout);
 	} catch {
 		return payload;
 	}

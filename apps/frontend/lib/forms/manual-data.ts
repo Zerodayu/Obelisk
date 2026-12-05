@@ -133,13 +133,55 @@ function mergeManual(base: unknown, manual: unknown): unknown {
 	return manual;
 }
 
+// NOTE: `cloCode`/`ploCode` are read-only, server-derived; strip stale saved copies so saved data can't shadow or swap them.
+function stripSavedOutcomeCodes(value: unknown): unknown {
+	if (Array.isArray(value)) return value.map(stripSavedOutcomeCodes);
+	if (!isRecord(value)) return value;
+	const poisonedSwap =
+		typeof value.cloCode === "string" &&
+		typeof value.ploCode === "string" &&
+		value.cloCode === value.ploCode;
+	// NOTE: `cloCode`/`cloPloCode` must hold a CLO; a saved `PLO…` value is poisoned read-only data; server re-derives it.
+	const poisonedCloCode =
+		(typeof value.cloCode === "string" && /^PLO/i.test(value.cloCode.trim())) ||
+		(typeof value.cloPloCode === "string" && /^PLO/i.test(value.cloPloCode.trim()));
+	return Object.fromEntries(
+		Object.entries(value)
+			.filter(
+				([key]) =>
+					!(poisonedSwap && (key === "cloCode" || key === "ploCode")) &&
+					!((key === "cloCode" || key === "cloPloCode") && poisonedCloCode),
+			)
+			.map(([key, item]) => [
+				key,
+				// `cloPloMapping.ploCode` is read-only (Plo.code); strip saved copies.
+				key === "cloPloMapping" && Array.isArray(item)
+					? item.map((row) =>
+							isRecord(row)
+								? Object.fromEntries(
+										Object.entries(row).filter(([k]) => k !== "ploCode"),
+									)
+								: row,
+						)
+					: stripSavedOutcomeCodes(item),
+			]),
+	);
+}
+
 /** Overlay saved manual values without replacing assembled/computed payload fields. */
-export function applyManualData<T>(payload: T, formData: unknown): T {
+export function applyManualData<T>(
+	payload: T,
+	formData: unknown,
+	layout?: FormLayout,
+): T {
 	const manual = isRecord(formData) ? formData[MANUAL_DATA_KEY] : undefined;
 	if (!isRecord(manual)) return payload;
 	const base = isRecord(payload) ? { ...payload } : payload;
 	if (isRecord(base)) delete base[MANUAL_DATA_KEY];
-	return mergeManual(base, manual) as T;
+	let saved = stripSavedOutcomeCodes(manual);
+	// NOTE: `__manual` should hold only `!readOnly` keys; re-filter to drop stale read-only `cloCode`/`ploCode` (e.g. `cloCode=PLOx`) before merging.
+	if (layout) saved = editableFormData(layout, saved);
+	return mergeManual(base, saved) as T;
 }
 
 /** Keep local manual edits when a bespoke save returns a computed-only payload. */
