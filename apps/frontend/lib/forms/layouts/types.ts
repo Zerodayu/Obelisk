@@ -29,6 +29,8 @@ export interface Field {
 	suffix?: string;
 	/** Computed or server-owned values stay visible but cannot be edited. */
 	readOnly?: boolean;
+	/** Mark as required in the UI (`*` + `aria-required`); validation stays authoritative. */
+	required?: boolean;
 	multiline?: boolean;
 	options?: string[];
 	/** Canonical source shown beside the label, using a stable form title. */
@@ -43,6 +45,8 @@ export interface Column {
 	format?: ValueFormat;
 	suffix?: string;
 	readOnly?: boolean;
+	/** Mark as required in the UI (`*` + `aria-required`); validation stays authoritative. */
+	required?: boolean;
 	multiline?: boolean;
 	options?: string[];
 	source?: string;

@@ -38,7 +38,10 @@ import type {
 	TableSpec,
 } from "@/lib/forms/layouts";
 import { fieldRoleKind, roleUserOptionsFor } from "@/lib/forms/role-users";
-import type { FormValidationSummaryItem } from "@/lib/forms/validation";
+import {
+	isRequiredSelectionColumn,
+	type FormValidationSummaryItem,
+} from "@/lib/forms/validation";
 import { roleUserOptionsAtom } from "@/lib/store/atoms/role-users";
 import { userAtom } from "@/lib/store/atoms/user";
 
@@ -81,6 +84,15 @@ function setPath(data: unknown, path: string, value: unknown): unknown {
 
 	(current as Record<string, unknown>)[keys[keys.length - 1]] = value;
 	return root;
+}
+
+/** Red asterisk marking a required field; NOTE: enforcement stays in `validateFormLayout` + backend. */
+function RequiredMark() {
+	return (
+		<span aria-hidden="true" className="font-semibold text-red-600">
+			*
+		</span>
+	);
 }
 
 function isEditablePrimitive(value: unknown): boolean {
@@ -357,7 +369,7 @@ function SignatureEditor({
 								value={String(getPath(data, slot.designationKey) ?? "")}
 							/>
 						) : null}
-						<div className="flex items-start gap-2 rounded-md border border-slate-200 bg-background px-2.5 py-2 text-xs">
+						<div className="bg-background flex items-start gap-2 rounded-md border border-slate-200 px-2.5 py-2 text-xs">
 							<Checkbox
 								aria-label={`${slot.role} digital sign-off`}
 								checked={sigStatus.signed}
@@ -454,10 +466,13 @@ function EditorValue({
 			spec.label,
 		);
 
+	const required = spec.required === true;
+
 	if (Array.isArray(value)) {
 		return (
 			<Input
 				className={error ? ERROR_INPUT_CLASS : undefined}
+				required={required}
 				value={value.join(", ")}
 				onChange={(event) =>
 					onChange(
@@ -475,6 +490,7 @@ function EditorValue({
 		return (
 			<Checkbox
 				checked={value === true}
+				required={required}
 				onCheckedChange={(checked) => onChange(checked)}
 			/>
 		);
@@ -493,6 +509,7 @@ function EditorValue({
 				onValueChange={onChange}
 				options={choices}
 				placeholder="Select…"
+				required={required}
 				value={value == null ? "" : String(value)}
 			/>
 		);
@@ -502,6 +519,7 @@ function EditorValue({
 		return (
 			<Textarea
 				className={error ? ERROR_INPUT_CLASS : undefined}
+				required={required}
 				value={value == null ? "" : String(value)}
 				onChange={(event) => onChange(event.target.value)}
 			/>
@@ -516,6 +534,7 @@ function EditorValue({
 	return (
 		<Input
 			className={error ? ERROR_INPUT_CLASS : undefined}
+			required={required}
 			type={spec.format === "date" ? "date" : numberInput ? "number" : "text"}
 			value={value == null ? "" : String(value)}
 			onChange={(event) =>
@@ -568,7 +587,10 @@ function FieldEditor({
 			data-error-key={field.key}
 		>
 			<label className="w-full shrink-0 pt-1 text-sm font-medium text-slate-700 sm:w-52">
-				{field.label}
+				<span className="inline-flex items-center gap-1">
+					{field.label}
+					{field.required ? <RequiredMark /> : null}
+				</span>
 			</label>
 			<div className="min-w-0 flex-1 space-y-1 text-sm">
 				<EditorValue
@@ -788,6 +810,10 @@ function EditorTableBody({
 							>
 								<span className="inline-flex items-center gap-1">
 									<span>{column.label}</span>
+									{!column.readOnly &&
+									(column.required || isRequiredSelectionColumn(column)) ? (
+										<RequiredMark />
+									) : null}
 									{column.tooltip ? (
 										<span
 											aria-label={column.tooltip}
@@ -847,6 +873,9 @@ function EditorTableBody({
 												spec={{
 													...column,
 													readOnly: column.readOnly || locked,
+													required:
+														column.required ||
+														isRequiredSelectionColumn(column),
 												}}
 												value={columnValue(row, column)}
 											/>
@@ -1032,7 +1061,7 @@ function EditorBlocks({
 					if (useSummaryGrid) {
 						return (
 							<dl
-								className="grid gap-4 rounded-xl border border-slate-200 bg-background p-4 sm:grid-cols-2 lg:grid-cols-3"
+								className="bg-background grid gap-4 rounded-xl border border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-3"
 								key={`fields-${index}`}
 							>
 								{block.fields.map((field) => (
@@ -1274,9 +1303,9 @@ export function FormLayoutEditor({
 						</p>
 					</div>
 					{reviewStepContent}
-					<div className="rounded-lg border border-slate-200 bg-background">
+					<div className="bg-background rounded-lg border border-slate-200">
 						<button
-							className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-slate-700 hover:bg-background"
+							className="hover:bg-background flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-slate-700"
 							onClick={() => setPreviewOpen((prev) => !prev)}
 							type="button"
 						>
@@ -1331,9 +1360,9 @@ export function FormLayoutEditor({
 			) : null}
 
 			{guideSections.length > 0 ? (
-				<div className="rounded-lg border border-slate-200 bg-background">
+				<div className="bg-background rounded-lg border border-slate-200">
 					<button
-						className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-background"
+						className="hover:bg-background flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-sm font-medium text-slate-700"
 						onClick={() => setGuideOpen((prev) => !prev)}
 						type="button"
 					>
@@ -1411,7 +1440,7 @@ export function FormLayoutEditor({
 												? "border-primary bg-primary text-primary-foreground shadow-xs"
 												: isDone
 													? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-													: "border-slate-200 bg-background text-slate-600 hover:bg-background"
+													: "bg-background hover:bg-background border-slate-200 text-slate-600"
 										}`}
 									>
 										<span
@@ -1430,7 +1459,7 @@ export function FormLayoutEditor({
 									{index < wizardSteps.length - 1 ? (
 										<span
 											aria-hidden="true"
-											className="hidden h-px w-4 bg-background sm:inline-block"
+											className="bg-background hidden h-px w-4 sm:inline-block"
 										/>
 									) : null}
 								</li>

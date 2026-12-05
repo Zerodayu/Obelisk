@@ -65,7 +65,7 @@ function rowHasUserContent(
 	});
 }
 
-function isRequiredSelectionColumn(col: Column): boolean {
+export function isRequiredSelectionColumn(col: Column): boolean {
 	if (!col.options?.length || col.readOnly) return false;
 	const k = `${col.key} ${col.label}`.toLowerCase();
 	return (
