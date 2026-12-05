@@ -214,7 +214,7 @@ export function CloSummaryForm() {
 	return (
 		<div className="space-y-4">
 			<SubmissionStatusCard submissionId={payload.formSubmissionId} />
-			<div className="border-border bg-card flex flex-wrap gap-6 rounded-xl border p-3 text-sm">
+			<div className="border-border bg-card flex flex-wrap gap-6 rounded-2xl border p-3 text-sm">
 				<div>
 					<p className="text-muted-foreground text-xs">
 						Mean Composite Attainment (%)

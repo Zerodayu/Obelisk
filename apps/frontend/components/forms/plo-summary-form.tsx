@@ -299,7 +299,7 @@ export function PloSummaryForm() {
 				instructors={instructorOptions}
 			/>
 
-			<div className="border-border bg-card flex flex-wrap gap-3 rounded-xl border p-3 text-sm">
+			<div className="border-border bg-card flex flex-wrap gap-3 rounded-2xl border p-3 text-sm">
 				<div>
 					<p className="text-muted-foreground text-xs">
 						Mean Composite Attainment (%)

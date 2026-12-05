@@ -182,10 +182,10 @@ export function CtlForm() {
 			<SubmissionStatusCard submissionId={payload.formSubmissionId} />
 			{(payload.rows ?? []).length === 0 ? (
 				<div
-					className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50/80 p-4 text-sm text-amber-900"
+					className="flex items-start gap-2.5 rounded-2xl border border-warning bg-warning/10 p-4 text-sm text-warning"
 					role="status"
 				>
-					<AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
+					<AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-warning" />
 					<p>
 						No CQI Action Plan entries found for this term. Create entries in
 						the CQI Action Plan first, or click <strong>+ Add Row</strong> below

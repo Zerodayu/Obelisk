@@ -12,7 +12,7 @@ export const buttonVariants = tv({
     "rounded-2xl",
     "hover:cursor-pointer",
     "transition-all",
-    "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/32",
+    "outline-none focus-visible:ring-3 focus-visible:ring-ring/32",
     "disabled:pointer-events-none disabled:opacity-64",
     "data-disabled:pointer-events-none data-disabled:opacity-64",
     "aria-disabled:pointer-events-none aria-disabled:opacity-64",
@@ -40,7 +40,7 @@ export const buttonVariants = tv({
       ],
       destructive: [
         "bg-destructive",
-        "text-white",
+        "text-destructive-foreground",
         "border border-transparent shadow-destructive/24 shadow-sm",
         "hover:bg-destructive/90",
         "focus-visible:border-background focus-visible:ring-destructive-foreground/32",
@@ -90,7 +90,7 @@ export const buttonVariants = tv({
       "icon-xl": "size-10 [&_svg:not([class*='size-'])]:size-5",
     },
     clickEffect: {
-      true: "active:not-aria-[haspopup]:scale-[0.98]",
+      true: "active:not-aria-[haspopup]:scale-98",
     },
     pill: {
       true: [

@@ -409,7 +409,7 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 		<div className="space-y-3">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div>
-					<h3 className="text-sm font-semibold text-slate-900">
+					<h3 className="text-sm font-semibold text-foreground">
 						Active CLO-to-PLO Mappings
 					</h3>
 					<p className="text-muted-foreground text-xs">
@@ -427,11 +427,11 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 					Loading...
 				</div>
 			) : visibleMaps.length === 0 ? (
-				<div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
+				<div className="text-muted-foreground rounded-2xl border border-dashed p-4 text-center text-sm">
 					No CLO-PLO connections yet. Click "Add Connection" to create one.
 				</div>
 			) : (
-				<div className="overflow-x-auto rounded-lg border">
+				<div className="overflow-x-auto rounded-2xl border">
 					<table className="w-full text-sm">
 						<thead>
 							<tr className="bg-muted/50 text-muted-foreground border-b text-left">

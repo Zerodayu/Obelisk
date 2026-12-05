@@ -88,37 +88,37 @@ export function RoleFrequencyBanner({ code }: { code: string }) {
 	const source = SOURCE_BY_CODE[code];
 
 	return (
-		<div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-slate-200 bg-background px-3.5 py-2 text-xs">
+		<div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl border border-border bg-background px-3.5 py-2 text-xs">
 			<span className="inline-flex items-center gap-1.5">
-				<UserCheckIcon className="size-3.5 text-slate-500" />
-				<strong className="font-medium text-slate-700">
+				<UserCheckIcon className="size-3.5 text-muted-foreground" />
+				<strong className="font-medium text-foreground">
 					Completed by:
 				</strong>{" "}
 				{completedBy}
 			</span>
-			<span aria-hidden="true" className="text-slate-300">
+			<span aria-hidden="true" className="text-muted-foreground">
 				|
 			</span>
 			<span className="inline-flex items-center gap-1.5">
-				<GitBranchIcon className="size-3.5 text-slate-500" />
-				<strong className="font-medium text-slate-700">Approval:</strong>{" "}
+				<GitBranchIcon className="size-3.5 text-muted-foreground" />
+				<strong className="font-medium text-foreground">Approval:</strong>{" "}
 				{chainLabel}
 			</span>
-			<span aria-hidden="true" className="text-slate-300">
+			<span aria-hidden="true" className="text-muted-foreground">
 				|
 			</span>
 			<span className="inline-flex items-center gap-1.5">
-				<CalendarClockIcon className="size-3.5 text-slate-500" />
-				<strong className="font-medium text-slate-700">Frequency:</strong>{" "}
+				<CalendarClockIcon className="size-3.5 text-muted-foreground" />
+				<strong className="font-medium text-foreground">Frequency:</strong>{" "}
 				{frequency}
 			</span>
 			{source ? (
 				<>
-					<span aria-hidden="true" className="text-slate-300">
+					<span aria-hidden="true" className="text-muted-foreground">
 						|
 					</span>
 					<span>
-						<strong className="font-medium text-slate-700">Source:</strong>{" "}
+						<strong className="font-medium text-foreground">Source:</strong>{" "}
 						{source}
 					</span>
 				</>

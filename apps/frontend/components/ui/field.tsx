@@ -164,7 +164,7 @@ export const FieldLabel = (
         "group/field-label peer/field-label",
         "select-none font-medium text-sm text-foreground leading-snug",
         "flex w-fit gap-1",
-        "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col has-[>[data-slot=field]]:rounded-xl has-[>[data-slot=field]]:border *:data-[slot=field]:p-2.5",
+        "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col has-[>[data-slot=field]]:rounded-2xl has-[>[data-slot=field]]:border *:data-[slot=field]:p-2.5",
         "has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5",
         "group-data-disabled/field:opacity-64",
         "dark:has-data-[state=checked]:bg-primary/10",

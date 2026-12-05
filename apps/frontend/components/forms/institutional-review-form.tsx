@@ -447,7 +447,7 @@ export default function InstitutionalReviewForm() {
 					]}
 				/>
 
-				<div className="rounded-b-xl border border-border bg-card p-5 shadow-xs">
+				<div className="rounded-b-2xl border border-border bg-card p-5 shadow-xs">
 					{/* Tab 1: Program Compliance & Attainment (CSS kept-mounted) */}
 					<div
 						className={
@@ -487,8 +487,8 @@ export default function InstitutionalReviewForm() {
 							</FrameHeader>
 							<FramePanel>
 								{visibleReviews.length === 0 ? (
-									<div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-900">
-										<CheckCircle2Icon className="size-4 text-emerald-600" />
+									<div className="flex items-center gap-2 rounded-2xl border border-success/30 bg-success/10 p-4 text-sm text-success">
+										<CheckCircle2Icon className="size-4 text-success" />
 										<span>
 											{sortedReviews.length === 0
 												? "No program reviews consolidated yet. Click Pull Program Reviews under Tab 3 or Re-generate."
@@ -496,7 +496,7 @@ export default function InstitutionalReviewForm() {
 										</span>
 									</div>
 								) : (
-									<div className="overflow-x-auto rounded-lg border">
+									<div className="overflow-x-auto rounded-2xl border">
 										<table className="w-full text-sm">
 											<thead>
 												<tr className="text-muted-foreground border-b bg-background text-left text-xs uppercase">
@@ -605,7 +605,7 @@ export default function InstitutionalReviewForm() {
 						</Frame>
 
 						{secondarySetupLayout ? (
-							<div className="rounded-xl border border-slate-200 bg-background">
+							<div className="rounded-2xl border border-border bg-background">
 								<button
 									className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-muted"
 									onClick={() => setDetailsOpen((prev) => !prev)}
@@ -622,7 +622,7 @@ export default function InstitutionalReviewForm() {
 									/>
 								</button>
 								{detailsOpen ? (
-									<div className="border-t border-slate-200 bg-white p-4">
+									<div className="border-t border-border bg-card p-4">
 										<FormLayoutEditor
 											data={payload}
 											editable={editable}
@@ -652,7 +652,7 @@ export default function InstitutionalReviewForm() {
 										No CQI completion records loaded for this term.
 									</p>
 								) : (
-									<div className="overflow-x-auto rounded-lg border">
+									<div className="overflow-x-auto rounded-2xl border">
 										<table className="w-full text-sm">
 											<thead>
 												<tr className="text-muted-foreground border-b bg-background text-left text-xs uppercase">
@@ -769,8 +769,8 @@ export default function InstitutionalReviewForm() {
 							</FrameHeader>
 							<FramePanel>
 								{capaPlans.length === 0 ? (
-									<div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-900">
-										<CheckCircle2Icon className="size-4 shrink-0 text-emerald-600" />
+									<div className="flex items-center gap-2 rounded-2xl border border-success/30 bg-success/10 p-4 text-sm text-success">
+										<CheckCircle2Icon className="size-4 shrink-0 text-success" />
 										<span>
 											No active systemic CAPA plans — all programs are clear of
 											open systemic escalations.
@@ -804,7 +804,7 @@ export default function InstitutionalReviewForm() {
 						) : null}
 
 						{layout ? (
-							<div className="rounded-lg border border-slate-200 bg-background">
+							<div className="rounded-2xl border border-border bg-background">
 								<button
 									className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-muted"
 									onClick={() => setPreviewOpen((prev) => !prev)}
@@ -821,7 +821,7 @@ export default function InstitutionalReviewForm() {
 									/>
 								</button>
 								{previewOpen ? (
-									<div className="border-t border-slate-200 bg-white p-4">
+									<div className="border-t border-border bg-card p-4">
 										<FormLayoutView data={payload} layout={layout} strict />
 									</div>
 								) : null}
@@ -831,7 +831,7 @@ export default function InstitutionalReviewForm() {
 				</div>
 			</div>
 
-			<div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4">
+			<div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
 				<Button
 					variant="outline"
 					onClick={handlePullUpstream}

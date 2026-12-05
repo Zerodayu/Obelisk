@@ -110,7 +110,7 @@ function IdentityWarningsBanner({
 }) {
 	if (!warnings || warnings.length === 0) return null;
 	return (
-		<div className="border-warning/30 bg-warning/10 dark:bg-warning/20 rounded-lg border p-3 text-xs">
+		<div className="border-warning/30 bg-warning/10 dark:bg-warning/20 rounded-2xl border p-3 text-xs">
 			<p className="font-semibold">
 				Matched {warnings.length} student(s) by Student ID with minor name
 				spelling/initial differences between Direct CLO and Indirect CLO.
@@ -139,7 +139,7 @@ function F01VariancesBanner({
 	const hasNewClos = Boolean(newClos && newClos.length > 0);
 	if (!hasVariances && !hasNewClos) return null;
 	return (
-		<div className="border-warning/30 bg-warning/10 dark:bg-warning/20 rounded-lg border p-3 text-xs">
+		<div className="border-warning/30 bg-warning/10 dark:bg-warning/20 rounded-2xl border p-3 text-xs">
 			{hasVariances ? (
 				<>
 					<p className="font-semibold">
@@ -174,7 +174,7 @@ function ReviewStat({
 	hint?: string;
 }) {
 	return (
-		<div className="border-border bg-muted/40 rounded-lg border px-3 py-2">
+		<div className="border-border bg-muted/40 rounded-2xl border px-3 py-2">
 			<dt className="text-muted-foreground text-xs">{label}</dt>
 			<dd className="text-foreground text-lg font-semibold tabular-nums">
 				{value}
@@ -691,11 +691,11 @@ export function ClassRecordUpload({
 			{/* Class section comes from the Academic Context picker. */}
 			{!classSectionId ? <ContextRequired scope="class-section" /> : null}
 
-			<div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+			<div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
 				{/* 3-Step Horizontal Stepper */}
 				<nav
 					aria-label="Class record upload steps"
-					className="border-b border-slate-200 bg-background px-6 py-4"
+					className="bg-background border-b border-border px-6 py-4"
 				>
 					<ol className="flex flex-wrap items-center gap-2">
 						{wizardSteps.map((step, index) => {
@@ -708,21 +708,21 @@ export function ClassRecordUpload({
 									<button
 										type="button"
 										onClick={() => setWizardStep(step.id)}
-										className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+										className={`inline-flex items-center gap-2 rounded-2xl border px-3 py-1.5 text-xs font-medium transition-colors ${
 											isCurrent
 												? "border-primary bg-primary text-primary-foreground shadow-xs"
 												: isDone
-													? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-													: "border-slate-200 bg-white text-slate-600 hover:bg-background"
+													? "border-success/30 bg-success/10 text-success hover:bg-success/20"
+													: "hover:bg-background border-border bg-card text-muted-foreground"
 										}`}
 									>
 										<span
 											className={`inline-flex size-5 items-center justify-center rounded-full text-xs font-semibold ${
 												isCurrent
-													? "bg-white/20 text-white"
+													? "bg-primary-foreground/20 text-primary-foreground"
 													: isDone
-														? "bg-emerald-600 text-white"
-														: "bg-background text-slate-700"
+														? "bg-success text-success-foreground"
+														: "bg-background"
 											}`}
 										>
 											{isDone ? <CheckIcon className="size-3" /> : step.id}
@@ -732,7 +732,7 @@ export function ClassRecordUpload({
 									{index < wizardSteps.length - 1 ? (
 										<span
 											aria-hidden="true"
-											className="hidden h-px w-6 bg-background sm:inline-block"
+											className="bg-background hidden h-px w-6 sm:inline-block"
 										/>
 									) : null}
 								</li>
@@ -746,10 +746,10 @@ export function ClassRecordUpload({
 					{wizardStep === 1 && (
 						<div className="space-y-6">
 							<div className="space-y-1">
-								<h3 className="text-base font-semibold text-slate-900">
+								<h3 className="text-base font-semibold text-foreground">
 									1. Confirm Section &amp; Download F01 Template
 								</h3>
-								<p className="text-sm text-slate-600">
+								<p className="text-sm text-muted-foreground">
 									Verify your active class section and download the pre-filled
 									F01 class record workbook before entering or pasting student
 									scores.
@@ -757,58 +757,58 @@ export function ClassRecordUpload({
 							</div>
 
 							{selectedSection ? (
-								<dl className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-background p-4 sm:grid-cols-2 lg:grid-cols-4">
+								<dl className="bg-background grid grid-cols-1 gap-4 rounded-2xl border border-border p-4 sm:grid-cols-2 lg:grid-cols-4">
 									<div>
-										<dt className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+										<dt className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
 											Course
 										</dt>
-										<dd className="mt-1 text-sm font-semibold text-slate-900">
+										<dd className="mt-1 text-sm font-semibold text-foreground">
 											{selectedSection.course.code} —{" "}
 											{selectedSection.course.title}
 										</dd>
 									</div>
 									<div>
-										<dt className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+										<dt className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
 											Section
 										</dt>
-										<dd className="mt-1 text-sm font-semibold text-slate-900">
+										<dd className="mt-1 text-sm font-semibold text-foreground">
 											{selectedSection.sectionCode}
 										</dd>
 									</div>
 									<div>
-										<dt className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+										<dt className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
 											Term
 										</dt>
-										<dd className="mt-1 text-sm font-medium text-slate-800">
+										<dd className="mt-1 text-sm font-medium text-foreground">
 											{selectedSection.term.schoolYear} ·{" "}
 											{selectedSection.term.semester}
 										</dd>
 									</div>
 									<div>
-										<dt className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+										<dt className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
 											Instructor
 										</dt>
-										<dd className="mt-1 text-sm font-medium text-slate-800">
+										<dd className="mt-1 text-sm font-medium text-foreground">
 											{selectedSection.faculty?.name ?? "Assigned faculty"}
 										</dd>
 									</div>
 								</dl>
 							) : null}
 
-							<div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-background p-5">
+							<div className="bg-background flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border p-5">
 								<div className="flex items-start gap-3">
-									<div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+									<div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-info/10 text-info">
 										<FileSpreadsheet className="size-5" />
 									</div>
 									<div className="space-y-1">
-										<p className="text-sm font-semibold text-slate-900">
+										<p className="text-sm font-semibold text-foreground">
 											Pre-Configured F01 Class Record Workbook
 										</p>
-										<p className="text-xs text-slate-600">
+										<p className="text-xs text-muted-foreground">
 											Includes approved CLOs, CLO–PLO mapping in{" "}
-											<span className="font-medium text-slate-800">SETUP</span>,
+											<span className="font-medium text-foreground">SETUP</span>,
 											and roster structure in{" "}
-											<span className="font-medium text-slate-800">RECORD</span>
+											<span className="font-medium text-foreground">RECORD</span>
 											.
 										</p>
 									</div>
@@ -828,8 +828,8 @@ export function ClassRecordUpload({
 								</Button>
 							</div>
 
-							<div className="flex items-center justify-between border-t border-slate-100 pt-4">
-								<span className="text-xs text-slate-500">
+							<div className="flex items-center justify-between border-t border-border pt-4">
+								<span className="text-xs text-muted-foreground">
 									Already have a filled workbook ready? Continue directly to
 									upload.
 								</span>
@@ -845,10 +845,10 @@ export function ClassRecordUpload({
 					{wizardStep === 2 && (
 						<div className="space-y-5">
 							<div className="space-y-1">
-								<h3 className="text-base font-semibold text-slate-900">
+								<h3 className="text-base font-semibold text-foreground">
 									2. Upload Workbook &amp; Auto-Detect SETUP
 								</h3>
-								<p className="text-sm text-slate-600">
+								<p className="text-sm text-muted-foreground">
 									Drop your completed class record workbook below. SETUP
 									metadata and CLO–PLO mappings are detected automatically upon
 									selection.
@@ -870,12 +870,12 @@ export function ClassRecordUpload({
 								onRemove={handleResetFile}
 								classNames={{
 									dropzone:
-										"border-2 border-dashed border-slate-300 bg-background hover:border-primary/60 hover:bg-primary/5 rounded-xl p-8 transition-colors",
+										"border-2 border-dashed border-input bg-background hover:border-primary/60 hover:bg-primary/5 rounded-2xl p-8 transition-colors",
 								}}
 							/>
 
 							{autoDetecting && (
-								<div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs font-medium text-blue-900">
+								<div className="flex items-center gap-2 rounded-2xl border border-info/30 bg-info/10 px-4 py-3 text-xs font-medium text-info">
 									<Sparkles className="size-4 animate-pulse" />
 									Inspecting workbook SETUP sheet and CLO–PLO mappings…
 								</div>
@@ -883,9 +883,9 @@ export function ClassRecordUpload({
 
 							{/* Zero-Typing SETUP Auto-Detect Preview Panel */}
 							{autoPreviewData && (
-								<div className="space-y-4 rounded-xl border border-blue-200/80 bg-blue-50/30 p-5 text-sm">
+								<div className="space-y-4 rounded-2xl border border-info/30 bg-info/10 p-5 text-sm">
 									<div className="flex flex-wrap items-start justify-between gap-3">
-										<div className="flex items-center gap-2 font-semibold text-slate-900">
+										<div className="flex items-center gap-2 font-semibold text-foreground">
 											<Sparkles className="text-primary size-4" />
 											Auto-Detected from SETUP Sheet
 										</div>
@@ -914,12 +914,12 @@ export function ClassRecordUpload({
 											)}
 									</div>
 
-									<dl className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-3">
+									<dl className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-3">
 										<div>
-											<dt className="text-xs font-medium text-slate-500">
+											<dt className="text-xs font-medium text-muted-foreground">
 												Course &amp; Title
 											</dt>
-											<dd className="mt-0.5 text-sm font-medium text-slate-900">
+											<dd className="mt-0.5 text-sm font-medium text-foreground">
 												{[
 													autoPreviewData.setup_automation_summary
 														?.detected_course_code ??
@@ -933,10 +933,10 @@ export function ClassRecordUpload({
 											</dd>
 										</div>
 										<div>
-											<dt className="text-xs font-medium text-slate-500">
+											<dt className="text-xs font-medium text-muted-foreground">
 												Section &amp; Term
 											</dt>
-											<dd className="mt-0.5 text-sm font-medium text-slate-900">
+											<dd className="mt-0.5 text-sm font-medium text-foreground">
 												{[
 													autoPreviewData.setup_automation_summary
 														?.detected_section ?? autoPreviewData.section?.code,
@@ -951,10 +951,10 @@ export function ClassRecordUpload({
 											</dd>
 										</div>
 										<div>
-											<dt className="text-xs font-medium text-slate-500">
+											<dt className="text-xs font-medium text-muted-foreground">
 												Instructor
 											</dt>
-											<dd className="mt-0.5 text-sm font-medium text-slate-900">
+											<dd className="mt-0.5 text-sm font-medium text-foreground">
 												{autoPreviewData.setup_automation_summary
 													?.detected_instructor_name ??
 													autoPreviewData.setup?.faculty_name ??
@@ -998,9 +998,9 @@ export function ClassRecordUpload({
 									</dl>
 
 									{autoPreviewData.setup_clos.length > 0 && (
-										<div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+										<div className="overflow-x-auto rounded-2xl border border-border bg-card">
 											<table className="w-full text-left text-xs">
-												<thead className="border-b border-slate-200 bg-background text-slate-600">
+												<thead className="bg-background border-b border-border text-muted-foreground">
 													<tr>
 														<th className="px-3 py-2 font-medium">CLO</th>
 														<th className="px-3 py-2 font-medium">Statement</th>
@@ -1016,21 +1016,21 @@ export function ClassRecordUpload({
 												<tbody className="divide-y divide-slate-100">
 													{autoPreviewData.setup_clos.map((clo) => (
 														<tr key={clo.clo_code}>
-															<td className="px-3 py-2 font-medium text-slate-900">
+															<td className="px-3 py-2 font-medium text-foreground">
 																{clo.clo_code}
 															</td>
-															<td className="px-3 py-2 text-slate-700">
+															<td className="px-3 py-2 text-foreground">
 																{clo.clo_statement || "—"}
 															</td>
-															<td className="px-3 py-2 text-slate-700">
+															<td className="px-3 py-2 text-foreground">
 																{clo.blooms_level || "—"}
 															</td>
-															<td className="px-3 py-2 text-slate-700">
+															<td className="px-3 py-2 text-foreground">
 																{clo.mapped_plos.length > 0
 																	? clo.mapped_plos.join(", ")
 																	: "—"}
 															</td>
-															<td className="px-3 py-2 text-slate-700">
+															<td className="px-3 py-2 text-foreground">
 																{clo.target_pct != null
 																	? `${clo.target_pct}%`
 																	: "—"}
@@ -1053,7 +1053,7 @@ export function ClassRecordUpload({
 
 							{/* Mismatch Alert Box */}
 							{mismatchError && (
-								<div className="border-destructive/30 bg-destructive/10 dark:bg-destructive/20 rounded-xl border p-4 text-sm">
+								<div className="border-destructive/30 bg-destructive/10 dark:bg-destructive/20 rounded-2xl border p-4 text-sm">
 									<div className="flex items-start justify-between gap-3">
 										<div className="flex items-start gap-2.5">
 											<AlertCircle className="text-destructive mt-0.5 size-5 shrink-0" />
@@ -1109,7 +1109,7 @@ export function ClassRecordUpload({
 							)}
 
 							{/* Step 2 Footer */}
-							<div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+							<div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
 								<div className="flex flex-wrap items-center gap-2">
 									<Button
 										type="button"
@@ -1171,25 +1171,25 @@ export function ClassRecordUpload({
 					{wizardStep === 3 && (
 						<div className="space-y-5">
 							<div className="space-y-1">
-								<h3 className="text-base font-semibold text-slate-900">
+								<h3 className="text-base font-semibold text-foreground">
 									3. Review Metrics &amp; Save Records
 								</h3>
-								<p className="text-sm text-slate-600">
+								<p className="text-sm text-muted-foreground">
 									Confirm computed CLO attainment metrics and section
 									verification before committing records to the database.
 								</p>
 							</div>
 
 							{status === "completed" ? (
-								<div className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-5">
+								<div className="space-y-4 rounded-2xl border border-success/30 bg-success/10 p-5">
 									<div className="flex items-start gap-3">
-										<CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600" />
+										<CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" />
 										<div className="space-y-1">
-											<p className="text-sm font-semibold text-emerald-950">
+											<p className="text-sm font-semibold text-success">
 												Attainment Records Saved
 											</p>
 											{persistenceSummary ? (
-												<p className="text-xs text-emerald-900">
+												<p className="text-xs text-success">
 													{persistenceSummary.studentsProcessed} students
 													processed · {persistenceSummary.cloAttainmentsCreated}{" "}
 													CLO records saved ·{" "}
@@ -1197,7 +1197,7 @@ export function ClassRecordUpload({
 													students flagged
 												</p>
 											) : (
-												<p className="text-xs text-emerald-900">
+												<p className="text-xs text-success">
 													Class record attainments are persisted and available
 													in your dashboard reports.
 												</p>
@@ -1206,11 +1206,11 @@ export function ClassRecordUpload({
 									</div>
 
 									{verificationResult?.status === "unverified" && (
-										<div className="border-warning/30 bg-warning/10 rounded-lg border p-3 text-xs">
-											<p className="font-semibold text-slate-900">
+										<div className="border-warning/30 bg-warning/10 rounded-2xl border p-3 text-xs">
+											<p className="font-semibold text-foreground">
 												Uploaded Without Verification
 											</p>
-											<p className="mt-0.5 text-slate-700">
+											<p className="mt-0.5 text-foreground">
 												The workbook section could not be verified. Records were
 												saved under the selected section.
 											</p>
@@ -1219,12 +1219,12 @@ export function ClassRecordUpload({
 
 									{verificationResult?.warnings &&
 										verificationResult.warnings.length > 0 && (
-											<div className="border-warning/30 bg-warning/10 rounded-lg border p-3 text-xs">
-												<p className="flex items-center gap-1.5 font-semibold text-slate-900">
+											<div className="border-warning/30 bg-warning/10 rounded-2xl border p-3 text-xs">
+												<p className="flex items-center gap-1.5 font-semibold text-foreground">
 													<AlertTriangle className="text-warning size-4" />
 													Workbook Warnings
 												</p>
-												<ul className="mt-1 list-inside list-disc space-y-0.5 text-slate-700">
+												<ul className="mt-1 list-inside list-disc space-y-0.5 text-foreground">
 													{verificationResult.warnings.map((w, idx) => (
 														<li key={idx}>{w}</li>
 													))}
@@ -1232,7 +1232,7 @@ export function ClassRecordUpload({
 											</div>
 										)}
 
-									<div className="flex flex-wrap items-center justify-between gap-3 border-t border-emerald-200/70 pt-3">
+									<div className="flex flex-wrap items-center justify-between gap-3 border-t border-success/30 pt-3">
 										<Button
 											type="button"
 											variant="outline"
@@ -1254,13 +1254,13 @@ export function ClassRecordUpload({
 									</div>
 								</div>
 							) : status === "review" && preview ? (
-								<div className="space-y-4 rounded-xl border border-slate-200 bg-background p-5 text-sm">
+								<div className="bg-background space-y-4 rounded-2xl border border-border p-5 text-sm">
 									<div className="space-y-1">
-										<p className="flex items-center gap-2 font-semibold text-slate-900">
+										<p className="flex items-center gap-2 font-semibold text-foreground">
 											<CheckCircle2 className="text-success size-5" />
 											Ready to save
 										</p>
-										<p className="text-xs text-slate-600">
+										<p className="text-xs text-muted-foreground">
 											Parsed class record — nothing is written until you save
 											it.
 										</p>
@@ -1268,7 +1268,7 @@ export function ClassRecordUpload({
 											(preview.setup.course_code ||
 												preview.setup.term ||
 												preview.setup.faculty_name) && (
-												<p className="text-xs font-medium text-slate-700">
+												<p className="text-xs font-medium text-foreground">
 													{[
 														preview.setup.course_code,
 														preview.setup.term,
@@ -1298,7 +1298,7 @@ export function ClassRecordUpload({
 
 									{/* Verification outcome — the same rule the save enforces */}
 									{preview.verification.status === "mismatch" ? (
-										<div className="border-destructive/30 bg-destructive/10 dark:bg-destructive/20 rounded-lg border p-3">
+										<div className="border-destructive/30 bg-destructive/10 dark:bg-destructive/20 rounded-2xl border p-3">
 											<p className="text-foreground flex items-center gap-2 font-semibold">
 												<AlertCircle className="text-destructive size-4" />
 												Section mismatch — saving is blocked
@@ -1350,7 +1350,7 @@ export function ClassRecordUpload({
 										newClos={preview.newClos}
 									/>
 
-									<div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+									<div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
 										<Button
 											type="button"
 											variant="outline"
@@ -1388,7 +1388,7 @@ export function ClassRecordUpload({
 									</div>
 								</div>
 							) : isWorking ? (
-								<div className="flex flex-col items-center gap-4 rounded-xl border border-slate-200 bg-background py-10">
+								<div className="bg-background flex flex-col items-center gap-4 rounded-2xl border border-border py-10">
 									<Field className="w-full max-w-sm">
 										<Progress
 											indeterminate
@@ -1400,13 +1400,13 @@ export function ClassRecordUpload({
 									</Field>
 								</div>
 							) : (
-								<div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 bg-background px-6 py-10 text-center">
-									<FileSpreadsheet className="size-8 text-slate-400" />
+								<div className="bg-background flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-input px-6 py-10 text-center">
+									<FileSpreadsheet className="size-8 text-muted-foreground" />
 									<div className="space-y-1">
-										<p className="text-sm font-semibold text-slate-900">
+										<p className="text-sm font-semibold text-foreground">
 											No Parsed Workbook Ready Yet
 										</p>
-										<p className="text-xs text-slate-600">
+										<p className="text-xs text-muted-foreground">
 											Upload and process a class record in Step 2 to review
 											attainment metrics before saving.
 										</p>

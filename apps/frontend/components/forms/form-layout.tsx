@@ -129,7 +129,7 @@ function MatrixView({ value, strict }: { value: unknown; strict: boolean }) {
 	if (rows.length === 0)
 		return strict ? null : <span className="text-muted-foreground">—</span>;
 	return (
-		<div className="overflow-x-auto rounded-lg border">
+		<div className="overflow-x-auto rounded-2xl border">
 			<table className="w-full text-sm">
 				<thead>
 					<tr className="text-muted-foreground border-b text-left">
@@ -194,7 +194,7 @@ function FiledValue({ value }: { value: unknown }) {
 				new Set(rows.flatMap((row) => Object.keys(row))),
 			);
 			return (
-				<div className="overflow-x-auto rounded-lg border">
+				<div className="overflow-x-auto rounded-2xl border">
 					<table className="w-full text-sm">
 						<thead>
 							<tr className="border-b text-left">
@@ -434,7 +434,7 @@ function TableBody({
 		})),
 	];
 	return (
-		<div className="overflow-x-auto rounded-lg border">
+		<div className="overflow-x-auto rounded-2xl border">
 			<table className="w-full text-sm">
 				<thead>
 					<tr className="text-muted-foreground border-b text-left">
@@ -679,7 +679,7 @@ export function SignatureBlock({
 				const signedStamp = formatSignatureTimestamp(sig.signedAt);
 				return (
 					<div
-						className="space-y-1.5 rounded-lg border p-3 text-sm"
+						className="space-y-1.5 rounded-2xl border p-3 text-sm"
 						key={slot.role}
 					>
 						<p className="font-medium">{slot.role}</p>
@@ -692,7 +692,7 @@ export function SignatureBlock({
 						{slot.designationKey ? (
 							<p>Designation: {value(slot.designationKey)}</p>
 						) : null}
-						<div className="flex items-start gap-2 rounded-md border border-slate-200 bg-background px-2.5 py-2 text-xs">
+						<div className="flex items-start gap-2 rounded-md border border-border bg-background px-2.5 py-2 text-xs">
 							<Checkbox
 								aria-label={`${slot.role} digital sign-off`}
 								checked={sig.signed}
@@ -702,7 +702,7 @@ export function SignatureBlock({
 							<div className="min-w-0 space-y-0.5">
 								{sig.signed ? (
 									<>
-										<p className="font-medium text-emerald-700">
+										<p className="font-medium text-success">
 											Digitally signed by {sig.name || printedName}
 										</p>
 										{signedStamp ? (
@@ -710,7 +710,7 @@ export function SignatureBlock({
 										) : null}
 									</>
 								) : sig.returned ? (
-									<p className="font-medium text-amber-700">
+									<p className="font-medium text-warning">
 										Returned for revision
 										{sig.returnedBy ? ` by ${sig.returnedBy}` : ""}
 									</p>
@@ -753,12 +753,12 @@ function LayoutBlocksView({
 					if (useSummaryGrid) {
 						return (
 							<dl
-								className="grid gap-4 rounded-xl border border-slate-200 bg-background p-4 sm:grid-cols-2 lg:grid-cols-3"
+								className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:grid-cols-2 lg:grid-cols-3"
 								key={`fields-${index}`}
 							>
 								{block.fields.map((field) => (
 									<div className="space-y-0.5" key={field.key}>
-										<dt className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+										<dt className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
 											{field.label}
 										</dt>
 										<dd className="text-foreground text-sm font-medium">
@@ -836,7 +836,7 @@ export function FormLayoutView({
 			);
 
 	return (
-		<section className="bg-card space-y-5 rounded-xl border p-5 shadow-sm sm:p-6">
+		<section className="bg-card space-y-5 rounded-2xl border p-5 shadow-sm sm:p-6">
 			<LayoutHeading layout={layout} strict={strict} />
 
 			{layout.sections.map((section, index) => (

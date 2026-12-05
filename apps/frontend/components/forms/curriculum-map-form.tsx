@@ -145,7 +145,7 @@ export function CurriculumMapForm() {
 
 			{/* Secondary: Optional Formal F01 Document & Signatories (collapsed by default) */}
 			{hasContext ? (
-				<section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+				<section className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
 					<button
 						type="button"
 						aria-expanded={showFormalDoc}
@@ -153,18 +153,18 @@ export function CurriculumMapForm() {
 						className="flex w-full items-center justify-between gap-4 bg-background px-5 py-4 text-left transition-colors hover:bg-background"
 					>
 						<div className="flex items-start gap-3">
-							<FileTextIcon className="mt-0.5 size-4 shrink-0 text-slate-600" />
+							<FileTextIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
 							<div>
-								<p className="text-sm font-semibold text-slate-900">
+								<p className="text-sm font-semibold text-foreground">
 									Optional: Formal F01 Document &amp; Signatories (Show / Hide)
 								</p>
-								<p className="mt-0.5 text-xs text-slate-600">
+								<p className="mt-0.5 text-xs text-muted-foreground">
 									Section A Program Identification, Section B PLO Directory,
 									Section C CLO-PLO Matrix, and Signatories.
 								</p>
 							</div>
 						</div>
-						<span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">
+						<span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground">
 							{showFormalDoc ? "Hide" : "Show"}
 							{showFormalDoc ? (
 								<ChevronDownIcon className="size-3.5" />
@@ -175,7 +175,7 @@ export function CurriculumMapForm() {
 					</button>
 
 					{showFormalDoc ? (
-						<div className="space-y-4 border-t border-slate-200 p-5">
+						<div className="space-y-4 border-t border-border p-5">
 							{!payload ? (
 								<Frame>
 									<FrameHeader>
@@ -207,7 +207,7 @@ export function CurriculumMapForm() {
 											}
 										/>
 									) : null}
-									<div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+									<div className="flex justify-end gap-2 border-t border-border pt-4">
 										<Button
 											variant="outline"
 											type="button"

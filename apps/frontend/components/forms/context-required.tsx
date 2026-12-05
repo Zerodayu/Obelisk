@@ -24,7 +24,7 @@ export function ContextRequired({
 
 	return (
 		<div
-			className={`border-border bg-muted/40 text-muted-foreground rounded-xl border p-4 text-sm ${className ?? ""}`}
+			className={`border-border bg-muted/40 text-muted-foreground rounded-2xl border p-4 text-sm ${className ?? ""}`}
 		>
 			{message}
 		</div>

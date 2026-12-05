@@ -62,10 +62,11 @@ export const SelectTrigger = (props: SelectTriggerProps) => {
           "w-full",
           "flex items-center gap-2",
           "text-sm",
-          "data-placeholder-shown:text-slate-400",
-          "data-[state=open]:border-blue-600 data-[state=open]:ring-2 data-[state=open]:ring-blue-600/20",
+          "data-placeholder-shown:text-muted-foreground",
+          "data-[state=open]:border-ring data-[state=open]:ring-2 data-[state=open]:ring-ring/20",
           "[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground",
-          showClear && "pe-10",
+          // NOTE: reserve trailing space for clear trigger and chevron
+          showClear && "pe-14",
           className,
         )}
         data-slot="select-trigger"
@@ -80,7 +81,7 @@ export const SelectTrigger = (props: SelectTriggerProps) => {
         </div>
       </ArkSelect.Trigger>
       {showClear && (
-        <SelectClearTrigger className="absolute end-8 top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm">
+        <SelectClearTrigger className="absolute end-6 top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm">
           <XIcon />
         </SelectClearTrigger>
       )}
@@ -136,7 +137,7 @@ export const SelectContent = (
             "p-1",
             "bg-popover",
             "text-popover-foreground",
-            "rounded-xl border shadow-lg/5",
+            "rounded-2xl border shadow-lg/5",
             "origin-(--transform-origin)",
             "outline-none",
             "overflow-y-auto",
@@ -210,7 +211,7 @@ export const SelectItem = (
         "py-1.5 ps-2 pe-8",
         "flex items-center gap-2",
         "select-none text-base md:text-sm",
-        "rounded-lg",
+        "rounded-2xl",
         "cursor-default",
         "outline-hidden",
         "in-[[data-slot=select-content]:has([data-slot=select-group-label])]:ps-4",

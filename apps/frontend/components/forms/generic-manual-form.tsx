@@ -416,7 +416,7 @@ export function GenericManualForm({
 					}
 				/>
 			) : latest ? (
-				<div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border p-6">
+				<div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-6">
 					<div className="space-y-1">
 						<div className="flex flex-wrap items-center gap-2">
 							<Badge variant={FORM_STATUS_TONES[latest.status]}>
@@ -441,7 +441,7 @@ export function GenericManualForm({
 					</Link>
 				</div>
 			) : (
-				<div className="bg-card space-y-3 rounded-xl border p-6 text-center">
+				<div className="bg-card space-y-3 rounded-2xl border p-6 text-center">
 					<p className="text-muted-foreground text-sm">
 						Start a draft to fill in this form.
 					</p>
@@ -467,7 +467,7 @@ function SubmissionList({
 	onEdit: (row: FormSubmissionRecord) => void;
 }) {
 	return (
-		<div className="bg-card overflow-hidden rounded-xl border">
+		<div className="bg-card overflow-hidden rounded-2xl border">
 			<div className="flex items-center justify-between border-b px-4 py-3">
 				<h3 className="text-sm font-semibold">Submissions</h3>
 				<span className="text-muted-foreground text-xs">

@@ -244,7 +244,7 @@ export function FormWorkflow({
 
 	if (!submissionId) {
 		return (
-			<section className="bg-muted/30 text-muted-foreground rounded-xl border border-dashed p-4 text-sm">
+			<section className="bg-muted/30 text-muted-foreground rounded-2xl border border-dashed p-4 text-sm">
 				Approval workflow activates once this form has a submission record.
 			</section>
 		);
@@ -252,7 +252,7 @@ export function FormWorkflow({
 
 	if (loading && !submission) {
 		return (
-			<section className="bg-card rounded-xl border p-4 shadow-sm">
+			<section className="bg-card rounded-2xl border p-4 shadow-sm">
 				<div className="text-muted-foreground flex items-center gap-2 text-sm">
 					<Spinner className="size-4" /> Loading approval status…
 				</div>
@@ -331,7 +331,7 @@ export function FormWorkflow({
 	// the first row of the page-layout signature list.
 	const preparedRow =
 		isPage && submission.submittedBy ? (
-			<li className="bg-muted/30 flex gap-3 rounded-lg border border-dashed px-4 py-3">
+			<li className="bg-muted/30 flex gap-3 rounded-2xl border border-dashed px-4 py-3">
 				<span
 					aria-hidden
 					className="bg-muted-foreground/50 mt-2 size-2 shrink-0 rounded-full"
@@ -376,10 +376,10 @@ export function FormWorkflow({
 		<section
 			className={
 				isCompactPage
-					? "bg-card space-y-3 rounded-xl border border-slate-200 px-4 py-3 shadow-xs"
+					? "bg-card space-y-3 rounded-2xl border border-border px-4 py-3 shadow-xs"
 					: isPage
-						? "bg-card space-y-4 rounded-xl border border-slate-200 p-5 shadow-xs sm:p-6"
-						: "bg-card space-y-3 rounded-xl border border-slate-200 p-4 shadow-xs"
+						? "bg-card space-y-4 rounded-2xl border border-border p-5 shadow-xs sm:p-6"
+						: "bg-card space-y-3 rounded-2xl border border-border p-4 shadow-xs"
 			}
 		>
 			<div className="flex flex-wrap items-center justify-between gap-3">
@@ -597,7 +597,7 @@ export function FormWorkflow({
 			) : null}
 
 			{showWorkflowDetails && metaItems.length > 0 ? (
-				<dl className="bg-muted/30 grid gap-x-6 gap-y-2 rounded-lg border px-4 py-3 sm:grid-cols-3">
+				<dl className="bg-muted/30 grid gap-x-6 gap-y-2 rounded-2xl border px-4 py-3 sm:grid-cols-3">
 					{metaItems.map((item) => (
 						<div
 							className={item.wide ? "sm:col-span-3" : undefined}
@@ -616,7 +616,7 @@ export function FormWorkflow({
 				<ol className="flex flex-wrap gap-2">
 					{steps.map((step) => (
 						<li
-							className="bg-muted/30 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs"
+							className="bg-muted/30 flex flex-wrap items-center gap-2 rounded-2xl border px-3 py-2 text-xs"
 							key={step.id}
 						>
 							<span className="font-medium">
@@ -655,8 +655,8 @@ export function FormWorkflow({
 						<li
 							className={
 								isPage
-									? "bg-muted/30 flex gap-3 rounded-lg border px-4 py-3"
-									: "bg-muted/30 min-w-40 flex-1 rounded-lg border px-3 py-2"
+									? "bg-muted/30 flex gap-3 rounded-2xl border px-4 py-3"
+									: "bg-muted/30 min-w-40 flex-1 rounded-2xl border px-3 py-2"
 							}
 							key={step.id}
 						>
@@ -710,7 +710,7 @@ export function FormWorkflow({
 						{preparedRow}
 						{previewChain.map((role, index) => (
 							<li
-								className="bg-muted/30 flex gap-3 rounded-lg border border-dashed px-4 py-3"
+								className="bg-muted/30 flex gap-3 rounded-2xl border border-dashed px-4 py-3"
 								key={role}
 							>
 								<span

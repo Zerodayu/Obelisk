@@ -33,15 +33,15 @@ export function KpiMetricCard({
 }: KpiMetricCardProps) {
 	return (
 		<div
-			className={`bg-card border-border flex min-h-28 flex-col justify-between rounded-xl border border-l-4 p-4 shadow-xs ${TONE_ACCENT[tone]}`}
+			className={`bg-card border-border flex min-w-0 flex-col justify-between rounded-xl border border-l-4 p-4 break-words shadow-xs ${TONE_ACCENT[tone]}`}
 		>
-			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+			<p className="text-muted-foreground min-w-0 text-xs font-medium tracking-wide break-words uppercase">
 				{label}
 			</p>
-			<p className="text-foreground mt-2 text-2xl leading-tight font-semibold tracking-tight tabular-nums">
+			<p className="text-foreground mt-2 min-w-0 text-2xl leading-tight font-semibold tracking-tight break-words tabular-nums">
 				{value}
 			</p>
-			<p className="text-muted-foreground mt-1.5 text-xs leading-snug">
+			<p className="text-muted-foreground mt-1.5 min-w-0 text-xs leading-snug break-words">
 				{subtitle}
 			</p>
 		</div>

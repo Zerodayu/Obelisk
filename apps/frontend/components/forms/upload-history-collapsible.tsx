@@ -25,9 +25,9 @@ export function UploadHistoryCollapsible({
 	return (
 		<Collapsible.Root
 			defaultOpen={false}
-			className="bg-card group/history rounded-xl border border-slate-200 shadow-xs"
+			className="bg-card group/history rounded-2xl border border-border shadow-xs"
 		>
-			<Collapsible.Trigger className="hover:bg-accent/50 flex w-full items-center justify-between gap-3 rounded-xl px-5 py-3.5 text-left transition-colors">
+			<Collapsible.Trigger className="hover:bg-accent/50 flex w-full items-center justify-between gap-3 rounded-2xl px-5 py-3.5 text-left transition-colors">
 				<div className="flex flex-wrap items-center gap-2.5">
 					<History
 						className="text-primary size-4 shrink-0"
@@ -36,7 +36,7 @@ export function UploadHistoryCollapsible({
 					<span className="text-foreground text-sm font-semibold">
 						Upload History &amp; Class Analytics
 					</span>
-					<span className="rounded-full bg-background px-2.5 py-0.5 text-xs font-medium text-slate-600">
+					<span className="rounded-full bg-background px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
 						{count} {count === 1 ? "record" : "records"}
 					</span>
 				</div>
@@ -51,7 +51,7 @@ export function UploadHistoryCollapsible({
 					/>
 				</div>
 			</Collapsible.Trigger>
-			<Collapsible.Panel className="space-y-6 border-t border-slate-200 p-5">
+			<Collapsible.Panel className="space-y-6 border-t border-border p-5">
 				{children}
 			</Collapsible.Panel>
 		</Collapsible.Root>

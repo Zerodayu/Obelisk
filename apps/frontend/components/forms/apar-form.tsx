@@ -167,7 +167,7 @@ export function AparForm({
 		<div className="space-y-4">
 			<SubmissionStatusCard submissionId={payload.formSubmissionId} />
 			{payload.approvedCohortTrackingId ? (
-				<div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-900">
+				<div className="rounded-2xl border border-success/30 bg-success/10 px-3.5 py-2 text-xs text-success">
 					<strong>Cohort Tracking Sheet auto-attached:</strong> Verified
 					approved Cohort Tracking submission for {payload.program.code}.
 				</div>

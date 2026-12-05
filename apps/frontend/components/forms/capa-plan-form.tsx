@@ -214,7 +214,7 @@ export default function CapaPlanForm() {
 		<div className="space-y-6">
 			<SubmissionStatusCard submissionId={payload.id} />
 
-			<div className="border-border bg-muted/40 text-muted-foreground rounded-xl border p-4 text-sm">
+			<div className="border-border bg-muted/40 text-muted-foreground rounded-2xl border p-4 text-sm">
 				The Corrective and Preventive Action (CAPA) Plan is the structural fix
 				owned by a senior leader. Submission is blocked server-side until the
 				referenced <strong>Systemic Gap Report</strong> is approved. Maximum{" "}

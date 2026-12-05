@@ -167,7 +167,7 @@ export function TruncatedCellText({
 	return (
 		<>
 			<div className="flex max-w-xs items-center gap-1.5">
-				<span className="line-clamp-1 text-slate-700" title={clean}>
+				<span className="line-clamp-1 text-foreground" title={clean}>
 					{clean}
 				</span>
 				<Button
@@ -187,7 +187,7 @@ export function TruncatedCellText({
 						<SheetTitle>{title}</SheetTitle>
 						<SheetDescription>Full cell narrative content</SheetDescription>
 					</SheetHeader>
-					<div className="p-4 text-sm whitespace-pre-wrap text-slate-800">
+					<div className="p-4 text-sm whitespace-pre-wrap text-foreground">
 						{clean}
 					</div>
 				</SheetContent>

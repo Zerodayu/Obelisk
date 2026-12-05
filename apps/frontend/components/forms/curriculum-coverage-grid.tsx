@@ -37,8 +37,8 @@ function CoverageCell({
 	const passed = mapped.length > 0;
 	return (
 		<div
-			className={`rounded-xl border p-3 text-sm shadow-sm ${
-				passed ? "bg-card border-emerald-500/40" : "bg-card border-red-500/50"
+			className={`rounded-2xl border p-3 text-sm shadow-sm ${
+				passed ? "bg-card border-success/40" : "bg-card border-destructive/50"
 			}`}
 		>
 			<div className="flex items-center justify-between">

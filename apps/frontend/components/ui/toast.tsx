@@ -121,7 +121,7 @@ export const ToastItem = (props: ToastItemProps) => {
         "flex items-start justify-between gap-1.5",
         "bg-popover",
         "select-none text-card-foreground text-sm",
-        "rounded-lg border shadow-lg/5",
+        "rounded-2xl border shadow-lg/5",
         "scale-(--scale) opacity-(--opacity)",
         "transition-all duration-250 will-change-[translate,opacity,scale]",
         "ease-[cubic-bezier(0.21,1.02,0.73,1)]",
