@@ -1,6 +1,6 @@
 import {
-	AttainmentFloorBars,
 	CloAttainmentBars,
+	CloAttainmentRateBars,
 } from "@/components/charts/attainment-charts";
 import {
 	AtRiskBars,
@@ -11,6 +11,7 @@ import {
 	ComputationRunBars,
 	UploadStatusDonut,
 } from "@/components/charts/ingest-charts";
+import { SectionKpiSummaryStrip } from "@/components/dashboard/kpi-summary-strip";
 import {
 	Frame,
 	FrameDescription,
@@ -28,12 +29,13 @@ import {
 export function FacultyDashboard() {
 	return (
 		<section className="space-y-6">
+			<SectionKpiSummaryStrip />
 			<div className="grid gap-4 sm:grid-cols-2">
 				<Frame className="w-full">
 					<FrameHeader>
-						<FrameTitle>CLO attainment — active class section</FrameTitle>
+						<FrameTitle>Composite Mean Attainment per CLO (%)</FrameTitle>
 						<FrameDescription>
-							Direct × 70% + Indirect × 30% composite per CLO.
+							Direct × 70% + Indirect × 30% class average against the 70% floor.
 						</FrameDescription>
 					</FrameHeader>
 					<FramePanel>
@@ -44,14 +46,14 @@ export function FacultyDashboard() {
 				</Frame>
 				<Frame className="w-full">
 					<FrameHeader>
-						<FrameTitle>Attainment vs the ≥70% floor</FrameTitle>
+						<FrameTitle>CLO Attainment Rate per CLO (% Passing)</FrameTitle>
 						<FrameDescription>
-							Server-flagged CLOs below threshold render red.
+							Share of assessed students meeting the ≥70% target per CLO.
 						</FrameDescription>
 					</FrameHeader>
 					<FramePanel>
 						<div className="h-72">
-							<AttainmentFloorBars />
+							<CloAttainmentRateBars />
 						</div>
 					</FramePanel>
 				</Frame>
@@ -63,7 +65,7 @@ export function FacultyDashboard() {
 						</FrameDescription>
 					</FrameHeader>
 					<FramePanel>
-						<div className="h-72">
+						<div className="min-h-72">
 							<AtRiskBars />
 						</div>
 					</FramePanel>

@@ -127,6 +127,7 @@ export class AtRiskService {
 				cloAttainment: {
 					select: {
 						classSectionId: true,
+						compositeScorePct: true,
 						clo: { select: { code: true } },
 						// NOTE: course §section for the table's context column.
 						classSection: {

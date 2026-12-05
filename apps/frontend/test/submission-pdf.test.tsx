@@ -12,6 +12,8 @@ const { filedText, SubmissionPdf } =
 	await import("@/components/pdf/submission-pdf");
 const { ProgramAttainmentMiniReport } =
 	await import("@/components/pdf/program-attainment-mini-report");
+const { CourseAttainmentMiniReport } =
+	await import("@/components/pdf/course-attainment-mini-report");
 
 function submission(code: string, formData: unknown): FormSubmissionRecord {
 	return {
@@ -93,6 +95,41 @@ describe("ProgramAttainmentMiniReport", () => {
 						completenessPct: 100,
 						rule3Met: true,
 						studentsBelowTargetCount: 0,
+					},
+				]}
+			/>,
+		).toBlob();
+		expect(blob.size).toBeGreaterThan(0);
+	});
+});
+
+describe("CourseAttainmentMiniReport", () => {
+	it("renders safely using summary.atRiskStudentsCount fallback before CAR exists", async () => {
+		const blob = await pdf(
+			<CourseAttainmentMiniReport
+				course={{ code: "IT 101", title: "Introduction to Computing" }}
+				sectionCode="1A"
+				program={{ code: "BSIT", name: "BS Information Technology" }}
+				term={{ schoolYear: "2026-2027", semester: "1st Semester" }}
+				facultyName="Dr. Juan Dela Cruz"
+				summary={{
+					averagePct: 78.4,
+					level: "Proficient",
+					belowCount: 0,
+					totalCount: 5,
+					cloAttainmentRatePct: 80,
+					atRiskStudentsCount: 8,
+					atRiskFlagsCount: 11,
+				}}
+				rows={[
+					{
+						cloCode: "CLO1",
+						cloDescription: "Apply fundamentals",
+						mappedPlos: ["PLO1"],
+						weightedAvgPct: 78.4,
+						cloAttainmentRatePct: 80,
+						level: "Proficient",
+						status: "MET",
 					},
 				]}
 			/>,

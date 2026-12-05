@@ -16,6 +16,10 @@ import type {
 import { ingestClient } from "@lib/ingest/ingest-client";
 import { normalizeName, parseStudentName } from "@lib/ingest/name-utils";
 import {
+	computePreviewCloAttainmentRatePct,
+	summarizePreviewAtRisk,
+} from "@lib/ingest/preview-metrics";
+import {
 	computeEditedAttainment,
 	reconcileAtRisk,
 } from "@lib/ingest/score-edit";
@@ -106,6 +110,8 @@ export type PersistenceSummary = {
 	studentsCreated: number;
 	cloAttainmentsCreated: number;
 	atRiskFlagsCreated: number;
+	atRiskStudentsCount: number;
+	atRiskFlagsCount: number;
 	cloMatchFailures: { cloCode: string; studentName: string; reason: string }[];
 	verification?: SectionComparisonResult;
 	/** Soft F01 variances vs stored baseline — for Program Chair review/approval. */
@@ -123,6 +129,10 @@ export interface UploadPreview {
 	students: number;
 	rows: number;
 	atRisk: number;
+	atRiskStudentsCount: number;
+	atRiskFlagsCount: number;
+	/** Mean CLO Attainment Rate (% of students meeting >=70% target) across CLOs. */
+	cloAttainmentRatePct: number;
 	/** CLO codes the course doesn't define yet — created (no description) on save. */
 	newClos: { cloCode: string; rows: number }[];
 	setup: EtlSetupInfo | null;
@@ -312,6 +322,8 @@ export class AttainmentService {
 			studentsCreated: 0,
 			cloAttainmentsCreated: 0,
 			atRiskFlagsCreated: 0,
+			atRiskStudentsCount: 0,
+			atRiskFlagsCount: 0,
 			cloMatchFailures: [],
 			verification,
 			f01Variances,
@@ -342,6 +354,7 @@ export class AttainmentService {
 		const studentCache = new Map<string, { id: string }>();
 		// NOTE: students seen this run — enrollment upserted once each so noEnrolled is non-zero (testing_results 6.5)
 		const enrolledCache = new Set<string>();
+		const atRiskStudentIds = new Set<string>();
 		// NOTE: the workbook section code carries the year level (e.g. "BSR 3A" → 3).
 		const sectionYearLevel = etlLoadedData.section?.year_level ?? null;
 
@@ -451,8 +464,12 @@ export class AttainmentService {
 					},
 				});
 				summary.atRiskFlagsCreated++;
+				atRiskStudentIds.add(student.id);
 			}
 		}
+
+		summary.atRiskStudentsCount = atRiskStudentIds.size;
+		summary.atRiskFlagsCount = summary.atRiskFlagsCreated;
 
 		// NOTE: F01 — apply uploaded CLO fields, then auto-upsert CloToPloMap from loaded.clo_plo_mapping.
 		if (Array.isArray(etlLoadedData.setup_clos)) {
@@ -662,11 +679,18 @@ export class AttainmentService {
 			}
 		}
 
+		const atRiskSummary = summarizePreviewAtRisk(etlLoadedData.attainments);
+
 		return {
 			verification,
 			students: students.size,
 			rows: etlLoadedData.attainments.length,
 			atRisk,
+			atRiskStudentsCount: atRiskSummary.atRiskStudentsCount,
+			atRiskFlagsCount: atRiskSummary.atRiskFlagsCount,
+			cloAttainmentRatePct: computePreviewCloAttainmentRatePct(
+				etlLoadedData.attainments,
+			),
 			newClos: [...newClos].map(([cloCode, rows]) => ({
 				cloCode,
 				rows,
@@ -1495,12 +1519,19 @@ export class IngestService {
 			);
 		}
 
+		const atRiskSummary = summarizePreviewAtRisk(preview.attainments);
+
 		return {
 			status: preview.status,
 			received_records: preview.received_records,
 			students: students.size,
 			rows: preview.attainments.length,
 			atRisk,
+			atRiskStudentsCount: atRiskSummary.atRiskStudentsCount,
+			atRiskFlagsCount: atRiskSummary.atRiskFlagsCount,
+			cloAttainmentRatePct: computePreviewCloAttainmentRatePct(
+				preview.attainments,
+			),
 			header: preview.header,
 			section: preview.section ?? null,
 			section_extraction: preview.section_extraction ?? "missing_sheet",
@@ -1637,7 +1668,7 @@ export class IngestService {
 
 	/** Returns the upload history for a user, newest first. */
 	async listHistory(userId: string) {
-		return prisma.uploadRecord.findMany({
+		const records = await prisma.uploadRecord.findMany({
 			where: { userId },
 			orderBy: { createdAt: "desc" },
 			include: {
@@ -1653,6 +1684,68 @@ export class IngestService {
 					},
 				},
 			},
+		});
+
+		const runIdsToBackfill = records
+			.filter((record) => {
+				const summary = record.summary as Record<string, unknown> | null;
+				return (
+					record.status === "completed" &&
+					Boolean(record.computationRunId) &&
+					summary !== null &&
+					summary.atRiskStudentsCount == null
+				);
+			})
+			.map((record) => record.computationRunId as string);
+
+		if (runIdsToBackfill.length === 0) return records;
+
+		const flags = await prisma.atRiskFlag.findMany({
+			where: {
+				cloAttainment: { computationRunId: { in: runIdsToBackfill } },
+			},
+			select: {
+				studentId: true,
+				cloAttainment: { select: { computationRunId: true } },
+			},
+		});
+
+		const byRun = new Map<string, { students: Set<string>; flags: number }>();
+		for (const flag of flags) {
+			const runId = flag.cloAttainment?.computationRunId;
+			if (!runId) continue;
+			const bucket = byRun.get(runId) ?? {
+				students: new Set<string>(),
+				flags: 0,
+			};
+			bucket.students.add(flag.studentId);
+			bucket.flags++;
+			byRun.set(runId, bucket);
+		}
+
+		return records.map((record) => {
+			const summary = record.summary as Record<string, unknown> | null;
+			if (
+				record.status !== "completed" ||
+				!record.computationRunId ||
+				!summary ||
+				summary.atRiskStudentsCount != null
+			) {
+				return record;
+			}
+			const bucket = byRun.get(record.computationRunId);
+			const fallbackFlags =
+				typeof summary.atRiskFlagsCreated === "number"
+					? summary.atRiskFlagsCreated
+					: 0;
+			return {
+				...record,
+				summary: {
+					...summary,
+					atRiskStudentsCount: bucket ? bucket.students.size : 0,
+					atRiskFlagsCount: bucket ? bucket.flags : fallbackFlags,
+				},
+			};
 		});
 	}
 

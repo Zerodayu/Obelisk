@@ -19,4 +19,8 @@ test("humanizes raw enum strings into styled pills", () => {
 	expect(humanizeStatus("open_not_implemented").variant).toBe(
 		"destructive-light",
 	);
+	expect(humanizeStatus("UNASSESSED")).toEqual({
+		label: "Unassessed",
+		variant: "secondary",
+	});
 });

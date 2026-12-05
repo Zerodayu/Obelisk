@@ -709,15 +709,22 @@ async function main() {
 		});
 	}
 
-	// IT 202 in its own section for the F01 template + round-trip demo.
+	// IT 202 in its own section for the F01 template + round-trip demo (2xx → 2A).
 	const it202 = courseByCode.get("IT 202");
 	if (it202) {
+		await prisma.classSection.deleteMany({
+			where: {
+				courseId: it202.id,
+				termId: academicTerm.id,
+				sectionCode: "1A",
+			},
+		});
 		await prisma.classSection.upsert({
 			where: {
 				courseId_termId_sectionCode: {
 					courseId: it202.id,
 					termId: academicTerm.id,
-					sectionCode: "1A",
+					sectionCode: "2A",
 				},
 			},
 			update: { facultyId },
@@ -725,7 +732,7 @@ async function main() {
 				id: crypto.randomUUID(),
 				courseId: it202.id,
 				termId: academicTerm.id,
-				sectionCode: "1A",
+				sectionCode: "2A",
 				facultyId,
 			},
 		});

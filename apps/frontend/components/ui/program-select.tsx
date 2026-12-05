@@ -28,6 +28,8 @@ export function ProgramSelect({
 }: ProgramSelectProps) {
   const programs = useAtomValue(programsAtom);
 
+  const hasMatch = Boolean(value && programs.some((p) => p.id === value));
+
   const collection = createListCollection({
     items: programs,
     itemToValue: (item) => item.id,
@@ -36,6 +38,7 @@ export function ProgramSelect({
 
   return (
     <Select
+      key={hasMatch ? `matched-${value}` : "unmatched"}
       value={value ? [value] : undefined}
       onValueChange={(details) => onValueChange?.(details.value[0] ?? "")}
       disabled={disabled}

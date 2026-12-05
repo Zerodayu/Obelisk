@@ -32,7 +32,10 @@ interface CloSummaryPayload {
 	rows: {
 		cloCode: string;
 		cloDescription: string;
+		count?: number;
+		belowCount?: number;
 		weightedAvgPct: number;
+		cloAttainmentRatePct?: number;
 		status: "MET" | "NOT MET";
 	}[];
 }
@@ -114,6 +117,12 @@ export const {
 				cloDescription: row.cloDescription,
 				compositeScorePct: row.weightedAvgPct,
 				isBelowThreshold: row.status === "NOT MET",
+				cloAttainmentRatePct: row.cloAttainmentRatePct ?? null,
+				assessedStudentsCount: row.count,
+				attainingStudentsCount:
+					row.count != null && row.belowCount != null
+						? row.count - row.belowCount
+						: undefined,
 			})),
 		);
 });

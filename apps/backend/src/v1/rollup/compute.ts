@@ -200,3 +200,13 @@ function termOrder(a: CohortTerm, b: CohortTerm): number {
 		a.semester.localeCompare(b.semester)
 	);
 }
+
+/** Counts distinct at-risk students and total at-risk flags for a computation run. */
+export function summarizeRunAtRiskFlags(
+	flags: ReadonlyArray<{ studentId: string }>,
+): { atRiskStudentsCount: number; atRiskFlagsCount: number } {
+	return {
+		atRiskStudentsCount: new Set(flags.map((flag) => flag.studentId)).size,
+		atRiskFlagsCount: flags.length,
+	};
+}

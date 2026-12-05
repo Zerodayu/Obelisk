@@ -13,6 +13,7 @@ import { canAccess } from "@/lib/role-access";
 import {
 	refreshPrograms,
 	refreshTerms,
+	selectedClassSectionAtom,
 	selectedClassSectionIdAtom,
 	selectedProgramIdAtom,
 	setClassSectionContextAtom,
@@ -38,11 +39,13 @@ export function AcademicContextPicker() {
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
+	const selectedClassSection = useAtomValue(selectedClassSectionAtom);
 	const user = useAtomValue(userAtom);
 
 	const setProgramId = useSetAtom(selectedProgramIdAtom);
 	const setTermId = useSetAtom(selectedTermIdAtom);
 	const setClassSectionId = useSetAtom(selectedClassSectionIdAtom);
+	const setSelectedClassSection = useSetAtom(selectedClassSectionAtom);
 	const setSectionContext = useSetAtom(setClassSectionContextAtom);
 	const refreshTermList = useSetAtom(refreshTerms);
 	const refreshProgramList = useSetAtom(refreshPrograms);
@@ -65,6 +68,31 @@ export function AcademicContextPicker() {
 	const canAddSection =
 		canAccess(user?.role, "manageClassSections") &&
 		(user?.role === "system_admin" || !!user?.programId);
+
+	useEffect(() => {
+		if (!isMounted) return;
+		if (!classSectionId && selectedClassSection) {
+			setSelectedClassSection(null);
+			return;
+		}
+		if (
+			classSectionId &&
+			selectedClassSection &&
+			selectedClassSection.id === classSectionId
+		) {
+			if (!programId) setProgramId(selectedClassSection.course.programId);
+			if (!termId) setTermId(selectedClassSection.term.id);
+		}
+	}, [
+		isMounted,
+		classSectionId,
+		selectedClassSection,
+		programId,
+		termId,
+		setProgramId,
+		setTermId,
+		setSelectedClassSection,
+	]);
 
 	if (!isMounted) return null;
 
@@ -91,7 +119,7 @@ export function AcademicContextPicker() {
 						// NOTE: cascading clears — a new program/term invalidates the previously picked section.
 						setProgramId(value);
 						setTermId("");
-						setClassSectionId("");
+						setSectionContext(null);
 					}}
 					placeholder="Program"
 				/>
@@ -100,7 +128,7 @@ export function AcademicContextPicker() {
 					value={termId}
 					onValueChange={(value) => {
 						setTermId(value);
-						setClassSectionId("");
+						setSectionContext(null);
 					}}
 					placeholder="Term"
 				/>
@@ -108,7 +136,11 @@ export function AcademicContextPicker() {
 					key={sectionsVersion}
 					className="w-full"
 					value={classSectionId}
-					onValueChange={setClassSectionId}
+					selectedSection={selectedClassSection}
+					onValueChange={(next) => {
+						if (!next) setSectionContext(null);
+						else setClassSectionId(next);
+					}}
 					onSectionChange={setSectionContext}
 					programId={programId || undefined}
 					termId={termId || undefined}

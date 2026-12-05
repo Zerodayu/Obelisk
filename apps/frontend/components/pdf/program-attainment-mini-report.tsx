@@ -91,8 +91,19 @@ function pct(value: number | null | undefined): string {
 
 function pill(status: string) {
 	const h = humanizeStatus(status);
+	const isUnassessed = status === "UNASSESSED";
 	return (
-		<Text style={[styles.pill, { backgroundColor: "#eef2ff" }]}>{h.label}</Text>
+		<Text
+			style={[
+				styles.pill,
+				{
+					backgroundColor: isUnassessed ? "#f1f5f9" : "#eef2ff",
+					color: isUnassessed ? "#475569" : "#111",
+				},
+			]}
+		>
+			{h.label}
+		</Text>
 	);
 }
 
@@ -160,35 +171,46 @@ export function ProgramAttainmentMiniReport(
 						<Text style={[styles.th, { width: "11%" }]}>Students Below</Text>
 						<Text style={[styles.th, { width: "12%" }]}>Contributing CLOs</Text>
 					</View>
-					{p.plos.map((row) => (
-						<View key={row.ploCode} style={styles.tr} wrap={false}>
-							<Text style={[styles.td, { width: "8%" }]}>{row.ploCode}</Text>
-							<Text style={[styles.td, { width: "28%" }]}>
-								{row.ploDescription}
-							</Text>
-							<Text style={[styles.td, { width: "9%" }]}>
-								{pct(row.targetAttainmentPct)}
-							</Text>
-							<Text style={[styles.td, { width: "9%" }]}>
-								{pct(row.attainedPct)}
-							</Text>
-							<Text style={[styles.td, { width: "9%" }]}>
-								{pill(row.achieved ? "MET" : "NOT MET")}
-							</Text>
-							<Text style={[styles.td, { width: "14%" }]}>
-								{pct(row.completenessPct)}{" "}
-								{pill(row.rule3Met ? "MET" : "NOT MET")}
-							</Text>
-							<Text style={[styles.td, { width: "11%" }]}>
-								{row.studentsBelowTargetCount}
-							</Text>
-							<Text style={[styles.td, { width: "12%" }]}>
-								{(row.mappedClos ?? [])
-									.map((c) => `${c.cloCode}:${pct(c.meanAttainmentPct)}`)
-									.join(" ") || "—"}
-							</Text>
-						</View>
-					))}
+					{p.plos.map((row) => {
+						const unassessed = row.attainedPct === null;
+						return (
+							<View key={row.ploCode} style={styles.tr} wrap={false}>
+								<Text style={[styles.td, { width: "8%" }]}>{row.ploCode}</Text>
+								<Text style={[styles.td, { width: "28%" }]}>
+									{row.ploDescription}
+								</Text>
+								<Text style={[styles.td, { width: "9%" }]}>
+									{pct(row.targetAttainmentPct)}
+								</Text>
+								<Text style={[styles.td, { width: "9%" }]}>
+									{pct(row.attainedPct)}
+								</Text>
+								<Text style={[styles.td, { width: "9%" }]}>
+									{unassessed
+										? pill("UNASSESSED")
+										: pill(row.achieved ? "MET" : "NOT MET")}
+								</Text>
+								<Text style={[styles.td, { width: "14%" }]}>
+									{unassessed ? (
+										pill("UNASSESSED")
+									) : (
+										<>
+											{pct(row.completenessPct)}{" "}
+											{pill(row.rule3Met ? "MET" : "NOT MET")}
+										</>
+									)}
+								</Text>
+								<Text style={[styles.td, { width: "11%" }]}>
+									{unassessed ? "—" : row.studentsBelowTargetCount}
+								</Text>
+								<Text style={[styles.td, { width: "12%" }]}>
+									{(row.mappedClos ?? [])
+										.map((c) => `${c.cloCode}:${pct(c.meanAttainmentPct)}`)
+										.join(" ") || "—"}
+								</Text>
+							</View>
+						);
+					})}
 				</View>
 
 				<View wrap={false}>

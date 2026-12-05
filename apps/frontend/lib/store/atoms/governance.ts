@@ -76,10 +76,43 @@ export const approvalFlowDataAtom = atom<ApprovalFlowDatum[]>((get) => {
 /** Refreshes the underlying `GET /forms` fetch that feeds the derivation. */
 export const refreshApprovalFlowAtom = refreshFormSubmissionsAtom;
 
-/** Full `GET /atrisk/flags` row — reason for the watchlist, student id for a distinct count. */
+/** Full `GET /atrisk/flags` row — reason for the watchlist, student + CLO context for breakdowns. */
 interface AtRiskFlagDto {
+	id?: string;
 	reason: string;
-	student: { id: string };
+	student: {
+		id: string;
+		studentNumber?: string | null;
+		firstName?: string | null;
+		lastName?: string | null;
+	};
+	cloAttainment?: {
+		compositeScorePct?: number | null;
+		clo?: { code?: string | null } | null;
+	} | null;
+}
+
+export interface AtRiskStudentFlagItem {
+	cloCode: string;
+	scorePct: number | null;
+	reason: string;
+}
+
+export interface AtRiskStudentDetail {
+	studentId: string;
+	studentNumber: string;
+	studentName: string;
+	flags: AtRiskStudentFlagItem[];
+}
+
+function parseCloFromReason(reason: string): string {
+	const match = reason.match(/CLO\s*\d+/i);
+	return match ? match[0].replace(/\s+/g, "").toUpperCase() : "CLO";
+}
+
+function parseScoreFromReason(reason: string): number | null {
+	const match = reason.match(/(\d+(?:\.\d+)?)\s*%/);
+	return match ? Number.parseFloat(match[1]) : null;
 }
 
 // NOTE: one shared fetch backs both at-risk charts. The watchlist groups flags
@@ -108,6 +141,52 @@ export const atRiskDataAtom = atom<AtRiskDatum[]>((get) => {
 		reason,
 		studentCount: count,
 	}));
+});
+
+/** Per-student breakdown of below-70% CLO flags for the watchlist expander. */
+export const atRiskStudentDetailsAtom = atom<AtRiskStudentDetail[]>((get) => {
+	const flags = get(atRiskFlagsBundle.dataAtom);
+	const byStudent = new Map<string, AtRiskStudentDetail>();
+
+	for (const flag of flags) {
+		const studentId = flag.student.id;
+		const fullName = [flag.student.firstName, flag.student.lastName]
+			.filter(Boolean)
+			.join(" ")
+			.trim();
+		const entry = byStudent.get(studentId) ?? {
+			studentId,
+			studentNumber: flag.student.studentNumber?.trim() || studentId,
+			studentName: fullName || flag.student.studentNumber?.trim() || "Student",
+			flags: [],
+		};
+
+		const cloCode =
+			flag.cloAttainment?.clo?.code?.trim() || parseCloFromReason(flag.reason);
+		const rawScore = flag.cloAttainment?.compositeScorePct;
+		const scorePct =
+			rawScore != null ? Number(rawScore) : parseScoreFromReason(flag.reason);
+
+		entry.flags.push({
+			cloCode,
+			scorePct: Number.isFinite(scorePct) ? scorePct : null,
+			reason: flag.reason,
+		});
+		byStudent.set(studentId, entry);
+	}
+
+	return [...byStudent.values()]
+		.map((entry) => ({
+			...entry,
+			flags: [...entry.flags].sort((a, b) =>
+				a.cloCode.localeCompare(b.cloCode),
+			),
+		}))
+		.sort(
+			(a, b) =>
+				b.flags.length - a.flags.length ||
+				a.studentName.localeCompare(b.studentName),
+		);
 });
 export const atRiskStateAtom = atRiskFlagsBundle.stateAtom;
 export const refreshAtRiskAtom = atRiskFlagsBundle.refreshAtom;

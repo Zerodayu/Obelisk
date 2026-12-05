@@ -48,10 +48,17 @@ const attainmentConfig = {
 } satisfies ChartConfig;
 
 const floorConfig = {
-	met: { label: "MET ≥70%", colors: { light: ["var(--success)"] } },
+	met: { label: "Composite ≥70%", colors: { light: ["var(--chart-1)"] } },
 	notMet: {
-		label: "NOT MET <70%",
+		label: "Composite <70%",
 		colors: { light: ["var(--destructive)"] },
+	},
+} satisfies ChartConfig;
+
+const rateConfig = {
+	rate: {
+		label: "Students Meeting ≥70%",
+		colors: { light: ["var(--chart-5)"] },
 	},
 } satisfies ChartConfig;
 
@@ -87,7 +94,7 @@ const cohortConfig = {
 	Y4: { label: "Year 4", colors: { light: ["var(--success)"] } },
 } satisfies LineConfig;
 
-/** Grouped bars of direct / indirect / composite CLO attainment (CHECK roll-up). */
+/** Composite mean attainment per CLO (%) against the 70% threshold. */
 export function CloAttainmentBars({
 	data: override,
 }: {
@@ -96,37 +103,74 @@ export function CloAttainmentBars({
 	const state = useAtomValue(cloAttainmentsStateAtom);
 	if (state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? state.data;
-	const rows = data.map((c) => ({
-		cloCode: c.cloCode,
-		direct: c.directScorePct ?? 0,
-		indirect: c.indirectScorePct ?? 0,
-		composite: c.compositeScorePct,
-	}));
-	if (rows.length === 0) return <ChartEmptyState />;
-	// The summary payload carries no per-CLO direct/indirect averages yet —
-	// omit those series rather than drawing zero-height bars (see the atom).
+	if (data.length === 0) return <ChartEmptyState />;
+
 	const hasDirect = data.some((c) => c.directScorePct != null);
 	const hasIndirect = data.some((c) => c.indirectScorePct != null);
+
+	if (hasDirect || hasIndirect) {
+		const rows = data.map((c) => ({
+			cloCode: c.cloCode,
+			direct: c.directScorePct ?? 0,
+			indirect: c.indirectScorePct ?? 0,
+			composite: c.compositeScorePct,
+		}));
+		return (
+			<EChartsBarChart
+				data={rows}
+				config={attainmentConfig}
+				xDataKey="cloCode"
+				className="h-full w-full"
+				stackType="stacked"
+				referenceLine={{ value: 70, label: "70% Floor", color: "#DC2626" }}
+			>
+				<EChartsBarChart.Grid />
+				<EChartsBarChart.XAxis dataKey="cloCode" />
+				<EChartsBarChart.YAxis
+					tickFormatter={(value) => `${Number(value).toFixed(0)}%`}
+					label="Attainment"
+				/>
+				<EChartsBarChart.Tooltip
+					valueFormatter={(value) => `${value.toFixed(1)}%`}
+				/>
+				<EChartsBarChart.Legend />
+				{hasDirect ? <EChartsBarChart.Bar dataKey="direct" /> : null}
+				{hasIndirect ? <EChartsBarChart.Bar dataKey="indirect" /> : null}
+				<EChartsBarChart.Bar dataKey="composite" />
+			</EChartsBarChart>
+		);
+	}
+
+	const rows = data.map((c) => {
+		const below = c.isBelowThreshold || c.compositeScorePct < 70;
+		return {
+			cloCode: c.cloCode,
+			met: below ? null : c.compositeScorePct,
+			notMet: below ? c.compositeScorePct : null,
+		};
+	});
 
 	return (
 		<EChartsBarChart
 			data={rows}
-			config={attainmentConfig}
+			config={floorConfig}
 			xDataKey="cloCode"
 			className="h-full w-full"
 			stackType="stacked"
+			referenceLine={{ value: 70, label: "70% Floor", color: "#DC2626" }}
 		>
 			<EChartsBarChart.Grid />
 			<EChartsBarChart.XAxis dataKey="cloCode" />
 			<EChartsBarChart.YAxis
 				tickFormatter={(value) => `${Number(value).toFixed(0)}%`}
-				label="Attainment"
+				label="Mean %"
 			/>
-			<EChartsBarChart.Tooltip />
+			<EChartsBarChart.Tooltip
+				valueFormatter={(value) => `${value.toFixed(1)}%`}
+			/>
 			<EChartsBarChart.Legend />
-			{hasDirect ? <EChartsBarChart.Bar dataKey="direct" /> : null}
-			{hasIndirect ? <EChartsBarChart.Bar dataKey="indirect" /> : null}
-			<EChartsBarChart.Bar dataKey="composite" />
+			<EChartsBarChart.Bar dataKey="met" />
+			<EChartsBarChart.Bar dataKey="notMet" />
 		</EChartsBarChart>
 	);
 }
@@ -203,38 +247,56 @@ export function PeoAttainmentBars({
 }
 
 /**
- * Split bars that color each CLO MET (green) / NOT MET (red) against the
- * ≥70% hard floor — the two series hold nulls so a single value shows per label.
- * Data derives from the shared CLO-attainment atom (server-flagged threshold).
+ * CLO Attainment Rate per CLO (% of assessed students meeting >=70% target).
+ * Complements `CloAttainmentBars` (cohort mean score depth) with pass-breadth
+ * per CLO and `attaining / assessed` student counts in the tooltip.
  */
-export function AttainmentFloorBars() {
+export function CloAttainmentRateBars({
+	data: override,
+}: {
+	data?: CloAttainmentDatum[];
+}) {
 	const state = useAtomValue(cloAttainmentsStateAtom);
 	if (state.status === "loading") return <ChartLoadingState />;
-	const data = state.data;
+	const data = override ?? state.data;
 	const rows = data.map((c) => ({
-		label: c.cloCode,
-		met: c.isBelowThreshold ? null : c.compositeScorePct,
-		notMet: c.isBelowThreshold ? c.compositeScorePct : null,
+		cloCode: c.cloCode,
+		rate: c.cloAttainmentRatePct ?? 0,
+		attainingStudentsCount: c.attainingStudentsCount,
+		assessedStudentsCount: c.assessedStudentsCount,
 	}));
 	if (rows.length === 0) return <ChartEmptyState />;
 
 	return (
 		<EChartsBarChart
 			data={rows}
-			config={floorConfig}
-			xDataKey="label"
+			config={rateConfig}
+			xDataKey="cloCode"
 			className="h-full w-full"
-			stackType="stacked"
+			referenceLine={{ value: 70, label: "70% Target", color: "#D97706" }}
 		>
 			<EChartsBarChart.Grid />
-			<EChartsBarChart.XAxis dataKey="label" />
+			<EChartsBarChart.XAxis dataKey="cloCode" />
 			<EChartsBarChart.YAxis
 				tickFormatter={(value) => `${Number(value).toFixed(0)}%`}
+				label="Pass Rate"
 			/>
-			<EChartsBarChart.Tooltip />
+			<EChartsBarChart.Tooltip
+				valueFormatter={(value, row) => {
+					const attained = row.attainingStudentsCount;
+					const assessed = row.assessedStudentsCount;
+					if (
+						typeof attained === "number" &&
+						typeof assessed === "number" &&
+						assessed > 0
+					) {
+						return `${value.toFixed(1)}% (${attained}/${assessed} students ≥70%)`;
+					}
+					return `${value.toFixed(1)}%`;
+				}}
+			/>
 			<EChartsBarChart.Legend />
-			<EChartsBarChart.Bar dataKey="met" />
-			<EChartsBarChart.Bar dataKey="notMet" />
+			<EChartsBarChart.Bar dataKey="rate" />
 		</EChartsBarChart>
 	);
 }

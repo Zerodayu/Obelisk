@@ -1,8 +1,14 @@
 "use client";
 
 import { useAtomValue } from "jotai";
-import { PlusIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+	CheckIcon,
+	ChevronLeftIcon,
+	ChevronRightIcon,
+	PlusIcon,
+	Trash2Icon,
+} from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import {
 	humanizeKey,
@@ -33,7 +39,6 @@ import {
 	getPath,
 	groupTableRows,
 	INTERNAL_KEYS,
-	LayoutHeading,
 	LayoutSectionHeading,
 	layoutSectionBlocks,
 	renderValue,
@@ -441,12 +446,9 @@ function FieldEditor({
 			]
 		: undefined;
 	return (
-		<div className="flex items-start gap-4 py-1.5">
-			<label className="text-muted-foreground w-48 shrink-0 text-sm font-medium">
+		<div className="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-start sm:gap-6">
+			<label className="w-full shrink-0 pt-1 text-sm font-medium text-slate-700 sm:w-52">
 				{field.label}
-				{field.source ? (
-					<span className="block text-xs font-normal">{field.source}</span>
-				) : null}
 			</label>
 			<div className="min-w-0 flex-1 text-sm">
 				<EditorValue
@@ -584,15 +586,10 @@ function EditorTableBody({
 					<tr className="text-muted-foreground border-b text-left">
 						{spec.columns.map((column) => (
 							<th
-								className="px-3 py-2 pr-4 font-medium whitespace-nowrap"
+								className="px-3 py-2.5 pr-4 text-xs font-semibold tracking-wide whitespace-nowrap text-slate-600 uppercase"
 								key={column.key}
 							>
 								{column.label}
-								{column.source ? (
-									<span className="block text-xs font-normal">
-										{column.source}
-									</span>
-								) : null}
 							</th>
 						))}
 						{showRemove ? <th className="px-3 py-2" /> : null}
@@ -742,14 +739,7 @@ function ChecklistEditor({
 						checked={getPath(data, item.key) === true}
 						onCheckedChange={(checked) => onChange(item.key, checked === true)}
 					/>
-					<span>
-						{item.label}
-						{item.source ? (
-							<span className="text-muted-foreground block text-xs">
-								{item.source}
-							</span>
-						) : null}
-					</span>
+					<span>{item.label}</span>
 				</li>
 			))}
 		</ul>
@@ -771,8 +761,44 @@ function EditorBlocks({
 		<>
 			{blocks.map((block, index) => {
 				if (block.type === "fields") {
-					return block.fields.length ? (
-						<dl className="divide-y" key={`fields-${index}`}>
+					if (!block.fields.length) return null;
+					const useSummaryGrid =
+						block.fields.length >= 2 &&
+						block.fields.every(
+							(field) =>
+								field.readOnly &&
+								!field.multiline &&
+								field.format !== "matrix" &&
+								field.format !== "json",
+						);
+					if (useSummaryGrid) {
+						return (
+							<dl
+								className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2 lg:grid-cols-3"
+								key={`fields-${index}`}
+							>
+								{block.fields.map((field) => (
+									<div className="space-y-0.5" key={field.key}>
+										<dt className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+											{field.label}
+										</dt>
+										<dd className="text-foreground text-sm font-medium">
+											{renderValue(
+												getPath(data, field.key),
+												field.format,
+												field.suffix,
+											)}
+										</dd>
+									</div>
+								))}
+							</dl>
+						);
+					}
+					return (
+						<dl
+							className="divide-y divide-slate-200/80"
+							key={`fields-${index}`}
+						>
 							{block.fields.map((field) => (
 								<FieldEditor
 									data={data}
@@ -783,7 +809,7 @@ function EditorBlocks({
 								/>
 							))}
 						</dl>
-					) : null;
+					);
 				}
 				if (block.type === "table") {
 					return (
@@ -815,21 +841,58 @@ function EditorBlocks({
 	);
 }
 
-/** Editable counterpart of `FormLayoutView`, driven by the same descriptor. */
+/** Editable counterpart of `FormLayoutView`, rendered as a corporate multi-step wizard. */
 export function FormLayoutEditor({
 	data,
 	layout,
 	editable,
 	fieldOptions,
 	onChange,
+	includeReviewStep = false,
+	reviewStepContent,
+	wizardFooter,
 }: {
 	data: unknown;
 	layout: FormLayout;
 	editable: boolean;
 	fieldOptions?: FieldOptions;
 	onChange: (data: unknown) => void;
+	/** Appends a final "Review & Submit" step with read-only summary + workflow actions. */
+	includeReviewStep?: boolean;
+	/** Optional workflow/signature panel rendered inside the final Review & Submit step. */
+	reviewStepContent?: ReactNode;
+	/** Optional footer action buttons (Save, Export PDF, Re-generate) shown on the final step. */
+	wizardFooter?: ReactNode;
 }) {
-	if (!editable) return <FormLayoutView data={data} layout={layout} />;
+	const [activeStep, setActiveStep] = useState(0);
+
+	const wizardSteps = [
+		...layout.sections.map((section, index) => ({
+			id: `section-${index}`,
+			title: section.title || `Step ${index + 1}`,
+			section,
+			isReview: false as const,
+		})),
+		...(includeReviewStep || reviewStepContent
+			? [
+					{
+						id: "review-submit",
+						title: "Review & Submit",
+						section: null,
+						isReview: true as const,
+					},
+				]
+			: []),
+	];
+
+	const totalSteps = wizardSteps.length;
+	const clampedStep = Math.min(activeStep, Math.max(0, totalSteps - 1));
+	const currentStep = wizardSteps[clampedStep];
+	const useWizard = totalSteps > 1;
+
+	if (!editable && !useWizard) {
+		return <FormLayoutView data={data} layout={layout} />;
+	}
 
 	const extra = Object.entries(unconsumedFormData(data, layout) ?? {}).filter(
 		([key]) => !INTERNAL_KEYS.has(key),
@@ -837,34 +900,122 @@ export function FormLayoutEditor({
 	const update = (path: string, value: unknown) =>
 		onChange(setPath(data, path, value));
 
-	return (
-		<section className="bg-card space-y-5 rounded-xl border p-5 shadow-sm sm:p-6">
-			<LayoutHeading layout={layout} />
-			{layout.sections.map((section, index) => (
-				<div
-					className={index === 0 ? "space-y-3" : "space-y-3 border-t pt-5"}
-					key={`${section.title}-${index}`}
-				>
-					<LayoutSectionHeading section={section} />
-					<EditorBlocks
-						blocks={layoutSectionBlocks(section)}
-						data={data}
-						fieldOptions={fieldOptions}
-						onChange={update}
-					/>
-					{section.signatures?.length ? (
-						<SignatureEditor
-							data={data}
-							onChange={update}
-							signatures={section.signatures}
-						/>
-					) : null}
+	const renderStepBody = (
+		step: (typeof wizardSteps)[number],
+		stepIndex: number,
+	) => {
+		if (step.isReview) {
+			return (
+				<div className="space-y-5">
+					<div className="space-y-1">
+						<h4 className="text-foreground text-base font-semibold">
+							Review &amp; Submit
+						</h4>
+						<p className="text-muted-foreground text-xs">
+							Verify all computed values, reflections, and approval details
+							before saving or submitting.
+						</p>
+					</div>
+					{reviewStepContent}
+					<FormLayoutView data={data} layout={layout} />
 				</div>
-			))}
-			{extra.length > 0 ? (
-				<div className="space-y-3 border-t pt-5">
-					<h4 className="text-sm font-semibold">Other filed data</h4>
-					{/* shortcut: nested values without descriptor columns stay read-only; add a column when editing is needed. */}
+			);
+		}
+		const section = step.section;
+		if (!editable) {
+			return (
+				<div className="space-y-4">
+					<LayoutSectionHeading section={section} />
+					<FormLayoutView
+						data={data}
+						layout={{
+							...layout,
+							title: "",
+							purpose: undefined,
+							sections: [section],
+						}}
+					/>
+				</div>
+			);
+		}
+		return (
+			<div className="space-y-4" key={`${section.title}-${stepIndex}`}>
+				<LayoutSectionHeading section={section} />
+				<EditorBlocks
+					blocks={layoutSectionBlocks(section)}
+					data={data}
+					fieldOptions={fieldOptions}
+					onChange={update}
+				/>
+				{section.signatures?.length ? (
+					<SignatureEditor
+						data={data}
+						onChange={update}
+						signatures={section.signatures}
+					/>
+				) : null}
+			</div>
+		);
+	};
+
+	return (
+		<section className="bg-card space-y-6 rounded-xl border border-slate-200 p-6 shadow-xs">
+			{layout.purpose ? (
+				<p className="text-muted-foreground text-sm">{layout.purpose}</p>
+			) : null}
+
+			{useWizard ? (
+				<nav aria-label="Form steps" className="border-b border-slate-200 pb-4">
+					<ol className="flex flex-wrap items-center gap-2">
+						{wizardSteps.map((step, index) => {
+							const isCurrent = index === clampedStep;
+							const isDone = index < clampedStep;
+							return (
+								<li className="flex items-center gap-2" key={step.id}>
+									<button
+										type="button"
+										onClick={() => setActiveStep(index)}
+										className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+											isCurrent
+												? "border-primary bg-primary text-primary-foreground shadow-xs"
+												: isDone
+													? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+													: "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+										}`}
+									>
+										<span
+											className={`inline-flex size-5 items-center justify-center rounded-full text-xs font-semibold ${
+												isCurrent
+													? "bg-white/20 text-white"
+													: isDone
+														? "bg-emerald-600 text-white"
+														: "bg-slate-200 text-slate-700"
+											}`}
+										>
+											{isDone ? <CheckIcon className="size-3" /> : index + 1}
+										</span>
+										<span className="max-w-44 truncate">{step.title}</span>
+									</button>
+									{index < wizardSteps.length - 1 ? (
+										<span
+											aria-hidden="true"
+											className="hidden h-px w-4 bg-slate-200 sm:inline-block"
+										/>
+									) : null}
+								</li>
+							);
+						})}
+					</ol>
+				</nav>
+			) : null}
+
+			{currentStep ? renderStepBody(currentStep, clampedStep) : null}
+
+			{editable &&
+			(!useWizard || clampedStep === totalSteps - 1) &&
+			extra.length > 0 ? (
+				<div className="space-y-3 border-t border-slate-200 pt-5">
+					<h4 className="text-sm font-semibold">Additional details</h4>
 					<dl className="divide-y">
 						{extra.map(([key, value]) => (
 							<div className="flex items-start gap-4 py-1.5" key={key}>
@@ -877,6 +1028,45 @@ export function FormLayoutEditor({
 							</div>
 						))}
 					</dl>
+				</div>
+			) : null}
+
+			{useWizard || wizardFooter ? (
+				<div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+					{useWizard ? (
+						<Button
+							type="button"
+							variant="outline"
+							disabled={clampedStep === 0}
+							onClick={() => setActiveStep((prev) => Math.max(0, prev - 1))}
+						>
+							<ChevronLeftIcon className="size-4" />
+							Previous
+						</Button>
+					) : (
+						<div />
+					)}
+
+					<div className="flex flex-wrap items-center gap-3">
+						{useWizard ? (
+							<span className="text-xs font-medium text-slate-500">
+								Step {clampedStep + 1} of {totalSteps}
+							</span>
+						) : null}
+						{useWizard && clampedStep < totalSteps - 1 ? (
+							<Button
+								type="button"
+								onClick={() =>
+									setActiveStep((prev) => Math.min(totalSteps - 1, prev + 1))
+								}
+							>
+								Next
+								<ChevronRightIcon className="size-4" />
+							</Button>
+						) : (
+							wizardFooter
+						)}
+					</div>
 				</div>
 			) : null}
 		</section>

@@ -9,6 +9,7 @@ import {
 	cohortMeanPct,
 	SCORE_BANDS,
 	scoreBandOf,
+	summarizeRunAtRiskFlags,
 	trendBetween,
 } from "@v1/rollup/compute";
 
@@ -255,6 +256,22 @@ describe("buildCohortLines", () => {
 			);
 			expect(lines).toHaveLength(1);
 			expect(lines[0].terms[0].plos).toEqual([]);
+		});
+	});
+});
+
+describe("summarizeRunAtRiskFlags", () => {
+	it("counts distinct students separately from total at-risk flags", () => {
+		const summary = summarizeRunAtRiskFlags([
+			{ studentId: "s1" },
+			{ studentId: "s1" },
+			{ studentId: "s2" },
+			{ studentId: "s3" },
+			{ studentId: "s3" },
+		]);
+		expect(summary).toEqual({
+			atRiskStudentsCount: 3,
+			atRiskFlagsCount: 5,
 		});
 	});
 });

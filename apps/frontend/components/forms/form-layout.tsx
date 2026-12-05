@@ -416,7 +416,7 @@ function TableBody({
 								key={column.key}
 							>
 								{column.label}
-								{column.source ? (
+								{strict && column.source ? (
 									<span className="block text-xs font-normal">
 										{column.source}
 									</span>
@@ -501,7 +501,7 @@ function FieldRow({
 		<div className="flex items-start gap-4 py-1.5">
 			<dt className="text-muted-foreground w-48 shrink-0 text-sm font-medium">
 				{field.label}
-				{field.source ? (
+				{strict && field.source ? (
 					<span className="block text-xs font-normal">{field.source}</span>
 				) : null}
 			</dt>
@@ -529,7 +529,7 @@ export function LayoutHeading({
 			{strict ? null : (
 				<h3 className="text-base font-semibold">{layout.title}</h3>
 			)}
-			{layout.metadata?.length ? (
+			{strict && layout.metadata?.length ? (
 				<dl className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 text-xs">
 					{layout.metadata.map((item) => (
 						<div className="flex gap-1.5" key={item.label}>
@@ -600,7 +600,7 @@ export function ChecklistView({
 						)}
 						<span>
 							{item.label}
-							{item.source ? (
+							{strict && item.source ? (
 								<span className="text-muted-foreground block text-xs">
 									{item.source}
 								</span>
@@ -675,7 +675,39 @@ function LayoutBlocksView({
 		<>
 			{blocks.map((block, index) => {
 				if (block.type === "fields") {
-					return block.fields.length ? (
+					if (!block.fields.length) return null;
+					const useSummaryGrid =
+						!strict &&
+						block.fields.length >= 2 &&
+						block.fields.every(
+							(f) =>
+								!f.multiline && f.format !== "matrix" && f.format !== "json",
+						);
+					if (useSummaryGrid) {
+						return (
+							<dl
+								className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2 lg:grid-cols-3"
+								key={`fields-${index}`}
+							>
+								{block.fields.map((field) => (
+									<div className="space-y-0.5" key={field.key}>
+										<dt className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+											{field.label}
+										</dt>
+										<dd className="text-foreground text-sm font-medium">
+											{renderValue(
+												getPath(data, field.key),
+												field.format,
+												field.suffix,
+												strict,
+											)}
+										</dd>
+									</div>
+								))}
+							</dl>
+						);
+					}
+					return (
 						<dl className="divide-y" key={`fields-${index}`}>
 							{block.fields.map((field) => (
 								<FieldRow
@@ -686,7 +718,7 @@ function LayoutBlocksView({
 								/>
 							))}
 						</dl>
-					) : null;
+					);
 				}
 				if (block.type === "table") {
 					if (strict && block.table.hiddenInFiled) return null;

@@ -59,8 +59,8 @@ export const SelectTrigger = (props: SelectTriggerProps) => {
           "w-fit",
           "flex items-center gap-2",
           "text-sm",
-          "data-placeholder-shown:text-muted-foreground/64",
-          "data-[state=open]:border-primary data-[state=open]:ring-[3px] data-[state=open]:ring-ring/32",
+          "data-placeholder-shown:text-slate-400",
+          "data-[state=open]:border-blue-600 data-[state=open]:ring-2 data-[state=open]:ring-blue-600/20",
           "[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground",
           className,
         )}

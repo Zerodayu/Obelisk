@@ -19,8 +19,12 @@ import { toast, toastError } from "@/components/ui/toast";
 import { layoutForCode } from "@/lib/forms/layouts";
 import { saveWithManualData } from "@/lib/forms/manual-persistence";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
-import { selectedClassSectionIdAtom } from "@/lib/store/atoms/academic";
+import {
+	selectedClassSectionAtom,
+	selectedClassSectionIdAtom,
+} from "@/lib/store/atoms/academic";
 import { refreshCloAttainmentsAtom } from "@/lib/store/atoms/attainments";
+import { userAtom } from "@/lib/store/atoms/user";
 import { generateCloSummary } from "@/server/actions/rollup";
 
 interface CloSummaryRow {
@@ -46,6 +50,7 @@ interface CloSummaryPayload {
 	sectionCode: string;
 	program: { code: string; name: string };
 	term: { schoolYear: string; semester: string };
+	facultyName?: string | null;
 	summary: {
 		averagePct: number | null;
 		level: string | null;
@@ -53,6 +58,8 @@ interface CloSummaryPayload {
 		totalCount: number;
 		/** CLO Attainment Rate (% of Students Meeting >=70% Target). */
 		cloAttainmentRatePct?: number | null;
+		atRiskStudentsCount?: number | null;
+		atRiskFlagsCount?: number | null;
 	};
 	rows: CloSummaryRow[];
 }
@@ -61,6 +68,8 @@ export function CloSummaryForm() {
 	const [payload, setPayload] = useState<CloSummaryPayload | null>(null);
 	// NOTE: target section comes from the dashboard picker, not local state.
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
+	const selectedSection = useAtomValue(selectedClassSectionAtom);
+	const user = useAtomValue(userAtom);
 	const [loading, setLoading] = useState(false);
 	const [dirty, setDirty] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -94,6 +103,14 @@ export function CloSummaryForm() {
 
 	const exportMiniReport = useCallback(async () => {
 		if (!payload) return;
+		const resolvedFacultyName =
+			payload.facultyName ??
+			(selectedSection?.id === payload.classSectionId
+				? selectedSection.faculty?.name
+				: undefined) ??
+			selectedSection?.faculty?.name ??
+			user?.name ??
+			"Faculty";
 		try {
 			const [{ pdf }, { CourseAttainmentMiniReport }] = await Promise.all([
 				import("@react-pdf/renderer"),
@@ -105,15 +122,17 @@ export function CloSummaryForm() {
 					sectionCode={payload.sectionCode}
 					program={payload.program}
 					term={payload.term}
-					facultyName={"Faculty"}
+					facultyName={resolvedFacultyName}
 					summary={{
 						averagePct: payload.summary.averagePct,
 						level: payload.summary.level,
 						belowCount: payload.summary.belowCount,
 						totalCount: payload.summary.totalCount,
 						cloAttainmentRatePct: payload.summary.cloAttainmentRatePct ?? null,
+						atRiskStudentsCount: payload.summary.atRiskStudentsCount ?? null,
+						atRiskFlagsCount: payload.summary.atRiskFlagsCount ?? null,
 					}}
-					atRiskCount={payload.summary.belowCount}
+					atRiskCount={payload.summary.atRiskStudentsCount ?? 0}
 					rows={payload.rows.map((row) => ({
 						cloCode: row.cloCode,
 						cloDescription: row.cloDescription ?? row.cloCode,
@@ -143,7 +162,7 @@ export function CloSummaryForm() {
 				scope: "clo-mini-report",
 			});
 		}
-	}, [payload]);
+	}, [payload, selectedSection, user]);
 
 	if (!payload) {
 		return (
@@ -216,39 +235,51 @@ export function CloSummaryForm() {
 							: "—"}
 					</p>
 				</div>
+				<div>
+					<p className="text-muted-foreground text-xs">At-Risk Students</p>
+					<p className="text-lg font-semibold">
+						{payload.summary.atRiskStudentsCount ?? 0}
+					</p>
+				</div>
 			</div>
 			{layout ? (
 				<FormLayoutEditor
 					data={payload}
 					editable={Boolean(payload.formSubmissionId)}
+					includeReviewStep
 					layout={layout}
 					onChange={(next) => {
 						setPayload(next as CloSummaryPayload);
 						setDirty(true);
 					}}
+					reviewStepContent={
+						<SubmissionStatusCard
+							mode="full"
+							submissionId={payload.formSubmissionId}
+						/>
+					}
+					wizardFooter={
+						<div className="flex flex-wrap items-center gap-2">
+							<Button variant="outline" onClick={() => void exportMiniReport()}>
+								Export Mini-Report PDF
+							</Button>
+							<Button
+								variant="outline"
+								onClick={auto.retry}
+								disabled={loading || auto.busy || saving}
+							>
+								Re-generate
+							</Button>
+							<Button
+								onClick={saveManualFields}
+								disabled={!dirty || !payload.formSubmissionId || saving}
+							>
+								Save annotations
+							</Button>
+						</div>
+					}
 				/>
 			) : null}
-
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<Button variant="outline" onClick={() => void exportMiniReport()}>
-					Export Mini-Report PDF (1–2 pages)
-				</Button>
-				<div className="flex justify-end gap-2">
-					<Button
-						variant="outline"
-						onClick={auto.retry}
-						disabled={loading || auto.busy || saving}
-					>
-						Re-generate
-					</Button>
-					<Button
-						onClick={saveManualFields}
-						disabled={!dirty || !payload.formSubmissionId || saving}
-					>
-						Save annotations
-					</Button>
-				</div>
-			</div>
 		</div>
 	);
 }

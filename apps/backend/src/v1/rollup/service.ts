@@ -28,6 +28,7 @@ import {
 	type CohortPloEntryInput,
 	SCORE_BANDS,
 	scoreBandOf,
+	summarizeRunAtRiskFlags,
 } from "./compute";
 import type {
 	CloAttainmentPayload,
@@ -190,21 +191,24 @@ export class CloSummaryService {
 			);
 		}
 
-		const attainments = await prisma.cloAttainment.findMany({
-			where: { classSectionId, computationRunId: run.id },
-			include: {
-				clo: {
-					select: {
-						code: true,
-						description: true,
-						cloToPloMaps: {
-							select: { plo: { select: { code: true, description: true } } },
+		const [attainments, atRiskCounts] = await Promise.all([
+			prisma.cloAttainment.findMany({
+				where: { classSectionId, computationRunId: run.id },
+				include: {
+					clo: {
+						select: {
+							code: true,
+							description: true,
+							cloToPloMaps: {
+								select: { plo: { select: { code: true, description: true } } },
+							},
 						},
 					},
 				},
-			},
-			orderBy: { clo: { code: "asc" } },
-		});
+				orderBy: { clo: { code: "asc" } },
+			}),
+			countRunAtRisk(classSectionId, run.id),
+		]);
 
 		const rows = buildCloRows(attainments);
 
@@ -218,6 +222,8 @@ export class CloSummaryService {
 				rows.length === 0
 					? null
 					: meanPct(rows.map((row) => row.cloAttainmentRatePct)),
+			atRiskStudentsCount: atRiskCounts.atRiskStudentsCount,
+			atRiskFlagsCount: atRiskCounts.atRiskFlagsCount,
 		};
 
 		const submission = await this.findSectionSubmission(classSectionId);
@@ -1500,21 +1506,24 @@ export async function listCloAttainment(
 		};
 	}
 
-	const attainments = await prisma.cloAttainment.findMany({
-		where: { classSectionId: sectionId, computationRunId: run.id },
-		include: {
-			clo: {
-				select: {
-					code: true,
-					description: true,
-					cloToPloMaps: {
-						select: { plo: { select: { code: true, description: true } } },
+	const [attainments, atRiskCounts] = await Promise.all([
+		prisma.cloAttainment.findMany({
+			where: { classSectionId: sectionId, computationRunId: run.id },
+			include: {
+				clo: {
+					select: {
+						code: true,
+						description: true,
+						cloToPloMaps: {
+							select: { plo: { select: { code: true, description: true } } },
+						},
 					},
 				},
 			},
-		},
-		orderBy: { clo: { code: "asc" } },
-	});
+			orderBy: { clo: { code: "asc" } },
+		}),
+		countRunAtRisk(sectionId, run.id),
+	]);
 
 	const rows = buildCloRows(attainments);
 	const averagePct = meanPct(rows.map((row) => row.weightedAvgPct));
@@ -1531,8 +1540,23 @@ export async function listCloAttainment(
 				rows.length === 0
 					? null
 					: meanPct(rows.map((row) => row.cloAttainmentRatePct)),
+			atRiskStudentsCount: atRiskCounts.atRiskStudentsCount,
+			atRiskFlagsCount: atRiskCounts.atRiskFlagsCount,
 		},
 	};
+}
+
+async function countRunAtRisk(
+	classSectionId: string,
+	computationRunId: string,
+): Promise<{ atRiskStudentsCount: number; atRiskFlagsCount: number }> {
+	const flags = await prisma.atRiskFlag.findMany({
+		where: {
+			cloAttainment: { classSectionId, computationRunId },
+		},
+		select: { studentId: true },
+	});
+	return summarizeRunAtRiskFlags(flags);
 }
 
 /**

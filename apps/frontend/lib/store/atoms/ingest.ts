@@ -45,6 +45,8 @@ export interface PersistenceSummary {
 	studentsCreated: number;
 	cloAttainmentsCreated: number;
 	atRiskFlagsCreated: number;
+	atRiskStudentsCount?: number;
+	atRiskFlagsCount?: number;
 	cloMatchFailures: {
 		cloCode: string;
 		studentName: string;
@@ -119,6 +121,9 @@ export interface AutoPreviewResponse {
 	students: number;
 	rows: number;
 	atRisk: number;
+	atRiskStudentsCount?: number;
+	atRiskFlagsCount?: number;
+	cloAttainmentRatePct?: number;
 	header: {
 		course?: string | null;
 		term?: string | null;
@@ -157,6 +162,9 @@ export interface UploadPreview {
 	students: number;
 	rows: number;
 	atRisk: number;
+	atRiskStudentsCount?: number;
+	atRiskFlagsCount?: number;
+	cloAttainmentRatePct?: number;
 	/** CLO codes the course doesn't define yet — created on save. */
 	newClos: { cloCode: string; rows: number }[];
 	setup: {

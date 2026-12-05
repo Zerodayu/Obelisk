@@ -20,8 +20,10 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { toast, toastError } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api-client";
+import { mergeUnassessedPlos } from "@/lib/forms/merge-unassessed-plos";
 import { canAccess } from "@/lib/role-access";
 import {
+	selectedClassSectionAtom,
 	selectedClassSectionIdAtom,
 	selectedProgramIdAtom,
 	selectedTermIdAtom,
@@ -33,6 +35,7 @@ import {
 	mySubmissionsDataAtom,
 } from "@/lib/store/atoms/forms";
 import { userAtom } from "@/lib/store/atoms/user";
+import { listPlos } from "@/server/actions/plan";
 import { getCqiInstitutionalReport } from "@/server/actions/reports";
 import {
 	generateCloSummary,
@@ -55,6 +58,7 @@ export function ExportPdfMenu() {
 	const [busyId, setBusyId] = useState<string | null>(null);
 
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
+	const selectedSection = useAtomValue(selectedClassSectionAtom);
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
 	const isVpaa = user?.role === "vpaa";
@@ -160,6 +164,8 @@ export function ExportPdfMenu() {
 					belowCount: number;
 					totalCount: number;
 					cloAttainmentRatePct?: number | null;
+					atRiskStudentsCount?: number | null;
+					atRiskFlagsCount?: number | null;
 				};
 				const rows =
 					(payload.rows as {
@@ -171,15 +177,23 @@ export function ExportPdfMenu() {
 						level: string | null;
 						status: string;
 					}[]) ?? [];
+				const facultyName =
+					(payload.facultyName as string | undefined) ??
+					(selectedSection?.id === classSectionId
+						? selectedSection.faculty?.name
+						: undefined) ??
+					selectedSection?.faculty?.name ??
+					user?.name ??
+					"Faculty";
 				return pdf(
 					<CourseAttainmentMiniReport
 						course={course}
 						sectionCode={(payload.sectionCode as string) ?? ""}
 						program={payload.program as { code: string; name: string }}
 						term={payload.term as { schoolYear: string; semester: string }}
-						facultyName={"Faculty"}
+						facultyName={facultyName}
 						summary={summary}
-						atRiskCount={summary.belowCount}
+						atRiskCount={summary.atRiskStudentsCount ?? 0}
 						rows={rows.map((r) => ({
 							cloCode: r.cloCode,
 							cloDescription: r.cloDescription ?? r.cloCode,
@@ -206,15 +220,45 @@ export function ExportPdfMenu() {
 				const result = await generatePloSummary({ programId, termId });
 				if (!result.ok) throw new Error(result.error);
 				const payload = result.data.payload;
-				const [{ pdf }, { ProgramAttainmentMiniReport }] = await Promise.all([
-					import("@react-pdf/renderer"),
-					import("@/components/pdf/program-attainment-mini-report"),
-				]);
+				const [{ pdf }, { ProgramAttainmentMiniReport }, plosRes] =
+					await Promise.all([
+						import("@react-pdf/renderer"),
+						import("@/components/pdf/program-attainment-mini-report"),
+						listPlos(programId),
+					]);
+				const assessedPlos = (
+					payload.plos as {
+						ploCode: string;
+						ploDescription: string;
+						targetAttainmentPct: number;
+						attainedPct: number | null;
+						achieved: boolean;
+						completenessPct: number;
+						rule3Met: boolean;
+						studentsBelowTargetCount: number;
+						mappedClos?: { cloCode: string; meanAttainmentPct: number }[];
+					}[]
+				).map((row) => ({
+					ploCode: row.ploCode,
+					ploDescription: row.ploDescription,
+					targetAttainmentPct: row.targetAttainmentPct,
+					attainedPct: row.attainedPct,
+					achieved: row.achieved,
+					completenessPct: row.completenessPct,
+					rule3Met: row.rule3Met,
+					studentsBelowTargetCount: row.studentsBelowTargetCount,
+					mappedClos: Array.isArray(row.mappedClos) ? row.mappedClos : [],
+				}));
+				const mergedPlos = plosRes.ok
+					? mergeUnassessedPlos(assessedPlos, plosRes.data)
+					: assessedPlos;
+				const chairName =
+					user?.role === "program_chair" ? user.name : "Program Chair";
 				return pdf(
 					<ProgramAttainmentMiniReport
 						program={payload.program as { code: string; name: string }}
 						term={payload.term as { schoolYear: string; semester: string }}
-						programChairName={"Program Chair"}
+						programChairName={chairName}
 						feed={payload.feed as { sections: number; fed: number }}
 						summary={
 							payload.summary as {
@@ -223,29 +267,7 @@ export function ExportPdfMenu() {
 								cloAttainmentRatePct?: number | null;
 							}
 						}
-						plos={(
-							payload.plos as {
-								ploCode: string;
-								ploDescription: string;
-								targetAttainmentPct: number;
-								attainedPct: number | null;
-								achieved: boolean;
-								completenessPct: number;
-								rule3Met: boolean;
-								studentsBelowTargetCount: number;
-								mappedClos?: { cloCode: string; meanAttainmentPct: number }[];
-							}[]
-						).map((row) => ({
-							ploCode: row.ploCode,
-							ploDescription: row.ploDescription,
-							targetAttainmentPct: row.targetAttainmentPct,
-							attainedPct: row.attainedPct,
-							achieved: row.achieved,
-							completenessPct: row.completenessPct,
-							rule3Met: row.rule3Met,
-							studentsBelowTargetCount: row.studentsBelowTargetCount,
-							mappedClos: Array.isArray(row.mappedClos) ? row.mappedClos : [],
-						}))}
+						plos={mergedPlos}
 						generatedAt={payload.generatedAt as string}
 					/>,
 				).toBlob();

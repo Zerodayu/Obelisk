@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { toast, toastError } from "@/components/ui/toast";
 import { layoutForCode } from "@/lib/forms/layouts";
 import { saveWithManualData } from "@/lib/forms/manual-persistence";
+import { mergeUnassessedPlos } from "@/lib/forms/merge-unassessed-plos";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import {
 	programsAtom,
@@ -32,6 +33,8 @@ import {
 	selectedTermIdAtom,
 } from "@/lib/store/atoms/academic";
 import { refreshPloAttainmentsAtom } from "@/lib/store/atoms/attainments";
+import { userAtom } from "@/lib/store/atoms/user";
+import { listPlos } from "@/server/actions/plan";
 import {
 	generatePloSummary,
 	getScopedAnalyticsSummary,
@@ -88,6 +91,7 @@ export function PloSummaryForm() {
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
 	const programs = useAtomValue(programsAtom);
+	const user = useAtomValue(userAtom);
 	const [loading, setLoading] = useState(false);
 	const [dirty, setDirty] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -220,39 +224,46 @@ export function PloSummaryForm() {
 
 	const exportMiniReport = async () => {
 		try {
-			const [{ pdf }, { ProgramAttainmentMiniReport }] = await Promise.all([
-				import("@react-pdf/renderer"),
-				import("@/components/pdf/program-attainment-mini-report"),
-			]);
+			const [{ pdf }, { ProgramAttainmentMiniReport }, plosRes] =
+				await Promise.all([
+					import("@react-pdf/renderer"),
+					import("@/components/pdf/program-attainment-mini-report"),
+					listPlos(payload.programId || programId),
+				]);
+			const assessedRows = payload.plos.map((row) => ({
+				ploCode: row.ploCode,
+				ploDescription: row.ploDescription,
+				targetAttainmentPct: row.targetAttainmentPct ?? row.targetPct ?? 70,
+				attainedPct: row.attainedPct,
+				achieved: row.achieved,
+				completenessPct: row.completenessPct ?? row.completeness ?? 0,
+				rule3Met: row.rule3Met,
+				studentsBelowTargetCount:
+					row.studentsBelowTargetCount ?? row.studentsBelow ?? 0,
+				mappedClos: (Array.isArray(row.mappedClos) ? row.mappedClos : []).map(
+					(c) => ({
+						cloCode: c.cloCode,
+						meanAttainmentPct: c.meanAttainmentPct ?? 0,
+					}),
+				),
+			}));
+			const mergedPlos = plosRes.ok
+				? mergeUnassessedPlos(assessedRows, plosRes.data)
+				: assessedRows;
+			const chairName =
+				user?.role === "program_chair" ? user.name : "Program Chair";
 			const blob = await pdf(
 				<ProgramAttainmentMiniReport
 					program={payload.program}
 					term={payload.term}
-					programChairName={"Program Chair"}
+					programChairName={chairName}
 					feed={payload.feed}
 					summary={{
 						averagePct: payload.summary.averagePct,
 						belowCount: payload.summary.belowCount,
 						cloAttainmentRatePct: payload.summary.cloAttainmentRatePct ?? null,
 					}}
-					plos={payload.plos.map((row) => ({
-						ploCode: row.ploCode,
-						ploDescription: row.ploDescription,
-						targetAttainmentPct: row.targetAttainmentPct ?? row.targetPct ?? 70,
-						attainedPct: row.attainedPct,
-						achieved: row.achieved,
-						completenessPct: row.completenessPct ?? row.completeness ?? 0,
-						rule3Met: row.rule3Met,
-						studentsBelowTargetCount:
-							row.studentsBelowTargetCount ?? row.studentsBelow ?? 0,
-						mappedClos: (Array.isArray(row.mappedClos)
-							? row.mappedClos
-							: []
-						).map((c) => ({
-							cloCode: c.cloCode,
-							meanAttainmentPct: c.meanAttainmentPct ?? 0,
-						})),
-					}))}
+					plos={mergedPlos}
 					generatedAt={payload.generatedAt}
 				/>,
 			).toBlob();
@@ -321,34 +332,40 @@ export function PloSummaryForm() {
 				<FormLayoutEditor
 					data={payload}
 					editable={Boolean(payload.formSubmissionId)}
+					includeReviewStep
 					layout={layout}
 					onChange={(next) => {
 						setPayload(next as PloSummaryPayload);
 						setDirty(true);
 					}}
+					reviewStepContent={
+						<SubmissionStatusCard
+							mode="full"
+							submissionId={payload.formSubmissionId}
+						/>
+					}
+					wizardFooter={
+						<div className="flex flex-wrap items-center gap-2">
+							<Button variant="outline" onClick={() => void exportMiniReport()}>
+								Export Mini-Report PDF
+							</Button>
+							<Button
+								variant="outline"
+								onClick={auto.retry}
+								disabled={loading || auto.busy || saving}
+							>
+								Re-generate
+							</Button>
+							<Button
+								onClick={saveManualFields}
+								disabled={!dirty || !payload.formSubmissionId || saving}
+							>
+								Save annotations
+							</Button>
+						</div>
+					}
 				/>
 			) : null}
-
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<Button variant="outline" onClick={() => void exportMiniReport()}>
-					Export Mini-Report PDF (1–2 pages)
-				</Button>
-				<div className="flex justify-end gap-2">
-					<Button
-						variant="outline"
-						onClick={auto.retry}
-						disabled={loading || auto.busy || saving}
-					>
-						Re-generate
-					</Button>
-					<Button
-						onClick={saveManualFields}
-						disabled={!dirty || !payload.formSubmissionId || saving}
-					>
-						Save annotations
-					</Button>
-				</div>
-			</div>
 		</div>
 	);
 }

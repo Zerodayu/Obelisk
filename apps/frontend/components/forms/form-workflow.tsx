@@ -4,6 +4,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import {
 	ArchiveIcon,
 	CheckIcon,
+	ChevronDownIcon,
 	CornerUpLeftIcon,
 	SendIcon,
 } from "lucide-react";
@@ -139,11 +140,13 @@ export function FormWorkflow({
 	submissionId,
 	onChanged,
 	layout = "bar",
+	mode = "compact",
 	approvalSummary,
 }: {
 	submissionId: string | null | undefined;
 	onChanged?: () => void;
 	layout?: "bar" | "page" | "filed";
+	mode?: "compact" | "full";
 	approvalSummary?: string;
 }) {
 	const user = useAtomValue(userAtom);
@@ -173,6 +176,7 @@ export function FormWorkflow({
 	const [busy, setBusy] = useState<BusyAction>(null);
 	const [returnOpen, setReturnOpen] = useState(false);
 	const [returnComment, setReturnComment] = useState("");
+	const [detailsOpen, setDetailsOpen] = useState(false);
 
 	const load = useCallback(async () => {
 		if (!submissionId) return;
@@ -359,40 +363,40 @@ export function FormWorkflow({
 			? `Submitted by ${submission.submittedBy.name}`
 			: null;
 
+	const isCompactPage = isPage && !isFiled && mode === "compact";
+	const showWorkflowDetails = !isCompactPage || detailsOpen;
+
 	return (
 		<section
 			className={
-				isPage
-					? "bg-card space-y-4 rounded-xl border p-5 shadow-sm sm:p-6"
-					: "bg-card space-y-3 rounded-xl border p-4 shadow-sm"
+				isCompactPage
+					? "bg-card space-y-3 rounded-xl border border-slate-200 px-4 py-3 shadow-xs"
+					: isPage
+						? "bg-card space-y-4 rounded-xl border border-slate-200 p-5 shadow-xs sm:p-6"
+						: "bg-card space-y-3 rounded-xl border border-slate-200 p-4 shadow-xs"
 			}
 		>
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div className="flex flex-wrap items-center gap-2">
-					{isFiled ? null : (
+					{isFiled || isCompactPage ? null : (
 						<span
 							className={
 								isPage ? "text-base font-semibold" : "text-sm font-semibold"
 							}
 						>
-							Approval workflow
+							Approval &amp; Signatures
 						</span>
 					)}
-					<Badge variant={FORM_STATUS_TONES[status]}>
+					<Badge radius="full" variant={FORM_STATUS_TONES[status]}>
 						{FORM_STATUS_LABELS[status]}
 					</Badge>
-					{isPage && submission.formType?.pdcaStage ? (
-						<Badge radius="full" variant="outline">
-							{submission.formType.pdcaStage}
-						</Badge>
-					) : null}
-					{(isPage || isFiled) && progressLabel ? (
+					{progressLabel ? (
 						<Badge radius="full" variant="secondary">
 							{progressLabel}
 						</Badge>
 					) : null}
 					{status === "submitted" && pendingStep ? (
-						<Badge variant="outline">
+						<Badge radius="full" variant="outline">
 							Waiting on {roleLabel(pendingStep.approverRole as UserRole)}
 						</Badge>
 					) : null}
@@ -404,6 +408,20 @@ export function FormWorkflow({
 				</div>
 
 				<div className="flex flex-wrap items-center gap-2">
+					{isCompactPage ? (
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							className="text-muted-foreground hover:text-foreground"
+							onClick={() => setDetailsOpen((prev) => !prev)}
+						>
+							<span>{detailsOpen ? "Hide workflow" : "Approval details"}</span>
+							<ChevronDownIcon
+								className={`size-4 transition-transform duration-150 ${detailsOpen ? "rotate-180" : ""}`}
+							/>
+						</Button>
+					) : null}
 					{canSubmit ? (
 						<Button
 							disabled={busy != null}
@@ -561,13 +579,13 @@ export function FormWorkflow({
 				</div>
 			</div>
 
-			{isFiled && approvalSummary ? (
+			{showWorkflowDetails && isFiled && approvalSummary ? (
 				<p className="text-muted-foreground text-xs">
 					Manual approval: {approvalSummary}
 				</p>
 			) : null}
 
-			{metaItems.length > 0 ? (
+			{showWorkflowDetails && metaItems.length > 0 ? (
 				<dl className="bg-muted/30 grid gap-x-6 gap-y-2 rounded-lg border px-4 py-3 sm:grid-cols-3">
 					{metaItems.map((item) => (
 						<div
@@ -583,7 +601,7 @@ export function FormWorkflow({
 				</dl>
 			) : null}
 
-			{isFiled && steps.length > 0 ? (
+			{showWorkflowDetails && isFiled && steps.length > 0 ? (
 				<ol className="flex flex-wrap gap-2">
 					{steps.map((step) => (
 						<li
@@ -611,14 +629,15 @@ export function FormWorkflow({
 				</ol>
 			) : null}
 
-			{isFiled &&
+			{showWorkflowDetails &&
+			isFiled &&
 			steps.some((step) => step.decision === "returned" && step.comment) ? (
 				<blockquote className="text-warning border-warning/40 border-l-2 pl-3 text-sm">
 					{steps.find((step) => step.decision === "returned")?.comment}
 				</blockquote>
 			) : null}
 
-			{steps.length > 0 && !isFiled ? (
+			{!showWorkflowDetails ? null : steps.length > 0 && !isFiled ? (
 				<ol className={isPage ? "space-y-3" : "flex flex-wrap gap-2"}>
 					{preparedRow}
 					{steps.map((step) => (

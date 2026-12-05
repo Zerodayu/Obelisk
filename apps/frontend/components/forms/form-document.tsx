@@ -36,7 +36,7 @@ import { FormWorkflow } from "./form-workflow";
 export function FormDocument({
 	title,
 	code,
-	pdcaStage,
+	pdcaStage: _pdcaStage,
 	description,
 	details,
 	children,
@@ -71,12 +71,10 @@ export function FormDocument({
 	}
 
 	return (
-		<div className="space-y-6 px-4 lg:px-6">
+		<div className="mx-auto w-full max-w-5xl space-y-6 px-6 py-6">
 			<DocumentHeader
-				code={code}
 				description={description}
 				details={details}
-				pdcaStage={pdcaStage}
 				title={heading}
 			/>
 			<EditIdentity />
@@ -92,28 +90,18 @@ export function FormDocument({
 
 function DocumentHeader({
 	title,
-	code,
-	pdcaStage,
 	description,
 	details,
 }: {
 	title: string;
-	code: string;
-	pdcaStage: string;
 	description?: string;
 	details?: string;
 }) {
 	return (
 		<div className="space-y-1">
-			<div className="flex flex-wrap items-center gap-2">
-				<h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-				<span className="border-border bg-muted text-muted-foreground rounded-full border px-2.5 py-0.5 font-mono text-xs">
-					{code}
-				</span>
-				<span className="border-border bg-muted text-muted-foreground rounded-full border px-2.5 py-0.5 text-xs">
-					{pdcaStage}
-				</span>
-			</div>
+			<h2 className="text-foreground text-2xl font-semibold tracking-tight">
+				{title}
+			</h2>
 			{description ? (
 				<p className="text-muted-foreground text-sm">{description}</p>
 			) : null}
@@ -199,8 +187,10 @@ function FiledSubmission({
 	const title = layout?.title ?? submission.formType?.name ?? fallbackTitle;
 
 	return (
-		<div className="space-y-6 px-4 lg:px-6">
-			<h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+		<div className="mx-auto w-full max-w-5xl space-y-6 px-6 py-6">
+			<h2 className="text-foreground text-2xl font-semibold tracking-tight">
+				{title}
+			</h2>
 			<FormWorkflow
 				approvalSummary={layout?.approval}
 				layout="filed"

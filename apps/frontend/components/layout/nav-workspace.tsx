@@ -3,6 +3,7 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 
 import {
 	SidebarGroup,
@@ -62,7 +63,7 @@ function FormCollapsible({
 	const parentActive = isRouteActive(pathname, item.url) || childrenActive;
 
 	return (
-		<Collapsible.Root defaultOpen>
+		<Collapsible.Root defaultOpen={childrenActive}>
 			<Collapsible.Trigger className="group/collapsible">
 				<SidebarMenuButton tooltip={item.title} isActive={parentActive}>
 					{item.icon ? <item.icon /> : null}
@@ -143,19 +144,150 @@ function NavSectionGroup({
  * duties don't already link to. All of it comes from `sidebarNavFor(role)`
  * in `config/navigation.ts`.
  */
+const CORE_URLS_BY_ROLE: Record<ApiUser["role"], readonly string[]> = {
+	user: ["/dashboard"],
+	faculty: [
+		"/dashboard",
+		"/forms/clo-raw-data",
+		"/clo-management",
+		"/submissions",
+	],
+	program_chair: [
+		"/dashboard",
+		"/approvals",
+		"/all-submissions",
+		"/plo-management",
+		"/forms/attainment/plo-attainment-summary",
+		"/forms/cqi/plo-gap-analysis",
+		"/forms/cqi/cqi-action-plan",
+	],
+	dean: [
+		"/dashboard",
+		"/approvals",
+		"/all-submissions",
+		"/forms/attainment/plo-attainment-summary",
+		"/reports/cqi-institutional",
+		"/forms/cqi/plo-gap-analysis",
+		"/forms/cqi/cqi-action-plan",
+	],
+	aqau: [
+		"/dashboard",
+		"/approvals",
+		"/all-submissions",
+		"/reports/cqi-institutional",
+		"/forms/cqi/closing-the-loop",
+		"/forms/periodic/systemic-gap-report",
+	],
+	vpaa: [
+		"/dashboard",
+		"/approvals",
+		"/all-submissions",
+		"/reports/cqi-institutional",
+		"/archives",
+	],
+	system_admin: [
+		"/dashboard",
+		"/forms/clo-raw-data",
+		"/clo-management",
+		"/plo-management",
+		"/reports/cqi-institutional",
+		"/audit-logs",
+	],
+};
+
+function splitCoreAndSecondary(
+	role: ApiUser["role"],
+	workspace: NavItem[],
+	catalog: NavSection[],
+): {
+	coreItems: NavItem[];
+	secondaryWorkspace: NavItem[];
+	secondaryCatalog: NavSection[];
+} {
+	const coreOrder = CORE_URLS_BY_ROLE[role] ?? ["/dashboard"];
+	const coreSet = new Set(coreOrder);
+	const foundByUrl = new Map<string, NavItem>();
+
+	const secondaryWorkspace: NavItem[] = [];
+	for (const item of workspace) {
+		if (coreSet.has(item.url)) {
+			foundByUrl.set(item.url, item);
+		} else {
+			secondaryWorkspace.push(item);
+		}
+	}
+
+	const secondaryCatalog: NavSection[] = [];
+	for (const section of catalog) {
+		const remainingItems: NavItem[] = [];
+		for (const item of section.items) {
+			const children = item.children ?? [];
+			const remainingChildren = children.filter((child) => {
+				if (coreSet.has(child.url)) {
+					foundByUrl.set(child.url, child);
+					return false;
+				}
+				return true;
+			});
+
+			if (coreSet.has(item.url)) {
+				foundByUrl.set(item.url, { ...item, children: undefined });
+				if (remainingChildren.length > 0) {
+					remainingItems.push(...remainingChildren);
+				}
+			} else if (children.length > 0) {
+				if (remainingChildren.length > 0) {
+					remainingItems.push({ ...item, children: remainingChildren });
+				}
+			} else {
+				remainingItems.push(item);
+			}
+		}
+		if (remainingItems.length > 0) {
+			secondaryCatalog.push({ ...section, items: remainingItems });
+		}
+	}
+
+	const coreItems = coreOrder
+		.map((url) => foundByUrl.get(url))
+		.filter((item): item is NavItem => item !== undefined);
+
+	return { coreItems, secondaryWorkspace, secondaryCatalog };
+}
+
 export function SidebarNav({ role }: { role: ApiUser["role"] }) {
 	const workspace = workspaceNav(role);
 	const catalog = sidebarNavFor(role);
 	const pathname = usePathname();
+	const { coreItems, secondaryWorkspace, secondaryCatalog } =
+		splitCoreAndSecondary(role, workspace, catalog);
+	const hasSecondary =
+		secondaryWorkspace.length > 0 || secondaryCatalog.length > 0;
+	const secondaryActive =
+		secondaryWorkspace.some((item) => isRouteActive(pathname, item.url)) ||
+		secondaryCatalog.some((section) =>
+			section.items.some(
+				(item) =>
+					isRouteActive(pathname, item.url) ||
+					(item.children ?? []).some((child) =>
+						isRouteActive(pathname, child.url),
+					),
+			),
+		);
+	const [secondaryOpen, setSecondaryOpen] = useState(secondaryActive);
+
+	useEffect(() => {
+		if (secondaryActive) setSecondaryOpen(true);
+	}, [secondaryActive]);
 
 	return (
 		<>
 			<SidebarGroup>
-				<SidebarGroupLabel>Workspace</SidebarGroupLabel>
+				<SidebarGroupLabel>Core Workflow</SidebarGroupLabel>
 				<SidebarGroupContent>
 					<SidebarMenu>
-						{workspace.map((item) => (
-							<SidebarMenuItem key={item.title}>
+						{coreItems.map((item) => (
+							<SidebarMenuItem key={item.url}>
 								<WorkspaceLink item={item} pathname={pathname} />
 							</SidebarMenuItem>
 						))}
@@ -163,13 +295,55 @@ export function SidebarNav({ role }: { role: ApiUser["role"] }) {
 				</SidebarGroupContent>
 			</SidebarGroup>
 
-			{catalog.map((section) => (
-				<NavSectionGroup
-					key={`catalog-${section.label}`}
-					section={section}
-					pathname={pathname}
-				/>
-			))}
+			{hasSecondary ? (
+				<SidebarGroup className="pt-0">
+					<Collapsible.Root
+						open={secondaryOpen}
+						onOpenChange={setSecondaryOpen}
+					>
+						<SidebarMenu>
+							<SidebarMenuItem>
+								<Collapsible.Trigger
+									render={
+										<SidebarMenuButton
+											tooltip="Additional OBE Forms"
+											className="group/collapsible text-muted-foreground hover:text-foreground font-medium"
+										/>
+									}
+								>
+									<span>Additional OBE Forms</span>
+									<ChevronIcon className="ms-auto transition-transform duration-150 group-data-panel-open/collapsible:rotate-90" />
+								</Collapsible.Trigger>
+							</SidebarMenuItem>
+						</SidebarMenu>
+						<Collapsible.Panel>
+							{secondaryWorkspace.length > 0 ? (
+								<SidebarGroup className="px-0 py-1">
+									<SidebarGroupLabel>
+										Records &amp; Governance
+									</SidebarGroupLabel>
+									<SidebarGroupContent>
+										<SidebarMenu>
+											{secondaryWorkspace.map((item) => (
+												<SidebarMenuItem key={item.url}>
+													<WorkspaceLink item={item} pathname={pathname} />
+												</SidebarMenuItem>
+											))}
+										</SidebarMenu>
+									</SidebarGroupContent>
+								</SidebarGroup>
+							) : null}
+							{secondaryCatalog.map((section) => (
+								<NavSectionGroup
+									key={`catalog-${section.label}`}
+									section={section}
+									pathname={pathname}
+								/>
+							))}
+						</Collapsible.Panel>
+					</Collapsible.Root>
+				</SidebarGroup>
+			) : null}
 		</>
 	);
 }

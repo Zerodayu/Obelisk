@@ -27,11 +27,13 @@ export function FormIdentity({
 	if (items.length === 0) return null;
 
 	return (
-		<dl className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-1 text-sm">
+		<dl className="bg-card grid gap-4 rounded-xl border border-slate-200 p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-3">
 			{items.map((item) => (
-				<div className="flex gap-1.5" key={item.label}>
-					<dt>{item.label}</dt>
-					<dd className="text-foreground font-medium">{item.value}</dd>
+				<div className="space-y-0.5" key={item.label}>
+					<dt className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+						{item.label}
+					</dt>
+					<dd className="text-foreground text-sm font-medium">{item.value}</dd>
 				</div>
 			))}
 		</dl>

@@ -155,11 +155,53 @@ function Theme(props: ThemeProps) {
 // Root theme (outermost <Theme>)
 // ---------------------------------------------------------------------------
 
+export const CORPORATE_LIGHT_TOKENS: Record<string, string> = {
+	"--background": "#F8FAFC",
+	"--foreground": "#0F172A",
+	"--card": "#FFFFFF",
+	"--card-foreground": "#0F172A",
+	"--popover": "#FFFFFF",
+	"--popover-foreground": "#0F172A",
+	"--primary": "#1E3A8A",
+	"--primary-foreground": "#FFFFFF",
+	"--secondary": "#F1F5F9",
+	"--secondary-foreground": "#0F172A",
+	"--muted": "#F1F5F9",
+	"--muted-foreground": "#475569",
+	"--accent": "#EFF6FF",
+	"--accent-foreground": "#1E3A8A",
+	"--destructive": "#DC2626",
+	"--destructive-foreground": "#B91C1C",
+	"--border": "#E2E8F0",
+	"--input": "#CBD5E1",
+	"--ring": "#1D4ED8",
+	"--sidebar": "#FFFFFF",
+	"--sidebar-background": "#FFFFFF",
+	"--sidebar-foreground": "#0F172A",
+	"--sidebar-primary": "#1E3A8A",
+	"--sidebar-primary-foreground": "#FFFFFF",
+	"--sidebar-accent": "#EFF6FF",
+	"--sidebar-accent-foreground": "#1E3A8A",
+	"--sidebar-border": "#E2E8F0",
+	"--sidebar-ring": "#1D4ED8",
+	"--chart-1": "#1D4ED8",
+	"--chart-2": "#1E3A8A",
+	"--chart-3": "#0284C7",
+	"--chart-4": "#D97706",
+	"--chart-5": "#059669",
+	"--info": "#1D4ED8",
+	"--info-foreground": "#1E40AF",
+	"--success": "#059669",
+	"--success-foreground": "#047857",
+	"--warning": "#D97706",
+	"--warning-foreground": "#B45309",
+};
+
 function RootTheme({
-	seed: seedProp = "#6750A4",
-	variant: variantProp = Variant.TONAL_SPOT,
+	seed: seedProp = "#1E3A8A",
+	variant: variantProp = Variant.FIDELITY,
 	contrast = 0,
-	colorMode: colorModeProp = "system",
+	colorMode: colorModeProp = "light",
 	storageKey = THEME_STORAGE_KEY,
 	children,
 }: ThemeRootProps) {
@@ -212,6 +254,11 @@ function RootTheme({
 
 	useEffect(() => {
 		applyTheme(document.documentElement, theme, resolvedDark);
+		if (!resolvedDark) {
+			for (const [token, value] of Object.entries(CORPORATE_LIGHT_TOKENS)) {
+				document.documentElement.style.setProperty(token, value);
+			}
+		}
 	}, [theme, resolvedDark]);
 
 	useEffect(() => {

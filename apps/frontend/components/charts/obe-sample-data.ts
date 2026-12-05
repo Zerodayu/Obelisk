@@ -51,6 +51,11 @@ export interface CloAttainmentDatum {
 	indirectScorePct?: number; // CloAttainment.indirectScorePct (class average)
 	compositeScorePct: number; // CloSummaryRow.weightedAvgPct = direct×0.70 + indirect×0.30
 	isBelowThreshold: boolean; // server flag — CloSummaryRow.status === "NOT MET"
+	/** % of enrolled students meeting the ≥70% target on this CLO. */
+	cloAttainmentRatePct?: number | null;
+	/** Assessed student count (`CloSummaryRow.count`) & attaining count (`count - belowCount`). */
+	assessedStudentsCount?: number;
+	attainingStudentsCount?: number;
 }
 
 /** Mirrors `PloAttainment` joined with `Plo.targetAttainmentPct`. */

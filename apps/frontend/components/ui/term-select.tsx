@@ -28,6 +28,8 @@ export function TermSelect({
 }: TermSelectProps) {
   const terms = useAtomValue(termsAtom);
 
+  const hasMatch = Boolean(value && terms.some((t) => t.id === value));
+
   const collection = createListCollection({
     items: terms,
     itemToValue: (item) => item.id,
@@ -37,6 +39,7 @@ export function TermSelect({
 
   return (
     <Select
+      key={hasMatch ? `matched-${value}` : "unmatched"}
       value={value ? [value] : undefined}
       onValueChange={(details) => onValueChange?.(details.value[0] ?? "")}
       disabled={disabled}

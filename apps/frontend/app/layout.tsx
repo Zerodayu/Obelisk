@@ -4,7 +4,7 @@ import { Geist, Geist_Mono, Inter } from "next/font/google";
 
 import "./globals.css";
 
-import { Theme } from "@/components/theme";
+import { CORPORATE_LIGHT_TOKENS, Theme } from "@/components/theme";
 import { Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { UmamiConsentDrawer } from "@/components/umami/umami-consent";
@@ -35,12 +35,15 @@ const geistMono = Geist_Mono({
  * material-shadcn `<Theme>` provider re-applies identical values (idempotent).
  */
 const theme = generateTheme({
-	seed: "#5a1f4c",
-	variant: Variant.VIBRANT,
+	seed: "#1E3A8A",
+	variant: Variant.FIDELITY,
 	contrast: 0,
 });
 
-const LIGHT_VARS = tokensToCssVars(theme.light);
+const LIGHT_VARS = {
+	...tokensToCssVars(theme.light),
+	...CORPORATE_LIGHT_TOKENS,
+};
 const DARK_VARS = tokensToCssVars(theme.dark);
 
 function varsToCss(selector: string, vars: Record<string, string>): string {
@@ -70,8 +73,7 @@ const THEME_INIT_SCRIPT = `(function () {
       }
     } catch (e) {}
     if (!stored) {
-      var legacy = localStorage.getItem("theme");
-      stored = legacy === "light" || legacy === "dark" || legacy === "system" ? legacy : "system";
+      stored = "light";
     }
     var root = document.documentElement;
     var resolved =
@@ -117,9 +119,9 @@ export default function RootLayout({
 				<script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
 			</head>
 			<Theme
-				seed="#5a1f4c"
-				variant={Variant.VIBRANT}
-				colorMode="system"
+				seed="#1E3A8A"
+				variant={Variant.FIDELITY}
+				colorMode="light"
 				storageKey={THEME_STORAGE_KEY}
 			>
 				<StoreProvider>

@@ -264,7 +264,12 @@ export const selectedClassSectionAtom = atomWithStorage<ClassSection | null>(
  */
 export const setClassSectionContextAtom = atom(
 	null,
-	(_get, set, section: ClassSection) => {
+	(_get, set, section: ClassSection | null) => {
+		if (!section) {
+			set(selectedClassSectionIdAtom, "");
+			set(selectedClassSectionAtom, null);
+			return;
+		}
 		set(selectedProgramIdAtom, section.course.programId);
 		set(selectedTermIdAtom, section.term.id);
 		set(selectedClassSectionIdAtom, section.id);

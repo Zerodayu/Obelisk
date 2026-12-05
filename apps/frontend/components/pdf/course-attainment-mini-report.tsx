@@ -78,6 +78,8 @@ export interface CourseAttainmentMiniReportProps {
 		belowCount: number;
 		totalCount: number;
 		cloAttainmentRatePct?: number | null;
+		atRiskStudentsCount?: number | null;
+		atRiskFlagsCount?: number | null;
 	};
 	atRiskCount?: number;
 	rows: CourseMiniCloRow[];
@@ -155,7 +157,7 @@ export function CourseAttainmentMiniReport(p: CourseAttainmentMiniReportProps) {
 					<View style={styles.kpi}>
 						<Text style={styles.kpiLabel}>At-Risk Student Count</Text>
 						<Text style={styles.kpiValue}>
-							{p.atRiskCount ?? p.summary.belowCount}
+							{p.atRiskCount ?? p.summary.atRiskStudentsCount ?? 0}
 						</Text>
 					</View>
 				</View>

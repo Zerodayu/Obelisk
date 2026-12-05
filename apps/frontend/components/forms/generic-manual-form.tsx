@@ -209,19 +209,27 @@ export function GenericManualForm({ code }: { code: string }) {
 					<Spinner /> Loading submissions…
 				</div>
 			) : submission ? (
-				<>
-					<FormLayoutEditor
-						data={editorData}
-						editable={editable}
-						layout={editableLayout}
-						onChange={setData}
-					/>
-					<div className="flex justify-end gap-2">
-						<Button disabled={saving} onClick={save} type="button">
-							{saving ? "Saving…" : "Save draft"}
-						</Button>
-					</div>
-				</>
+				<FormLayoutEditor
+					data={editorData}
+					editable={editable}
+					includeReviewStep
+					layout={editableLayout}
+					onChange={setData}
+					reviewStepContent={
+						<SubmissionStatusCard
+							mode="full"
+							onChanged={() => void load()}
+							submissionId={submission.id}
+						/>
+					}
+					wizardFooter={
+						editable ? (
+							<Button disabled={saving} onClick={save} type="button">
+								{saving ? "Saving…" : "Save draft"}
+							</Button>
+						) : undefined
+					}
+				/>
 			) : latest ? (
 				<div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border p-6">
 					<div className="space-y-1">
