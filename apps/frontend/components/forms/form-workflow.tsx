@@ -142,12 +142,16 @@ export function FormWorkflow({
 	layout = "bar",
 	mode = "compact",
 	approvalSummary,
+	onBeforeSubmit,
+	onSubmitError,
 }: {
 	submissionId: string | null | undefined;
 	onChanged?: () => void;
 	layout?: "bar" | "page" | "filed";
 	mode?: "compact" | "full";
 	approvalSummary?: string;
+	onBeforeSubmit?: () => Promise<boolean> | boolean;
+	onSubmitError?: (error: string) => void;
 }) {
 	const user = useAtomValue(userAtom);
 	const refreshMine = useSetAtom(refreshMySubmissionsAtom);
@@ -203,10 +207,12 @@ export function FormWorkflow({
 		scope: string,
 		successTitle: string,
 		fn: () => Promise<WorkflowActionResult>,
+		onError?: (error: string) => void,
 	) {
 		setBusy(action);
 		const result = await fn();
 		if (!result.ok) {
+			onError?.(result.error);
 			toastError({
 				title: "Workflow action failed",
 				description: result.error,
@@ -425,14 +431,19 @@ export function FormWorkflow({
 					{canSubmit ? (
 						<Button
 							disabled={busy != null}
-							onClick={() =>
-								void run(
+							onClick={async () => {
+								if (onBeforeSubmit) {
+									const ok = await onBeforeSubmit();
+									if (!ok) return;
+								}
+								await run(
 									"submit",
 									"form-workflow:submit",
 									approvalFree ? "Form filed" : "Submitted for approval",
 									() => submitFormAction(submission.id),
-								)
-							}
+									onSubmitError,
+								);
+							}}
 							type="button"
 						>
 							{busy === "submit" ? (

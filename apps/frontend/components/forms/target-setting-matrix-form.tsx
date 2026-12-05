@@ -176,10 +176,10 @@ export function TargetSettingMatrixForm() {
 							<thead>
 								<tr className="text-muted-foreground border-b text-left">
 									<th className="py-2 pr-2">PLO</th>
-									<th className="py-2 pr-2 text-right">Y1</th>
-									<th className="py-2 pr-2 text-right">Y2</th>
-									<th className="py-2 pr-2 text-right">Y3</th>
-									<th className="py-2 pr-2 text-right">Y4</th>
+									<th className="py-2 pr-2 text-right">Y1 Target % (≥70%)</th>
+									<th className="py-2 pr-2 text-right">Y2 Target % (≥70%)</th>
+									<th className="py-2 pr-2 text-right">Y3 Target % (≥70%)</th>
+									<th className="py-2 pr-2 text-right">Y4 Target % (≥70%)</th>
 									<th className="py-2 pr-2">Rationale</th>
 								</tr>
 							</thead>
@@ -251,10 +251,10 @@ export function TargetSettingMatrixForm() {
 									<tr className="text-muted-foreground border-b text-left">
 										<th className="py-2 pr-2">Course</th>
 										<th className="py-2 pr-2">CLO</th>
-										<th className="py-2 pr-2 text-right">Y1</th>
-										<th className="py-2 pr-2 text-right">Y2</th>
-										<th className="py-2 pr-2 text-right">Y3</th>
-										<th className="py-2 pr-2 text-right">Y4</th>
+										<th className="py-2 pr-2 text-right">Y1 Target % (≥70%)</th>
+										<th className="py-2 pr-2 text-right">Y2 Target % (≥70%)</th>
+										<th className="py-2 pr-2 text-right">Y3 Target % (≥70%)</th>
+										<th className="py-2 pr-2 text-right">Y4 Target % (≥70%)</th>
 										<th className="py-2 pr-2">Notes</th>
 									</tr>
 								</thead>

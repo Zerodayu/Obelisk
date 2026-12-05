@@ -47,11 +47,16 @@ interface AparPayload {
 	term: { schoolYear: string; semester: string } | null;
 	kpis: AparKpiRow[];
 	attachments: Record<string, boolean>;
+	approvedCohortTrackingId?: string | null;
 	narratives: Record<string, string | null>;
 	dueDate: string;
 }
 
-export function AparForm() {
+export function AparForm({
+	hideWizardStepper = false,
+}: {
+	hideWizardStepper?: boolean;
+}) {
 	const [payload, setPayload] = useState<AparPayload | null>(null);
 	// NOTE: program + term come from the dashboard picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
@@ -161,10 +166,17 @@ export function AparForm() {
 	return (
 		<div className="space-y-4">
 			<SubmissionStatusCard submissionId={payload.formSubmissionId} />
+			{payload.approvedCohortTrackingId ? (
+				<div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-900">
+					<strong>Cohort Tracking Sheet auto-attached:</strong> Verified
+					approved Cohort Tracking submission for {payload.program.code}.
+				</div>
+			) : null}
 			{layout ? (
 				<FormLayoutEditor
 					data={payload}
 					editable
+					hideWizardStepper={hideWizardStepper}
 					layout={layout}
 					onChange={(next) => setPayload(next as AparPayload)}
 				/>

@@ -448,6 +448,34 @@ export const checkPlugin = new Elysia({
 			},
 		},
 	)
+	.post(
+		"/clo-perception-survey/:id/pull-upstream",
+		async ({ params, user, set }) => {
+			await assertSubmissionInScope(unitScopeOf(user), params.id);
+			try {
+				return await cloPerceptionSurveyService.pullUpstream(
+					params.id,
+					user.id,
+				);
+			} catch (error) {
+				return mapCheckErrors(error, set);
+			}
+		},
+		{
+			auth: true,
+			detail: {
+				summary:
+					"Pull and tabulate CLO Achievement Survey (F15) responses + direct attainment",
+				...SECURITY,
+				responses: {
+					200: { description: "Updated submission with pulled responses" },
+					401: { description: "Unauthorized" },
+					404: { description: "Not found" },
+					409: { description: "Submission not editable" },
+				},
+			},
+		},
+	)
 	// --- F17 student_exit_survey ------------------------------------------------
 	.get(
 		"/student-exit-survey",
@@ -540,6 +568,31 @@ export const checkPlugin = new Elysia({
 				...SECURITY,
 				responses: {
 					200: { description: "Updated submission" },
+					401: { description: "Unauthorized" },
+					404: { description: "Not found" },
+					409: { description: "Submission not editable" },
+				},
+			},
+		},
+	)
+	.post(
+		"/student-exit-survey/:id/pull-upstream",
+		async ({ params, user, set }) => {
+			await assertSubmissionInScope(unitScopeOf(user), params.id);
+			try {
+				return await studentExitSurveyService.pullUpstream(params.id, user.id);
+			} catch (error) {
+				return mapCheckErrors(error, set);
+			}
+		},
+		{
+			auth: true,
+			detail: {
+				summary:
+					"Pull and aggregate Student Exit Questionnaire (F19) responses",
+				...SECURITY,
+				responses: {
+					200: { description: "Updated submission with pulled responses" },
 					401: { description: "Unauthorized" },
 					404: { description: "Not found" },
 					409: { description: "Submission not editable" },

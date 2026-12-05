@@ -9,9 +9,9 @@ import {
 } from "@/lib/store/atoms/attainments";
 import { studentsVsAtRiskAtom } from "@/lib/store/atoms/governance";
 
-type KpiTone = "default" | "ok" | "warn" | "danger";
+export type KpiTone = "default" | "ok" | "warn" | "danger";
 
-interface KpiMetricCardProps {
+export interface KpiMetricCardProps {
 	label: string;
 	value: string;
 	subtitle: string;
@@ -25,7 +25,7 @@ const TONE_ACCENT: Record<KpiTone, string> = {
 	danger: "border-l-red-600",
 };
 
-function KpiMetricCard({
+export function KpiMetricCard({
 	label,
 	value,
 	subtitle,
@@ -33,15 +33,17 @@ function KpiMetricCard({
 }: KpiMetricCardProps) {
 	return (
 		<div
-			className={`bg-card border-border rounded-xl border border-l-4 p-4 shadow-xs ${TONE_ACCENT[tone]}`}
+			className={`bg-card border-border flex min-h-28 flex-col justify-between rounded-xl border border-l-4 p-4 shadow-xs ${TONE_ACCENT[tone]}`}
 		>
 			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 				{label}
 			</p>
-			<p className="text-foreground mt-1.5 text-2xl font-semibold tracking-tight tabular-nums">
+			<p className="text-foreground mt-2 text-2xl leading-tight font-semibold tracking-tight tabular-nums">
 				{value}
 			</p>
-			<p className="text-muted-foreground mt-1 text-xs">{subtitle}</p>
+			<p className="text-muted-foreground mt-1.5 text-xs leading-snug">
+				{subtitle}
+			</p>
 		</div>
 	);
 }

@@ -109,7 +109,13 @@ export function RoleDashboard({ user }: { user: ApiUser }) {
 		>
 			{/* One shared context picker for every form — preparer roles only
           (pure reviewers like VPAA/AQAU have no catalog to bind it to). */}
-			{navSectionsFor(user.role).length > 0 && <AcademicContextPicker />}
+			{navSectionsFor(user.role).length > 0 && (
+				<AcademicContextPicker
+					hideSectionSelector={
+						user.role === "program_chair" || user.role === "dean"
+					}
+				/>
+			)}
 			<Scope />
 			{/* Compact collapsed-by-default workflow guide (config/role-duties.ts → lib/duty-status.ts). */}
 			<RoleChecklist role={user.role} />

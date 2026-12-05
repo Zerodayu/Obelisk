@@ -20,6 +20,11 @@ import {
 } from "@/components/forms/form-layout";
 import { applyDerivedFields } from "@/lib/forms/coverage";
 import {
+	formatSignatureTimestamp,
+	readSignatureName,
+	resolveDigitalSignature,
+} from "@/lib/forms/digital-signature";
+import {
 	type ChecklistItem,
 	type Column,
 	type FormLayout,
@@ -460,35 +465,44 @@ function PdfSignatureBlock({
 				});
 			}
 		}
-		return String(stored);
+		const text = readSignatureName(stored);
+		return text || "";
 	};
 	return (
 		<View style={styles.signatureGrid} wrap={false}>
-			{signatures.map((slot) => (
-				<View key={slot.role} style={styles.signatureCol}>
-					<Text style={styles.signatureRole}>{slot.role}</Text>
-					<Text style={styles.signatureMetaSmall}>
-						Name: {value(slot.nameKey)}
-					</Text>
-					{slot.secondaryNameKey ? (
+			{signatures.map((slot) => {
+				const sig = resolveDigitalSignature(data, slot);
+				const signedStamp = formatSignatureTimestamp(sig.signedAt);
+				const statusText = sig.signed
+					? `[x] Digitally signed by ${sig.name || value(slot.nameKey)}${signedStamp ? ` (${signedStamp})` : ""}`
+					: sig.returned
+						? `[ ] Returned for revision`
+						: `[ ] Awaiting ${sig.expectedRole} digital sign-off`;
+				return (
+					<View key={slot.role} style={styles.signatureCol}>
+						<Text style={styles.signatureRole}>{slot.role}</Text>
 						<Text style={styles.signatureMetaSmall}>
-							{slot.secondaryLabel ?? "Name"}: {value(slot.secondaryNameKey)}
+							Name: {sig.name || value(slot.nameKey)}
 						</Text>
-					) : null}
-					{slot.designationKey ? (
-						<Text style={styles.signatureMetaSmall}>
-							Designation: {value(slot.designationKey)}
-						</Text>
-					) : null}
-					<View style={styles.signatureLine} />
-					<Text style={styles.signatureMetaSmall}>Signature</Text>
-					{slot.dateKey ? (
-						<Text style={styles.signatureMetaSmall}>
-							Date: {value(slot.dateKey, true)}
-						</Text>
-					) : null}
-				</View>
-			))}
+						{slot.secondaryNameKey ? (
+							<Text style={styles.signatureMetaSmall}>
+								{slot.secondaryLabel ?? "Name"}: {value(slot.secondaryNameKey)}
+							</Text>
+						) : null}
+						{slot.designationKey ? (
+							<Text style={styles.signatureMetaSmall}>
+								Designation: {value(slot.designationKey)}
+							</Text>
+						) : null}
+						<Text style={styles.signatureMetaSmall}>{statusText}</Text>
+						{slot.dateKey ? (
+							<Text style={styles.signatureMetaSmall}>
+								Date: {value(slot.dateKey, true)}
+							</Text>
+						) : null}
+					</View>
+				);
+			})}
 		</View>
 	);
 }

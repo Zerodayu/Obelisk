@@ -35,6 +35,7 @@ import type {
 	CreatePlo,
 	CreatePloProposal,
 	CurriculumMapPayload,
+	PeoDto,
 	PlanSubmissionListItem,
 	PloDto,
 	PloEntityDto,
@@ -1446,7 +1447,7 @@ export class CloToPloMapService {
 	async listEntities(
 		programId: string,
 		unit: UnitScope,
-	): Promise<{ clos: CloDto[]; plos: PloDto[] }> {
+	): Promise<{ clos: CloDto[]; plos: PloDto[]; peos: PeoDto[] }> {
 		await assertProgramInScope(unit, programId);
 
 		const program = await prisma.program.findUnique({
@@ -1454,6 +1455,10 @@ export class CloToPloMapService {
 			select: {
 				id: true,
 				plos: { select: { id: true, code: true, description: true } },
+				peos: {
+					select: { id: true, code: true, description: true },
+					orderBy: { code: "asc" },
+				},
 				courses: {
 					select: {
 						id: true,
@@ -1487,7 +1492,13 @@ export class CloToPloMapService {
 			description: plo.description,
 		}));
 
-		return { clos, plos };
+		const peos: PeoDto[] = program.peos.map((peo) => ({
+			id: peo.id,
+			code: peo.code,
+			description: peo.description,
+		}));
+
+		return { clos, plos, peos };
 	}
 
 	/**

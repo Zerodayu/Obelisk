@@ -287,10 +287,12 @@ export type CtlRowDto = {
 	ploCode: string;
 	ploDescription: string;
 	cohortYearLevel: number | null;
+	rootCauseCategory: string;
 	gapFindingAndEvidence: string | null;
 	interventionImplementedText: string | null;
 	priorAttainmentPct: number | null;
 	currentAttainmentPct: number | null;
+	changePp: string | null;
 	conditions12Met: boolean;
 	condition3Met: boolean;
 	condition4Met: boolean;
@@ -305,6 +307,7 @@ export type CtlPayload = {
 	generatedAt: string;
 	program: { code: string; name: string };
 	term: { schoolYear: string; semester: string };
+	sectionA?: { entriesDue: number };
 	rows: CtlRowDto[];
 	identify: {
 		c1PriorCycleKpisAchieved: string | null;
@@ -333,6 +336,7 @@ export type AparPayload = {
 	term: { schoolYear: string; semester: string } | null;
 	kpis: AparKpiRow[];
 	attachments: Record<string, boolean>;
+	approvedCohortTrackingId?: string | null;
 	narratives: Record<string, string | null>;
 	dueDate: string;
 };

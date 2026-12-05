@@ -40,6 +40,7 @@ import { Status } from "@/components/ui/status";
 import { toast, toastError } from "@/components/ui/toast";
 import { formPathForCode } from "@/config/navigation";
 import { formNeedsApproval } from "@/lib/form-tags";
+import { titleForCode } from "@/lib/forms/layouts";
 import { ARCHIVE_ROLES, roleLabel, type UserRole } from "@/lib/roles";
 import type { AsyncState } from "@/lib/store/async-atom";
 import {
@@ -341,11 +342,11 @@ export function SubmissionInbox({
 							>
 								<div className="min-w-0 flex-1">
 									<p className="truncate text-sm font-medium">
-										{submission.formType?.name ?? "Form submission"}
+										{titleForCode(code) ||
+											submission.formType?.name ||
+											"Form submission"}
 									</p>
 									<p className="text-muted-foreground truncate text-xs">
-										{code ? <span className="font-mono">{code}</span> : null}
-										{code ? " · " : null}
 										Updated{" "}
 										<time
 											dateTime={submission.updatedAt}

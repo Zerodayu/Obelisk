@@ -26,6 +26,7 @@ import { getFiledFormAction } from "@/server/actions/forms";
 import { FormIdentity } from "./form-identity";
 import { FormLayoutView } from "./form-layout";
 import { FormWorkflow } from "./form-workflow";
+import { RoleFrequencyBanner } from "./role-frequency-banner";
 
 /**
  * The document shell every form page renders. In edit mode it adds the manual's
@@ -77,6 +78,7 @@ export function FormDocument({
 				details={details}
 				title={heading}
 			/>
+			<RoleFrequencyBanner code={code} />
 			<EditIdentity />
 			{/* NOTE: keying on the picked context remounts the form body on a
 			 * context change, so no draft from another program/term/section

@@ -138,3 +138,50 @@
 ### Step 3 — Institutional Grading & Formula Audit
 
 - Audited `POST /etl/generate-template` output (backed by `classrecord_templates/JMCFI_Class_Record_Template_AUN-OBE_BLANK.xlsx`) against `classrecord_templates/JMCFI_Class_Record_Template_AUN-OBE(mixed)(1).xlsx`: confirmed **0 formula diffs and 0 literal diffs** across `GRADES`, `PRINTABLE (per grading)`, `PRINTABLE (GRADESHEET)`, `RECORD!R1:R6`, `RECORD!EQ:HL`, and transmutation table `GRADES!AG:AH`, with `RECORD!E7:M11` preserving the 9 standard Prelim/Midterm/Final Lecture assessment columns, `F12!D76:H76` `#REF!` fixed, and 150-row LibreOffice recalculation confirming **0 attainment diffs** across all 30 students × 5 CLOs.
+
+---
+
+# Post-Defense Changelog — Steps 4 & 5 (2026-12-05)
+
+**Revision Scope:** Per-Run Governance Isolation, Dynamic `CLO6–CLO10` Scaling, Intent-Driven Linear Workflows (IAP `FINAL_v5`), Plain-English Modernization & Upstream Consolidation
+
+---
+
+## Step 4 & Step 5 — File-by-File Summary
+
+### `apps/python-server`
+| File | Status | Changes Implemented |
+|---|---|---|
+| `app/etl/template_generator.py` & tests | Modified | Dynamic worksheet expansion for courses with `6–10 CLOs` across `Direct CLO`, `Indirect CLO`, `F12`, and `Dashboard`. |
+
+### `apps/backend`
+| File | Status | Changes Implemented |
+|---|---|---|
+| `src/v1/ingest/service.ts`, `src/v1/rollup/service.ts` | Modified | Snapshots `effectiveCloPloMapping` per `ComputationRun.etlSnapshotJson` (scoped to `classSectionId` + `termId` + `facultyId`) without mutating canonical `CloToPloMap` during unapproved faculty upload; promotes mappings strictly on Program Chair approval; resolves rollups from run snapshot first. Aligned Dr. Murcia's `clo_attainment_rate_pct` and unique at-risk students vs. CLO flag counts. |
+| `src/v1/cqi/service.ts`, `src/v1/cqi/model.ts` | Modified | Updated `AnnualProgramReportService.generate` to auto-detect approved `cohort_tracking` submissions (`approvedCohortTrackingId`) and pre-populate `attachments.cohort_tracking = true`. |
+| `src/v1/forms/upstream-pull-compute.ts`, `src/v1/forms/upstream-pull.ts`, `src/v1/forms/controller.ts` | Added / Modified | Pure aggregation helpers (`aggregateLikertRows`, `consolidatePacPeoRecords`, `consolidateOjtRecords`, `consolidateExitInterviewRecords`, `aggregateAlumniSurveys`, `aggregateEmployerSurveys`) and `POST /api/v1/forms/:id/pull-upstream` for cross-program `F38`, `F13`, `F17`, and `F22`. |
+| `src/v1/check/{service,controller}.ts` | Modified | Added `pullUpstream` and `POST /api/v1/check/{clo-perception-survey,student-exit-survey}/:id/pull-upstream`. |
+| `src/v1/periodic/{model,service,controller}.ts` | Modified | Added `InstitutionalReviewInitSchema` (optional `programId` for institution-wide drafts) and `POST /api/v1/periodic/{alumni-tracer,employer-survey,institutional-review}/:id/pull-upstream` consolidating `F31`, `F34`, `APAR`, `CTL`, `F39`, `CAPA`, and `CqiInstitutionalReportService`. |
+| `prisma/seed.ts` | Modified | Aligned `IT 202` seeded `sectionCode` to `2A` (2nd-year level). |
+| `test/unit/upstream-pull.test.ts` | Added | Unit tests for Likert pooling, cross-program PAC PEO consolidation, OJT cohort rates, exit interviews, alumni, and employer aggregators. |
+
+### `apps/frontend`
+| File | Status | Changes Implemented |
+|---|---|---|
+| `config/navigation.ts`, `lib/forms/layouts/index.ts`, `proxy.ts`, `app/(app)/{workflow,kiosk}/*`, `components/kiosk/*` | Added / Modified | Replaced the flat 49-form sidebar dump with 4 linear guided workflows (**Course Attainment & Reporting**, **Program Outcomes & Setup** [4 steps], **Program PLO & CQI Cycle** [6 steps], **College Validation & Escalation** [5 steps including `Assessment Budget` & `Resource Monitoring` per IAP §4.1.1 Step 10]), normalized supporting titles (`target_setting_matrix`, `assessment_budget`, `resource_monitoring`, `peer_observation`, `exhibition_feedback`, `action_taken`, `plo_management`), and preserved `/kiosk/*` redirects. |
+| `app/(app)/dashboard/role-dashboard.tsx` | Modified | Hid irrelevant class-section selector (`hideSectionSelector`) on `program_chair` and `dean` dashboards. |
+| `components/forms/role-frequency-banner.tsx`, `form-document.tsx` | Added / Modified | Added `RoleFrequencyBanner` showing preparer role, approval chain, frequency, and upstream source. |
+| `components/forms/form-layout-editor.tsx`, `lib/forms/layouts/types.ts`, `lib/forms/layouts/manual/batch-{1,3,4,5,6}.ts` | Modified | Added `tooltip` headers, `recomputeRowMetrics` live calculations (`N`, `% Agree`, `% Disagree`, `Weighted Mean`, `Relevance %`, `Attainment %`), `hideWizardStepper`, empty addable row support (`+ Add row`), humanized plain-English column labels while keeping canonical `filedColumns` for PDF parity. |
+| `components/forms/{exhibition-feedback-form,target-setting-matrix-form,apar-form,generic-manual-form,clo-perception-survey-form,student-exit-survey-form,institutional-review-form,context-required}.tsx`, `server/actions/{forms,check,periodic}.ts` | Modified | Replaced Exhibition JSON rating box with per-PLO `0–10` numeric inputs; renamed `Y1..Y4` target headers; surfaced auto-attached Cohort Tracking status on APAR; wired `Pull Upstream Data` buttons and `"term"` context support on institution-wide review. |
+
+---
+
+## Steps 4 & 5 — Verification Summary
+
+| Suite / Check | Result |
+|---|---|
+| Backend unit tests (`cd apps/backend && bun run test:unit`) | **305 passed, 0 failed** (7,247 assertions across 33 files) |
+| Backend typecheck (`cd apps/backend && bunx tsc --noEmit`) | **0 errors** in backend source files |
+| Frontend unit tests (`cd apps/frontend && bun test`) | **36 passed, 0 failed** (162 assertions across 13 files) |
+| Frontend lint/format (`bunx oxlint`, `bunx oxfmt --check`) | **0 errors, 0 warnings** across all modified/new files |
+| Frontend production build (`cd apps/frontend && bun run build`) | **Compiled cleanly (54/54 routes)** |

@@ -10,7 +10,7 @@ export function ContextRequired({
 	scope,
 	className,
 }: {
-	scope: "program" | "program-term" | "class-section";
+	scope: "program" | "program-term" | "class-section" | "term";
 	className?: string;
 }) {
 	const message =
@@ -18,7 +18,9 @@ export function ContextRequired({
 			? "Select a class section in the Academic Context card on the Dashboard."
 			: scope === "program-term"
 				? "Select a program and term in the Academic Context card on the Dashboard."
-				: "Select a program in the Academic Context card on the Dashboard.";
+				: scope === "term"
+					? "Select an academic term in the Academic Context card on the Dashboard."
+					: "Select a program in the Academic Context card on the Dashboard.";
 
 	return (
 		<div

@@ -4,6 +4,7 @@ import { authPlugin } from "@v1/auth/controller";
 import { Elysia } from "elysia";
 
 import {
+	InstitutionalReviewInitSchema,
 	PeriodicInitSchema,
 	PeriodicListQuerySchema,
 	SaveAlumniTracerSchema,
@@ -254,6 +255,30 @@ export const periodicPlugin = new Elysia({
 			},
 		},
 	)
+	.post(
+		"/alumni-tracer/:id/pull-upstream",
+		async ({ params, user, set }) => {
+			await assertSubmissionInScope(unitScopeOf(user), params.id);
+			try {
+				return await alumniTracerService.pullUpstream(params.id, user.id);
+			} catch (error) {
+				return mapPeriodicErrors(error, set);
+			}
+		},
+		{
+			auth: true,
+			detail: {
+				summary: "Pull and aggregate Alumni Attainment Survey (F31) responses",
+				...SECURITY,
+				responses: {
+					200: { description: "Updated submission with pulled survey data" },
+					401: { description: "Unauthorized" },
+					404: { description: "Not found" },
+					409: { description: "Submission not editable" },
+				},
+			},
+		},
+	)
 	// --- F21 employer_satisfaction_survey ---------------------------------------
 	.get(
 		"/employer-survey",
@@ -346,6 +371,31 @@ export const periodicPlugin = new Elysia({
 				...SECURITY,
 				responses: {
 					200: { description: "Updated submission" },
+					401: { description: "Unauthorized" },
+					404: { description: "Not found" },
+					409: { description: "Submission not editable" },
+				},
+			},
+		},
+	)
+	.post(
+		"/employer-survey/:id/pull-upstream",
+		async ({ params, user, set }) => {
+			await assertSubmissionInScope(unitScopeOf(user), params.id);
+			try {
+				return await employerSurveyService.pullUpstream(params.id, user.id);
+			} catch (error) {
+				return mapPeriodicErrors(error, set);
+			}
+		},
+		{
+			auth: true,
+			detail: {
+				summary:
+					"Pull and aggregate Employer Validation Survey (F34) responses",
+				...SECURITY,
+				responses: {
+					200: { description: "Updated submission with pulled survey data" },
 					401: { description: "Unauthorized" },
 					404: { description: "Not found" },
 					409: { description: "Submission not editable" },
@@ -586,7 +636,7 @@ export const periodicPlugin = new Elysia({
 		},
 		{
 			auth: true,
-			body: PeriodicInitSchema,
+			body: InstitutionalReviewInitSchema,
 			detail: {
 				summary: "Open (or reuse) an institutional review draft",
 				...SECURITY,
@@ -641,6 +691,34 @@ export const periodicPlugin = new Elysia({
 				...SECURITY,
 				responses: {
 					200: { description: "Updated submission" },
+					401: { description: "Unauthorized" },
+					404: { description: "Not found" },
+					409: { description: "Submission not editable" },
+				},
+			},
+		},
+	)
+	.post(
+		"/institutional-review/:id/pull-upstream",
+		async ({ params, user, set }) => {
+			await assertSubmissionInScope(unitScopeOf(user), params.id);
+			try {
+				return await institutionalReviewService.pullUpstream(
+					params.id,
+					user.id,
+				);
+			} catch (error) {
+				return mapPeriodicErrors(error, set);
+			}
+		},
+		{
+			auth: true,
+			detail: {
+				summary:
+					"Pull and consolidate program APAR/CTL/Systemic Gap/CQI data",
+				...SECURITY,
+				responses: {
+					200: { description: "Updated submission with consolidated data" },
 					401: { description: "Unauthorized" },
 					404: { description: "Not found" },
 					409: { description: "Submission not editable" },

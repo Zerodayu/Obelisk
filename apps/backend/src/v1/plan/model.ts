@@ -438,6 +438,12 @@ export type PloDto = {
 	description: string;
 };
 
+export type PeoDto = {
+	id: string;
+	code: string;
+	description: string;
+};
+
 // --- plo entity (CRUD) ---------------------------------------------------------
 
 export const CreatePloSchema = t.Object({

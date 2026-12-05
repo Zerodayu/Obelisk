@@ -24,6 +24,12 @@ import {
 	scopeWhere,
 	submissionService,
 } from "./service";
+import {
+	pullUpstreamIntoSubmission,
+	UpstreamPullForbiddenError,
+	UpstreamPullNotEditableError,
+	UpstreamPullNotFoundError,
+} from "./upstream-pull";
 
 const APPROVER_ROLE_ENUM = {
 	program_chair: "program_chair",
@@ -44,7 +50,8 @@ function mapFormsError(
 ): unknown {
 	if (
 		error instanceof SubmissionNotFoundError ||
-		error instanceof FormTypeNotFoundError
+		error instanceof FormTypeNotFoundError ||
+		error instanceof UpstreamPullNotFoundError
 	) {
 		set.status = 404;
 		return { error: error.message };
@@ -53,6 +60,7 @@ function mapFormsError(
 		error instanceof ApprovalForbiddenError ||
 		error instanceof NotOwnerError ||
 		error instanceof SubmissionForbiddenError ||
+		error instanceof UpstreamPullForbiddenError ||
 		// Wrong unit — the row belongs to another program/department.
 		error instanceof UnitScopeError
 	) {
@@ -62,7 +70,8 @@ function mapFormsError(
 	if (
 		error instanceof InvalidTransitionError ||
 		error instanceof NoPendingApprovalError ||
-		error instanceof SubmitGateError
+		error instanceof SubmitGateError ||
+		error instanceof UpstreamPullNotEditableError
 	) {
 		set.status = 409;
 		return { error: error.message };
@@ -290,6 +299,36 @@ export const formsPlugin = new Elysia({
 					403: { description: "Caller is not the submission owner" },
 					404: { description: "Not found" },
 					409: { description: "Submission is not editable" },
+				},
+			},
+		},
+	)
+	.post(
+		"/:id/pull-upstream",
+		async ({ params, user, set }) => {
+			try {
+				return await pullUpstreamIntoSubmission(params.id, {
+					id: user.id,
+					role: callerRole(user),
+					departmentId:
+						(user as { departmentId?: string | null } | undefined)
+							?.departmentId ?? null,
+				});
+			} catch (error) {
+				return mapFormsError(error, set);
+			}
+		},
+		{
+			auth: true,
+			detail: {
+				summary: "Pull and consolidate upstream submissions into a form draft",
+				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
+				responses: {
+					200: { description: "Consolidated upstream data merged into draft" },
+					401: { description: "Unauthorized" },
+					403: { description: "Forbidden" },
+					404: { description: "Not found" },
+					409: { description: "Submission not editable" },
 				},
 			},
 		},

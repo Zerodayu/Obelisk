@@ -267,6 +267,9 @@ export const exitInterviewTabulationLayout: FormLayout = {
 						title: "Graduation Plans",
 						path: "plans",
 						editable: true,
+						addable: true,
+						removable: true,
+						addLabel: "Add plan",
 						columns: [
 							{ key: "plan", label: "Plan", source: EXIT_SURVEY },
 							{
@@ -293,6 +296,9 @@ export const exitInterviewTabulationLayout: FormLayout = {
 						title: "OJT Sites (optional)",
 						path: "ojtSites",
 						editable: true,
+						addable: true,
+						removable: true,
+						addLabel: "Add OJT site",
 						columns: [
 							{
 								key: "companySite",

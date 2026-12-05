@@ -45,6 +45,11 @@ import type {
 	InitFormSubmission,
 	UpdateFormSubmission,
 } from "./model";
+import {
+	markSignatureReturned,
+	stampApproverSignature,
+	stampPreparerSignature,
+} from "./signature-sync";
 
 export type { InvalidTransitionError, NotOwnerError };
 
@@ -633,6 +638,16 @@ export class SubmissionService {
 			formData: (existing.formData ?? {}) as Record<string, unknown>,
 		});
 
+		const actorRow = await prisma.user.findUnique({
+			where: { id: userId },
+			select: { id: true, name: true, role: true },
+		});
+		const stampedFormData = stampPreparerSignature(existing.formData, {
+			userId,
+			name: actorRow?.name ?? callerRole,
+			role: callerRole,
+		});
+
 		// Final-approval side effects (e.g. `action_taken` clearing AtRiskFlags)
 		// are captured inside the transaction and audited after it commits.
 		let effectDetails: Record<string, unknown> = {};
@@ -650,10 +665,15 @@ export class SubmissionService {
 			await tx.formSubmission.update({
 				where: { id },
 				data: filed
-					? { status: "approved", currentApproverRole: null }
+					? {
+							status: "approved",
+							currentApproverRole: null,
+							formData: stampedFormData as Prisma.InputJsonValue,
+						}
 					: {
 							status: "submitted",
 							currentApproverRole: firstPendingRole(steps),
+							formData: stampedFormData as Prisma.InputJsonValue,
 						},
 			});
 			// NOTE: only when the chain emptied on its own — approval-free tags
@@ -663,7 +683,7 @@ export class SubmissionService {
 					id: existing.id,
 					formTypeCode: existing.formType.code,
 					classSectionId: existing.classSectionId,
-					formData: (existing.formData ?? {}) as Record<string, unknown>,
+					formData: stampedFormData,
 				});
 			}
 		});
@@ -712,6 +732,34 @@ export class SubmissionService {
 			throw new NoPendingApprovalError(approverRole);
 		}
 
+		const actorRow = await prisma.user.findUnique({
+			where: { id: userId },
+			select: { id: true, name: true, role: true },
+		});
+		const actor = {
+			userId,
+			name: actorRow?.name ?? callerRole,
+			role: callerRole,
+		};
+		const next = existing.approvalSteps
+			.filter(
+				(step) =>
+					step.sequenceNo > pending.sequenceNo && step.decision === "pending",
+			)
+			.sort((a, b) => a.sequenceNo - b.sequenceNo)[0];
+
+		const stampedFormData =
+			decision === "returned"
+				? markSignatureReturned(
+						existing.formData,
+						approverRole,
+						actor,
+						comment,
+					)
+				: stampApproverSignature(existing.formData, approverRole, actor, {
+						isFinalStep: !next,
+					});
+
 		// Audit details contributed by a registered approval effect (e.g.
 		// `action_taken` → { flagsCleared }) — captured inside the transaction,
 		// written to the audit log after it commits.
@@ -731,27 +779,31 @@ export class SubmissionService {
 			if (decision === "returned") {
 				await tx.formSubmission.update({
 					where: { id },
-					data: { status: "returned", currentApproverRole: null },
+					data: {
+						status: "returned",
+						currentApproverRole: null,
+						formData: stampedFormData as Prisma.InputJsonValue,
+					},
 				});
 				return;
 			}
 
-			const next = existing.approvalSteps
-				.filter(
-					(step) =>
-						step.sequenceNo > pending.sequenceNo && step.decision === "pending",
-				)
-				.sort((a, b) => a.sequenceNo - b.sequenceNo)[0];
-
 			if (next) {
 				await tx.formSubmission.update({
 					where: { id },
-					data: { currentApproverRole: next.approverRole },
+					data: {
+						currentApproverRole: next.approverRole,
+						formData: stampedFormData as Prisma.InputJsonValue,
+					},
 				});
 			} else {
 				await tx.formSubmission.update({
 					where: { id },
-					data: { status: "approved", currentApproverRole: null },
+					data: {
+						status: "approved",
+						currentApproverRole: null,
+						formData: stampedFormData as Prisma.InputJsonValue,
+					},
 				});
 				// Final approval → run the form's registered effect in the same
 				// transaction (lib/forms/approval-effects.ts).
@@ -759,7 +811,7 @@ export class SubmissionService {
 					id: existing.id,
 					formTypeCode: existing.formType.code,
 					classSectionId: existing.classSectionId,
-					formData: (existing.formData ?? {}) as Record<string, unknown>,
+					formData: stampedFormData,
 				});
 			}
 		});

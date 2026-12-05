@@ -2,35 +2,45 @@
 
 import { useAtomValue } from "jotai";
 import {
+	AlertCircleIcon,
+	BookOpenIcon,
 	CheckIcon,
+	ChevronDownIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
+	FileTextIcon,
+	HelpCircleIcon,
 	PlusIcon,
 	Trash2Icon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import {
-	humanizeKey,
-	SubmissionValue,
-} from "@/components/submissions/submission-value";
+import { Badge } from "@/components/reui/badge";
+import { humanizeKey } from "@/components/submissions/submission-value";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FormSelect } from "@/components/ui/form-select";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+	formatSignatureTimestamp,
+	readSignatureName,
+	resolveDigitalSignature,
+} from "@/lib/forms/digital-signature";
 import type {
 	ChecklistItem,
 	Column,
 	Field,
 	FormLayout,
 	LayoutBlock,
+	Section,
 	SignatureSlot,
 	TableSpec,
 } from "@/lib/forms/layouts";
-import { unconsumedFormData } from "@/lib/forms/layouts/unconsumed";
 import { fieldRoleKind, roleUserOptionsFor } from "@/lib/forms/role-users";
+import type { FormValidationSummaryItem } from "@/lib/forms/validation";
 import { roleUserOptionsAtom } from "@/lib/store/atoms/role-users";
+import { userAtom } from "@/lib/store/atoms/user";
 
 import {
 	columnValue,
@@ -38,7 +48,6 @@ import {
 	FormLayoutView,
 	getPath,
 	groupTableRows,
-	INTERNAL_KEYS,
 	LayoutSectionHeading,
 	layoutSectionBlocks,
 	renderValue,
@@ -256,6 +265,7 @@ function SignatureEditor({
 	onChange: (path: string, value: unknown) => void;
 }) {
 	const roleOptions = useAtomValue(roleUserOptionsAtom);
+	const currentUser = useAtomValue(userAtom);
 	if (!signatures.length) return null;
 	return (
 		<div className="grid gap-3 sm:grid-cols-2">
@@ -263,16 +273,50 @@ function SignatureEditor({
 				// NOTE: combined roles get grouped, labeled options in one dropdown.
 				const choices = roleUserOptionsFor(slot.role, roleOptions);
 				const nameValue = slot.nameKey
-					? String(getPath(data, slot.nameKey) ?? "")
+					? readSignatureName(getPath(data, slot.nameKey))
 					: "";
+				const sigStatus = resolveDigitalSignature(data, slot);
+				const signedStamp = formatSignatureTimestamp(sigStatus.signedAt);
 				// NOTE: a seeded/typed name outside the role list must stay visible.
 				const options =
 					nameValue && !choices.some((choice) => choice.value === nameValue)
 						? [{ label: nameValue, value: nameValue }, ...choices]
 						: choices;
+
+				const togglePreparerSignOff = (checked: boolean) => {
+					const signerName =
+						nameValue || currentUser?.name || sigStatus.name || "";
+					const nowIso = new Date().toISOString();
+					const digitalPath = `__digitalSignatures.${sigStatus.roleKeys[0] ?? "preparer"}`;
+					onChange(digitalPath, {
+						userId: currentUser?.id ?? "draft-preparer",
+						name: signerName,
+						role: currentUser?.role ?? "preparer",
+						signed: checked,
+						signedAt: checked ? nowIso : undefined,
+					});
+					if (checked && slot.nameKey && !nameValue && signerName) {
+						onChange(slot.nameKey, signerName);
+					}
+					if (checked && slot.dateKey && !getPath(data, slot.dateKey)) {
+						onChange(slot.dateKey, nowIso.slice(0, 10));
+					}
+				};
+
 				return (
 					<div className="space-y-2 rounded-lg border p-3" key={slot.role}>
-						<p className="text-sm font-medium">{slot.role}</p>
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							<p className="text-sm font-medium">{slot.role}</p>
+							{sigStatus.signed ? (
+								<Badge radius="full" variant="success">
+									Digitally signed
+								</Badge>
+							) : sigStatus.returned ? (
+								<Badge radius="full" variant="destructive">
+									Returned
+								</Badge>
+							) : null}
+						</div>
 						{slot.nameKey ? (
 							options.length > 0 ? (
 								<FormSelect
@@ -300,7 +344,7 @@ function SignatureEditor({
 									onChange(slot.secondaryNameKey!, event.target.value)
 								}
 								placeholder="Printed name"
-								value={String(getPath(data, slot.secondaryNameKey) ?? "")}
+								value={readSignatureName(getPath(data, slot.secondaryNameKey))}
 							/>
 						) : null}
 						{slot.designationKey ? (
@@ -313,9 +357,46 @@ function SignatureEditor({
 								value={String(getPath(data, slot.designationKey) ?? "")}
 							/>
 						) : null}
-						<p className="text-muted-foreground text-sm">
-							Signature: ________________
-						</p>
+						<div className="flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50/80 px-2.5 py-2 text-xs">
+							<Checkbox
+								aria-label={`${slot.role} digital sign-off`}
+								checked={sigStatus.signed}
+								className="mt-0.5"
+								disabled={!sigStatus.isPreparer}
+								onCheckedChange={(checked) =>
+									sigStatus.isPreparer &&
+									togglePreparerSignOff(checked === true)
+								}
+							/>
+							<div className="min-w-0 space-y-0.5">
+								{sigStatus.signed ? (
+									<>
+										<p className="font-medium text-emerald-700">
+											Digitally signed by{" "}
+											{sigStatus.name || nameValue || "Authenticated User"}
+										</p>
+										{signedStamp ? (
+											<p className="text-muted-foreground">{signedStamp}</p>
+										) : null}
+									</>
+								) : sigStatus.returned ? (
+									<p className="font-medium text-amber-700">
+										Returned for revision
+										{sigStatus.returnedBy ? ` by ${sigStatus.returnedBy}` : ""}
+									</p>
+								) : sigStatus.isPreparer ? (
+									<p className="text-slate-700">
+										Check to confirm preparer digital sign-off (auto-stamped on
+										submit)
+									</p>
+								) : (
+									<p className="text-muted-foreground">
+										Awaiting {sigStatus.expectedRole} review &amp; digital
+										sign-off
+									</p>
+								)}
+							</div>
+						</div>
 						{slot.dateKey ? (
 							<Input
 								aria-label={`${slot.role} date`}
@@ -333,28 +414,50 @@ function SignatureEditor({
 	);
 }
 
+const ERROR_INPUT_CLASS =
+	"border-red-500 ring-2 ring-red-500/20 bg-red-50/40 focus-visible:ring-red-500/30";
+
 function EditorValue({
 	value,
 	spec,
 	options,
+	error,
 	onChange,
 }: {
 	value: unknown;
 	spec: Field | Column;
 	options?: { value: string; label: string }[];
+	error?: string;
 	onChange: (value: unknown) => void;
 }) {
-	if (spec.readOnly) return renderValue(value, spec.format, spec.suffix);
+	if (spec.readOnly) {
+		return renderValue(
+			value,
+			spec.format,
+			spec.suffix,
+			false,
+			spec.key,
+			spec.label,
+		);
+	}
 	if (spec.format === "matrix")
 		return <MatrixEditor onChange={onChange} value={value} />;
 	if (spec.format === "json")
 		return <JsonEditor onChange={onChange} value={value} />;
 	if (!isEditablePrimitive(value))
-		return renderValue(value, spec.format, spec.suffix);
+		return renderValue(
+			value,
+			spec.format,
+			spec.suffix,
+			false,
+			spec.key,
+			spec.label,
+		);
 
 	if (Array.isArray(value)) {
 		return (
 			<Input
+				className={error ? ERROR_INPUT_CLASS : undefined}
 				value={value.join(", ")}
 				onChange={(event) =>
 					onChange(
@@ -386,7 +489,7 @@ function EditorValue({
 			}));
 		return (
 			<FormSelect
-				className="w-full"
+				className={error ? `w-full ${ERROR_INPUT_CLASS}` : "w-full"}
 				onValueChange={onChange}
 				options={choices}
 				placeholder="Select…"
@@ -398,15 +501,21 @@ function EditorValue({
 	if (spec.multiline) {
 		return (
 			<Textarea
+				className={error ? ERROR_INPUT_CLASS : undefined}
 				value={value == null ? "" : String(value)}
 				onChange={(event) => onChange(event.target.value)}
 			/>
 		);
 	}
 
-	const numberInput = spec.format === "percent" || typeof value === "number";
+	const numberInput =
+		spec.format === "percent" ||
+		spec.format === "integer" ||
+		spec.format === "decimal" ||
+		typeof value === "number";
 	return (
 		<Input
+			className={error ? ERROR_INPUT_CLASS : undefined}
 			type={spec.format === "date" ? "date" : numberInput ? "number" : "text"}
 			value={value == null ? "" : String(value)}
 			onChange={(event) =>
@@ -426,11 +535,13 @@ function FieldEditor({
 	data,
 	field,
 	fieldOptions,
+	error,
 	onChange,
 }: {
 	data: unknown;
 	field: Field;
 	fieldOptions?: FieldOptions;
+	error?: string;
 	onChange: (path: string, value: unknown) => void;
 }) {
 	const roleOptions = useAtomValue(roleUserOptionsAtom);
@@ -450,12 +561,18 @@ function FieldEditor({
 			]
 		: undefined;
 	return (
-		<div className="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-start sm:gap-6">
+		<div
+			className={`flex flex-col gap-1.5 py-3 sm:flex-row sm:items-start sm:gap-6 ${
+				error ? "rounded-md bg-red-50/40 px-2" : ""
+			}`}
+			data-error-key={field.key}
+		>
 			<label className="w-full shrink-0 pt-1 text-sm font-medium text-slate-700 sm:w-52">
 				{field.label}
 			</label>
-			<div className="min-w-0 flex-1 text-sm">
+			<div className="min-w-0 flex-1 space-y-1 text-sm">
 				<EditorValue
+					error={error}
 					onChange={(next) => onChange(field.key, next)}
 					options={
 						roleChoices?.length ? roleChoices : fieldOptions?.[field.key]
@@ -463,6 +580,9 @@ function FieldEditor({
 					spec={field}
 					value={getPath(data, field.key)}
 				/>
+				{error ? (
+					<p className="text-xs font-medium text-red-600">{error}</p>
+				) : null}
 			</div>
 		</div>
 	);
@@ -566,14 +686,86 @@ function isLockedRow(row: Record<string, unknown>, spec: TableSpec) {
 	return spec.readOnlyWhenTrue ? row[spec.readOnlyWhenTrue] === true : false;
 }
 
+function recomputeRowMetrics(
+	row: Record<string, unknown>,
+	columns: Column[],
+): Record<string, unknown> {
+	const next = { ...row };
+	const keys = new Set(columns.map((c) => c.key));
+	const toNum = (v: unknown) =>
+		typeof v === "number" && Number.isFinite(v) ? v : null;
+
+	// 1. Relevance / Attainment count pairs (e.g. PAC validation & summaries)
+	const r45 = toNum(next.relevanceRating45Count);
+	const rN = toNum(next.relevanceRatedCount);
+	if (r45 !== null && rN !== null && rN > 0 && keys.has("relevancePct")) {
+		next.relevancePct = Math.round((r45 / rN) * 10000) / 100;
+	}
+	const a45 = toNum(next.attainmentRating45Count);
+	const aN = toNum(next.attainmentRatedCount);
+	if (a45 !== null && aN !== null && aN > 0 && keys.has("attainmentPct")) {
+		next.attainmentPct = Math.round((a45 / aN) * 10000) / 100;
+	}
+
+	// 2. Likert count columns (rating5Count..rating1Count or count5..count1)
+	const prefix = keys.has("rating5Count")
+		? "ratingCount"
+		: keys.has("count5")
+			? "count"
+			: null;
+	if (prefix) {
+		const c5 =
+			toNum(next[prefix === "ratingCount" ? "rating5Count" : "count5"]) ?? 0;
+		const c4 =
+			toNum(next[prefix === "ratingCount" ? "rating4Count" : "count4"]) ?? 0;
+		const c3 =
+			toNum(next[prefix === "ratingCount" ? "rating3Count" : "count3"]) ?? 0;
+		const c2 =
+			toNum(next[prefix === "ratingCount" ? "rating2Count" : "count2"]) ?? 0;
+		const c1 =
+			toNum(next[prefix === "ratingCount" ? "rating1Count" : "count1"]) ?? 0;
+		const n = c5 + c4 + c3 + c2 + c1;
+		const totalKey = ["totalResponses", "totalN", "validN", "n", "total"].find(
+			(k) => keys.has(k),
+		);
+		if (totalKey) next[totalKey] = n;
+		if (n > 0) {
+			const pctAgree = Math.round(((c5 + c4) / n) * 10000) / 100;
+			const pctDisagree = Math.round(((c2 + c1) / n) * 10000) / 100;
+			const mean =
+				Math.round(((5 * c5 + 4 * c4 + 3 * c3 + 2 * c2 + c1) / n) * 100) / 100;
+
+			for (const k of [
+				"percentAgree",
+				"pctAgree",
+				"pctAgreeStronglyAgree",
+				"pctSatisfactory",
+				"pctSufficient",
+			]) {
+				if (keys.has(k)) next[k] = pctAgree;
+			}
+			for (const k of ["percentDisagree", "pctDisagree", "pctInsufficient"]) {
+				if (keys.has(k)) next[k] = pctDisagree;
+			}
+			for (const k of ["meanRating", "mean", "weightedMean", "avgRating"]) {
+				if (keys.has(k)) next[k] = mean;
+			}
+		}
+	}
+
+	return next;
+}
+
 function EditorTableBody({
 	entries,
 	spec,
+	errors,
 	onChange,
 	rows,
 }: {
 	entries: TableRowEntry[];
 	spec: TableSpec;
+	errors?: Record<string, string>;
 	onChange: (path: string, value: unknown) => void;
 	rows: Record<string, unknown>[];
 }) {
@@ -592,8 +784,20 @@ function EditorTableBody({
 							<th
 								className="px-3 py-2.5 pr-4 text-xs font-semibold tracking-wide whitespace-nowrap text-slate-600 uppercase"
 								key={column.key}
+								title={column.tooltip}
 							>
-								{column.label}
+								<span className="inline-flex items-center gap-1">
+									<span>{column.label}</span>
+									{column.tooltip ? (
+										<span
+											aria-label={column.tooltip}
+											className="text-muted-foreground cursor-help"
+											title={column.tooltip}
+										>
+											<HelpCircleIcon className="size-3.5" />
+										</span>
+									) : null}
+								</span>
 							</th>
 						))}
 						{showRemove ? <th className="px-3 py-2" /> : null}
@@ -604,27 +808,56 @@ function EditorTableBody({
 						const locked = isLockedRow(row, spec);
 						return (
 							<tr className="border-b last:border-0" key={index}>
-								{spec.columns.map((column) => (
-									<td
-										className="min-w-32 px-3 py-2 pr-4 align-top"
-										key={column.key}
-									>
-										<EditorValue
-											onChange={(next) =>
-												onChange(
-													`${path}.${index}.${column.valueKey ?? column.key}`,
-													column.checkedValue === undefined
-														? next
-														: next
-															? column.checkedValue
-															: undefined,
-												)
-											}
-											spec={{ ...column, readOnly: column.readOnly || locked }}
-											value={columnValue(row, column)}
-										/>
-									</td>
-								))}
+								{spec.columns.map((column) => {
+									const cellPath = `${path}.${index}.${column.key}`;
+									const cellError = errors?.[cellPath];
+									return (
+										<td
+											className={`${
+												column.readOnly && !column.multiline
+													? "min-w-20"
+													: "min-w-28"
+											} px-2.5 py-1.5 pr-3 align-middle ${
+												cellError ? "bg-red-50/40" : ""
+											}`}
+											data-error-key={cellPath}
+											key={column.key}
+										>
+											<EditorValue
+												error={cellError}
+												onChange={(next) => {
+													const targetKey = column.valueKey ?? column.key;
+													const nextVal =
+														column.checkedValue === undefined
+															? next
+															: next
+																? column.checkedValue
+																: undefined;
+													const updatedRow = recomputeRowMetrics(
+														{ ...row, [targetKey]: nextVal },
+														spec.columns,
+													);
+													onChange(
+														path,
+														rows.map((r, rIdx) =>
+															rIdx === index ? updatedRow : r,
+														),
+													);
+												}}
+												spec={{
+													...column,
+													readOnly: column.readOnly || locked,
+												}}
+												value={columnValue(row, column)}
+											/>
+											{cellError ? (
+												<p className="mt-1 text-xs font-medium text-red-600">
+													{cellError}
+												</p>
+											) : null}
+										</td>
+									);
+								})}
 								{showRemove ? (
 									<td className="px-3 py-2">
 										{!locked ? (
@@ -657,17 +890,24 @@ function EditorTableBody({
 function EditorTable({
 	data,
 	spec,
+	errors,
 	onChange,
 }: {
 	data: unknown;
 	spec: TableSpec;
+	errors?: Record<string, string>;
 	onChange: (path: string, value: unknown) => void;
 }) {
 	const path = spec.path;
 	if (!path) return <DataTable data={data} spec={spec} />;
 	const stored = getPath(data, path);
-	// NOTE: static rows seed first entry when a module has not materialized them.
-	const value = stored === undefined ? (spec.staticRows ?? stored) : stored;
+	// NOTE: static rows seed first entry when a module has not materialized them;
+	// addable editable tables with empty/undefined storage still show "+ Add row".
+	const rawValue = stored === undefined ? (spec.staticRows ?? stored) : stored;
+	const value =
+		rawValue === undefined && spec.editable === true && spec.addable === true
+			? []
+			: rawValue;
 	if (
 		spec.editable !== true ||
 		(!Array.isArray(value) && typeof value !== "object")
@@ -681,9 +921,17 @@ function EditorTable({
 	const entries = tableRowEntries(value);
 	const rows = entries.map(({ row }) => row);
 	const groups = groupTableRows(value, spec);
+	const tableError = errors?.[path];
 
 	return (
-		<div className="space-y-2">
+		<div
+			className={`space-y-2 ${
+				tableError
+					? "rounded-lg border border-red-500 bg-red-50/40 p-3 ring-2 ring-red-500/20"
+					: ""
+			}`}
+			data-error-key={path}
+		>
 			{spec.title ? (
 				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 					{spec.title}
@@ -702,6 +950,7 @@ function EditorTable({
 						{group.entries.length > 0 ? (
 							<EditorTableBody
 								entries={group.entries}
+								errors={errors}
 								onChange={onChange}
 								rows={rows}
 								spec={spec}
@@ -710,6 +959,9 @@ function EditorTable({
 					</div>
 				))
 			)}
+			{tableError ? (
+				<p className="text-xs font-medium text-red-600">{tableError}</p>
+			) : null}
 			{spec.addable ? (
 				<Button
 					disabled={spec.maxRows !== undefined && rows.length >= spec.maxRows}
@@ -754,11 +1006,13 @@ function EditorBlocks({
 	data,
 	blocks,
 	fieldOptions,
+	errors,
 	onChange,
 }: {
 	data: unknown;
 	blocks: LayoutBlock[];
 	fieldOptions?: FieldOptions;
+	errors?: Record<string, string>;
 	onChange: (path: string, value: unknown) => void;
 }) {
 	return (
@@ -806,6 +1060,7 @@ function EditorBlocks({
 							{block.fields.map((field) => (
 								<FieldEditor
 									data={data}
+									error={errors?.[field.key]}
 									field={field}
 									fieldOptions={fieldOptions}
 									key={field.key}
@@ -819,6 +1074,7 @@ function EditorBlocks({
 					return (
 						<EditorTable
 							data={data}
+							errors={errors}
 							key={block.table.path ?? block.table.title ?? index}
 							onChange={onChange}
 							spec={block.table}
@@ -845,21 +1101,80 @@ function EditorBlocks({
 	);
 }
 
+function isReferenceGuideSection(section: Section): boolean {
+	if (
+		section.signatures?.length ||
+		section.fields?.length ||
+		section.checklist?.length
+	) {
+		return false;
+	}
+	const blocks = layoutSectionBlocks(section);
+	if (blocks.length === 0) return false;
+	const hasStaticTable = blocks.some(
+		(block) =>
+			block.type === "table" && Boolean(block.table.staticRows?.length),
+	);
+	if (!hasStaticTable) return false;
+	return blocks.every(
+		(block) =>
+			block.type === "note" ||
+			(block.type === "table" && Boolean(block.table.staticRows?.length)),
+	);
+}
+
+function sectionContainsPath(section: Section | null, path: string): boolean {
+	if (!section || !path) return false;
+	if (section.fields?.some((f) => f.key === path)) return true;
+	if (section.checklist?.some((c) => c.key === path)) return true;
+	for (const table of section.tables ?? []) {
+		if (
+			table.path &&
+			(path === table.path || path.startsWith(`${table.path}.`))
+		) {
+			return true;
+		}
+	}
+	for (const block of section.blocks ?? []) {
+		if (block.type === "fields" && block.fields.some((f) => f.key === path)) {
+			return true;
+		}
+		if (block.type === "checklist" && block.items.some((c) => c.key === path)) {
+			return true;
+		}
+		if (
+			block.type === "table" &&
+			block.table.path &&
+			(path === block.table.path || path.startsWith(`${block.table.path}.`))
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
 /** Editable counterpart of `FormLayoutView`, rendered as a corporate multi-step wizard. */
 export function FormLayoutEditor({
 	data,
 	layout,
 	editable,
 	fieldOptions,
+	errors,
+	validationSummary,
+	errorTriggerCount = 0,
 	onChange,
 	includeReviewStep = false,
 	reviewStepContent,
 	wizardFooter,
+	hideWizardStepper = false,
 }: {
 	data: unknown;
 	layout: FormLayout;
 	editable: boolean;
 	fieldOptions?: FieldOptions;
+	errors?: Record<string, string>;
+	validationSummary?: FormValidationSummaryItem[];
+	errorTriggerCount?: number;
 	onChange: (data: unknown) => void;
 	/** Appends a final "Review & Submit" step with read-only summary + workflow actions. */
 	includeReviewStep?: boolean;
@@ -867,11 +1182,23 @@ export function FormLayoutEditor({
 	reviewStepContent?: ReactNode;
 	/** Optional footer action buttons (Save, Export PDF, Re-generate) shown on the final step. */
 	wizardFooter?: ReactNode;
+	/** Hides internal multi-step wizard chrome when already embedded in a linear workflow step. */
+	hideWizardStepper?: boolean;
 }) {
 	const [activeStep, setActiveStep] = useState(0);
+	const [guideOpen, setGuideOpen] = useState(false);
+	const [previewOpen, setPreviewOpen] = useState(false);
+	const rootRef = useRef<HTMLElement | null>(null);
+
+	const guideSections = editable
+		? layout.sections.filter(isReferenceGuideSection)
+		: [];
+	const mainSections = editable
+		? layout.sections.filter((section) => !isReferenceGuideSection(section))
+		: layout.sections;
 
 	const wizardSteps = [
-		...layout.sections.map((section, index) => ({
+		...mainSections.map((section, index) => ({
 			id: `section-${index}`,
 			title: section.title || `Step ${index + 1}`,
 			section,
@@ -892,15 +1219,41 @@ export function FormLayoutEditor({
 	const totalSteps = wizardSteps.length;
 	const clampedStep = Math.min(activeStep, Math.max(0, totalSteps - 1));
 	const currentStep = wizardSteps[clampedStep];
-	const useWizard = totalSteps > 1;
+	const useWizard = !hideWizardStepper && totalSteps > 1;
 
-	if (!editable && !useWizard) {
-		return <FormLayoutView data={data} layout={layout} />;
+	const focusErrorPath = (targetPath: string) => {
+		if (useWizard && targetPath && targetPath !== "__form__") {
+			const idx = wizardSteps.findIndex((step) =>
+				sectionContainsPath(step.section, targetPath),
+			);
+			if (idx >= 0) setActiveStep(idx);
+		}
+		window.setTimeout(() => {
+			const container = rootRef.current;
+			if (!container) return;
+			const target =
+				targetPath && targetPath !== "__form__"
+					? container.querySelector<HTMLElement>(
+							`[data-error-key="${targetPath}"]`,
+						)
+					: container;
+			target?.scrollIntoView({ behavior: "smooth", block: "center" });
+		}, 60);
+	};
+
+	useEffect(() => {
+		if (errorTriggerCount <= 0) return;
+		const firstPath =
+			validationSummary?.[0]?.path ?? Object.keys(errors ?? {})[0];
+		if (!firstPath) return;
+		focusErrorPath(firstPath);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [errorTriggerCount]);
+
+	if (!editable) {
+		return <FormLayoutView data={data} layout={layout} strict />;
 	}
 
-	const extra = Object.entries(unconsumedFormData(data, layout) ?? {}).filter(
-		([key]) => !INTERNAL_KEYS.has(key),
-	);
 	const update = (path: string, value: unknown) =>
 		onChange(setPath(data, path, value));
 
@@ -910,44 +1263,50 @@ export function FormLayoutEditor({
 	) => {
 		if (step.isReview) {
 			return (
-				<div className="space-y-5">
+				<div className="space-y-4">
 					<div className="space-y-1">
 						<h4 className="text-foreground text-base font-semibold">
 							Review &amp; Submit
 						</h4>
 						<p className="text-muted-foreground text-xs">
-							Verify all computed values, reflections, and approval details
-							before saving or submitting.
+							Verify your entries and submit when ready. Expand the official
+							document preview only if you want to inspect the printable layout.
 						</p>
 					</div>
 					{reviewStepContent}
-					<FormLayoutView data={data} layout={layout} />
+					<div className="rounded-lg border border-slate-200 bg-slate-50/50">
+						<button
+							className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-100/70"
+							onClick={() => setPreviewOpen((prev) => !prev)}
+							type="button"
+						>
+							<span className="inline-flex items-center gap-2">
+								<FileTextIcon className="size-4 text-slate-500" />
+								Preview Official Form Document
+							</span>
+							<ChevronDownIcon
+								className={`size-4 text-slate-500 transition-transform duration-150 ${
+									previewOpen ? "rotate-180" : ""
+								}`}
+							/>
+						</button>
+						{previewOpen ? (
+							<div className="border-t border-slate-200 bg-white p-4">
+								<FormLayoutView data={data} layout={layout} strict />
+							</div>
+						) : null}
+					</div>
 				</div>
 			);
 		}
 		const section = step.section;
-		if (!editable) {
-			return (
-				<div className="space-y-4">
-					<LayoutSectionHeading section={section} />
-					<FormLayoutView
-						data={data}
-						layout={{
-							...layout,
-							title: "",
-							purpose: undefined,
-							sections: [section],
-						}}
-					/>
-				</div>
-			);
-		}
 		return (
 			<div className="space-y-4" key={`${section.title}-${stepIndex}`}>
 				<LayoutSectionHeading section={section} />
 				<EditorBlocks
 					blocks={layoutSectionBlocks(section)}
 					data={data}
+					errors={errors}
 					fieldOptions={fieldOptions}
 					onChange={update}
 				/>
@@ -963,9 +1322,77 @@ export function FormLayoutEditor({
 	};
 
 	return (
-		<section className="bg-card space-y-6 rounded-xl border border-slate-200 p-6 shadow-xs">
+		<section
+			className="bg-card space-y-6 rounded-xl border border-slate-200 p-6 shadow-xs"
+			ref={rootRef}
+		>
 			{layout.purpose ? (
 				<p className="text-muted-foreground text-sm">{layout.purpose}</p>
+			) : null}
+
+			{guideSections.length > 0 ? (
+				<div className="rounded-lg border border-slate-200 bg-slate-50/60">
+					<button
+						className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-100/70"
+						onClick={() => setGuideOpen((prev) => !prev)}
+						type="button"
+					>
+						<span className="inline-flex items-center gap-2">
+							<BookOpenIcon className="size-4 text-slate-500" />
+							View Manual Guide &amp; Formulas ({guideSections.length})
+						</span>
+						<ChevronDownIcon
+							className={`size-4 text-slate-500 transition-transform duration-150 ${
+								guideOpen ? "rotate-180" : ""
+							}`}
+						/>
+					</button>
+					{guideOpen ? (
+						<div className="border-t border-slate-200 bg-white p-4">
+							<FormLayoutView
+								data={{}}
+								layout={{
+									...layout,
+									title: "",
+									purpose: undefined,
+									sections: guideSections,
+								}}
+								strict
+							/>
+						</div>
+					) : null}
+				</div>
+			) : null}
+
+			{validationSummary && validationSummary.length > 0 ? (
+				<div
+					className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900"
+					role="alert"
+				>
+					<div className="flex items-start gap-2">
+						<AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-red-600" />
+						<div className="space-y-1.5">
+							<p className="font-semibold">
+								Please review {validationSummary.length} highlighted field
+								{validationSummary.length === 1 ? "" : "s"} before continuing:
+							</p>
+							<ul className="list-inside list-disc space-y-1 text-xs">
+								{validationSummary.map((item, idx) => (
+									<li key={`${item.path}-${idx}`}>
+										<button
+											className="text-left underline decoration-red-400 underline-offset-2 hover:text-red-700"
+											onClick={() => focusErrorPath(item.path)}
+											type="button"
+										>
+											<span className="font-medium">{item.section}</span> →{" "}
+											{item.label}: {item.message}
+										</button>
+									</li>
+								))}
+							</ul>
+						</div>
+					</div>
+				</div>
 			) : null}
 
 			{useWizard ? (
@@ -1013,27 +1440,15 @@ export function FormLayoutEditor({
 				</nav>
 			) : null}
 
-			{currentStep ? renderStepBody(currentStep, clampedStep) : null}
-
-			{editable &&
-			(!useWizard || clampedStep === totalSteps - 1) &&
-			extra.length > 0 ? (
-				<div className="space-y-3 border-t border-slate-200 pt-5">
-					<h4 className="text-sm font-semibold">Additional details</h4>
-					<dl className="divide-y">
-						{extra.map(([key, value]) => (
-							<div className="flex items-start gap-4 py-1.5" key={key}>
-								<dt className="text-muted-foreground w-48 shrink-0 text-sm font-medium">
-									{humanizeKey(key)}
-								</dt>
-								<dd className="min-w-0 flex-1 text-sm">
-									<SubmissionValue value={value} />
-								</dd>
-							</div>
-						))}
-					</dl>
+			{useWizard ? (
+				currentStep ? (
+					renderStepBody(currentStep, clampedStep)
+				) : null
+			) : (
+				<div className="space-y-8">
+					{wizardSteps.map((step, index) => renderStepBody(step, index))}
 				</div>
-			) : null}
+			)}
 
 			{useWizard || wizardFooter ? (
 				<div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">

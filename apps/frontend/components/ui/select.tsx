@@ -52,16 +52,20 @@ export const SelectTrigger = (props: SelectTriggerProps) => {
   } = props;
 
   return (
-    <ArkSelect.Control data-slot="select-control">
+    <ArkSelect.Control
+      className={cn("relative flex w-full items-center", className)}
+      data-slot="select-control"
+    >
       <ArkSelect.Trigger
         className={cn(
           inputVariants({ size }),
-          "w-fit",
+          "w-full",
           "flex items-center gap-2",
           "text-sm",
           "data-placeholder-shown:text-slate-400",
           "data-[state=open]:border-blue-600 data-[state=open]:ring-2 data-[state=open]:ring-blue-600/20",
           "[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground",
+          showClear && "pe-10",
           className,
         )}
         data-slot="select-trigger"
@@ -70,16 +74,16 @@ export const SelectTrigger = (props: SelectTriggerProps) => {
         {children}
 
         <div className="ms-auto flex items-center gap-1 rtl:me-auto">
-          {showClear && (
-            <SelectClearTrigger>
-              <XIcon />
-            </SelectClearTrigger>
-          )}
           <ArkSelect.Indicator data-slot="select-indicator">
             <ChevronsUpDownIcon />
           </ArkSelect.Indicator>
         </div>
       </ArkSelect.Trigger>
+      {showClear && (
+        <SelectClearTrigger className="absolute end-8 top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm">
+          <XIcon />
+        </SelectClearTrigger>
+      )}
     </ArkSelect.Control>
   );
 };

@@ -78,3 +78,22 @@ export async function saveCheckForm<T>(
 		};
 	}
 }
+
+export async function pullCheckUpstream<T>(
+	formCode: CheckFormCode,
+	id: string,
+): Promise<ActionResult<T & { sourceCount?: number }>> {
+	const slug = CHECK_FORM_SLUGS[formCode];
+	try {
+		const data = await actionApi.post<T & { sourceCount?: number }>(
+			`/check/${slug}/${id}/pull-upstream`,
+			{},
+		);
+		return { ok: true, data };
+	} catch (err) {
+		return {
+			ok: false,
+			error: errorMessage(err, "Failed to pull upstream survey responses."),
+		};
+	}
+}

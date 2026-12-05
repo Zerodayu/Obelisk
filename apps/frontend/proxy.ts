@@ -26,7 +26,13 @@ import { isDevMode } from "@/lib/dev-mode";
  */
 const AUTH_COOKIE_PREFIX = "obelisk-app";
 
-const PROTECTED_PREFIXES = ["/dashboard", "/forms", "/archives"];
+const PROTECTED_PREFIXES = [
+	"/dashboard",
+	"/forms",
+	"/archives",
+	"/workflow",
+	"/kiosk",
+];
 
 export default function nextProxy(
 	request: Parameters<NextProxy>[0],

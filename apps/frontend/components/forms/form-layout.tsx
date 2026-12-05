@@ -5,6 +5,11 @@ import {
 	SubmissionValue,
 } from "@/components/submissions/submission-value";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+	formatSignatureTimestamp,
+	readSignatureName,
+	resolveDigitalSignature,
+} from "@/lib/forms/digital-signature";
 import type {
 	ChecklistItem,
 	Column,
@@ -16,6 +21,12 @@ import type {
 	TableSpec,
 } from "@/lib/forms/layouts";
 import { unconsumedFormData } from "@/lib/forms/layouts/unconsumed";
+
+import {
+	CompactStatusPill,
+	statusPillSpec,
+	TruncatedCellText,
+} from "./table-cell-helpers";
 
 /**
  * Read-only renderer for a form's submission layout. Driven entirely by the
@@ -29,6 +40,7 @@ import { unconsumedFormData } from "@/lib/forms/layouts/unconsumed";
 /** Internal payload keys that are plumbing, not form content. */
 export const INTERNAL_KEYS = new Set([
 	"id",
+	"_id",
 	"status",
 	"formSubmissionId",
 	"classSectionId",
@@ -36,6 +48,13 @@ export const INTERNAL_KEYS = new Set([
 	"termId",
 	"computationRunId",
 	"generatedAt",
+	"__manual",
+	"__source",
+	"__sourcesSeeded",
+	"__sourceSignatureKeys",
+	"__sourceSignatureNames",
+	"__digitalSignatures",
+	"__signatures",
 ]);
 
 export function getPath(data: unknown, path: string): unknown {
@@ -237,6 +256,8 @@ export function renderValue(
 	format: Column["format"],
 	suffix?: string,
 	strict = false,
+	columnKey?: string,
+	columnLabel?: string,
 ) {
 	if (value === null || value === undefined || (strict && value === "")) {
 		return strict ? null : <span className="text-muted-foreground">—</span>;
@@ -254,7 +275,7 @@ export function renderValue(
 		const date = new Date(value);
 		if (!Number.isNaN(date.getTime())) {
 			return (
-				<span className="tabular-nums">
+				<span className="whitespace-nowrap tabular-nums">
 					{date.toLocaleDateString(strict ? "en-US" : undefined, {
 						day: strict ? "2-digit" : "numeric",
 						month: strict ? "2-digit" : "short",
@@ -263,6 +284,9 @@ export function renderValue(
 				</span>
 			);
 		}
+	}
+	if (!strict && statusPillSpec(value, columnKey)) {
+		return <CompactStatusPill columnKey={columnKey} value={value} />;
 	}
 	if (typeof value === "boolean") {
 		return strict ? (
@@ -297,12 +321,16 @@ export function renderValue(
 
 	// NOTE: `percent` implies the unit; `suffix` is for anything else.
 	const unit = format === "percent" ? "%" : (suffix ?? "");
+	const text = `${String(value)}${unit}`;
+
+	if (!strict && !unit) {
+		return (
+			<TruncatedCellText text={text} title={columnLabel ?? "Field Detail"} />
+		);
+	}
 
 	return (
-		<span className="break-words whitespace-pre-line tabular-nums">
-			{String(value)}
-			{unit}
-		</span>
+		<span className="break-words whitespace-pre-line tabular-nums">{text}</span>
 	);
 }
 
@@ -429,12 +457,14 @@ function TableBody({
 					{rows.map(({ row, index }) => (
 						<tr className="border-b last:border-0" key={index}>
 							{columns.map((column) => (
-								<td className="px-3 py-2 pr-4 align-top" key={column.key}>
+								<td className="px-3 py-1.5 pr-3 align-middle" key={column.key}>
 									{renderValue(
 										columnValue(row, column),
 										column.format,
 										column.suffix,
 										strict,
+										column.key,
+										column.label,
 									)}
 								</td>
 							))}
@@ -628,7 +658,7 @@ export function SignatureBlock({
 		if (stored === null || stored === undefined || stored === "") {
 			return strict ? "" : "________________";
 		}
-		if (strict && date && typeof stored === "string") {
+		if (date && typeof stored === "string") {
 			const parsed = new Date(stored);
 			if (!Number.isNaN(parsed.getTime())) {
 				return parsed.toLocaleDateString("en-US", {
@@ -638,26 +668,63 @@ export function SignatureBlock({
 				});
 			}
 		}
-		return String(stored);
+		const nameText = readSignatureName(stored);
+		return nameText || (strict ? "" : "________________");
 	};
 	return (
 		<div className="grid gap-3 sm:grid-cols-2">
-			{signatures.map((slot) => (
-				<div className="rounded-lg border p-3 text-sm" key={slot.role}>
-					<p className="font-medium">{slot.role}</p>
-					<p className="mt-2">Name: {value(slot.nameKey)}</p>
-					{slot.secondaryNameKey ? (
-						<p>
-							{slot.secondaryLabel ?? "Name"}: {value(slot.secondaryNameKey)}
-						</p>
-					) : null}
-					{slot.designationKey ? (
-						<p>Designation: {value(slot.designationKey)}</p>
-					) : null}
-					<p>Signature: ________________</p>
-					{slot.dateKey ? <p>Date: {value(slot.dateKey, true)}</p> : null}
-				</div>
-			))}
+			{signatures.map((slot) => {
+				const sig = resolveDigitalSignature(data, slot);
+				const printedName = sig.name || value(slot.nameKey);
+				const signedStamp = formatSignatureTimestamp(sig.signedAt);
+				return (
+					<div
+						className="space-y-1.5 rounded-lg border p-3 text-sm"
+						key={slot.role}
+					>
+						<p className="font-medium">{slot.role}</p>
+						<p>Name: {printedName}</p>
+						{slot.secondaryNameKey ? (
+							<p>
+								{slot.secondaryLabel ?? "Name"}: {value(slot.secondaryNameKey)}
+							</p>
+						) : null}
+						{slot.designationKey ? (
+							<p>Designation: {value(slot.designationKey)}</p>
+						) : null}
+						<div className="flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs">
+							<Checkbox
+								aria-label={`${slot.role} digital sign-off`}
+								checked={sig.signed}
+								className="mt-0.5"
+								disabled
+							/>
+							<div className="min-w-0 space-y-0.5">
+								{sig.signed ? (
+									<>
+										<p className="font-medium text-emerald-700">
+											Digitally signed by {sig.name || printedName}
+										</p>
+										{signedStamp ? (
+											<p className="text-muted-foreground">{signedStamp}</p>
+										) : null}
+									</>
+								) : sig.returned ? (
+									<p className="font-medium text-amber-700">
+										Returned for revision
+										{sig.returnedBy ? ` by ${sig.returnedBy}` : ""}
+									</p>
+								) : (
+									<p className="text-muted-foreground">
+										Awaiting {sig.expectedRole} digital sign-off
+									</p>
+								)}
+							</div>
+						</div>
+						{slot.dateKey ? <p>Date: {value(slot.dateKey, true)}</p> : null}
+					</div>
+				);
+			})}
 		</div>
 	);
 }

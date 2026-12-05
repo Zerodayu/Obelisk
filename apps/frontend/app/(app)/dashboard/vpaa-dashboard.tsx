@@ -6,6 +6,7 @@ import {
 	ApprovalFlowBars,
 	RecommendationDonut,
 } from "@/components/charts/governance-charts";
+import { ExecutiveKpiStrip } from "@/components/dashboard/executive-kpi-strip";
 import {
 	Frame,
 	FrameDescription,
@@ -23,6 +24,7 @@ import {
 export function VpaaDashboard() {
 	return (
 		<section className="space-y-6">
+			<ExecutiveKpiStrip />
 			<div className="grid gap-4 sm:grid-cols-2">
 				<Frame className="w-full">
 					<FrameHeader>

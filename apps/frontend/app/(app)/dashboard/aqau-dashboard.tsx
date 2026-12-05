@@ -8,6 +8,7 @@ import {
 	FormStatusDonut,
 } from "@/components/charts/governance-charts";
 import { StudentYearLevelBars } from "@/components/charts/plan-charts";
+import { ExecutiveKpiStrip } from "@/components/dashboard/executive-kpi-strip";
 import {
 	Frame,
 	FrameDescription,
@@ -25,6 +26,7 @@ import {
 export function AqauDashboard() {
 	return (
 		<section className="space-y-6">
+			<ExecutiveKpiStrip />
 			<div className="grid gap-4 sm:grid-cols-2">
 				<Frame className="w-full">
 					<FrameHeader>

@@ -329,3 +329,19 @@ Expose a unit-scoped route (`GET /api/v1/sections/:id/class-record-template` or 
 - On `components/forms/class-record-upload.tsx` (and/or the section view), when a `classSection` is selected in the dashboard context, render a **"Download Class Record (.xlsx)"** button alongside the upload dropzone.
 - Clicking it triggers a `fetch` (with credentials) to `GET /api/v1/sections/${classSection.id}/class-record-template`, converts the response to a `Blob`, and triggers an `<a download>` download using the server-provided `Content-Disposition` filename.
 - **Upload Review & Variance Flagging:** Faculty paste their student roster and raw scores into `RECORD` (tailoring section CLOs in `SETUP` if needed) and upload back via **Auto-Detect from SETUP Sheet** (`POST /api/v1/ingest/auto-preview`) -> **Upload via SETUP Auto-Map** (`POST /api/v1/ingest/upload-auto`). Python returns `setup_clos`, `clo_plo_mapping`, and `identity_warnings`; `apps/backend` compares those against stored Prisma F01 records and flags any variances for Program Chair review/approval during upload review/save.
+
+---
+
+## 7. Completed Linear Workflows, Plain-English UI & Upstream Pull Integrations (2026-12-05)
+
+1. **Intent-Driven Guided Workflows (`/workflow/*` with `/kiosk/*` redirects):**
+   - `/workflow/course-attainment` (`Course Attainment & Reporting`, Faculty): Verify CLOs & PLO Map $\rightarrow$ Upload Class Record (`F08`) $\rightarrow$ Section Attainment & CAR (`F18` + `F23`, gated on `ComputationRun`) $\rightarrow$ At-Risk Remediation (`action_taken`) + collapsed Specialized Evidence drawer.
+   - `/workflow/program-setup` (`Program Outcomes & Setup`, Program Chair): 4 single-purpose steps aligned with IAP `FINAL_v5`: `Program Outcomes (PLOs)` $\rightarrow$ `Curriculum Map & Alignment` $\rightarrow$ `Target Setting (≥70%) & Rubrics` $\rightarrow$ `Assessment Calendar` (`AcademicContextPicker` hides unused class-section dropdowns for `program_chair` & `dean`).
+   - `/workflow/program-cqi` (`Program PLO & CQI Cycle`, Program Chair): 6 linear steps: `Program PLO Attainment Summary` (+ Student Breakdown modal) $\rightarrow$ `Year-Level Cohort Tracking` $\rightarrow$ `PLO Gap Analysis` $\rightarrow$ `CQI Action Plan & AI Recommendations` $\rightarrow$ `Closing-the-Loop (CTL) Review` $\rightarrow$ `Annual Program Report (APAR)` (auto-attaching approved `cohort_tracking` submissions).
+   - `/workflow/escalation` (`College Validation & Escalation`, Dean): 5 linear steps: `College PAC Validation (F38)` $\rightarrow$ `Systemic Gap Escalation (F39)` $\rightarrow$ `CAPA Plan (F40)` $\rightarrow$ `Assessment Budget` $\rightarrow$ `Resource Monitoring` (`Dean → VPAA`, IAP §4.1.1 Step 10).
+2. **Upstream Consolidation Endpoints & Server Actions:**
+   - `POST /api/v1/forms/:id/pull-upstream` (`pullGenericFormUpstreamAction`) for `college_pac_peo_summary` (cross-program aggregation across `departmentId` `pac_validation_record`s), `ojt_satisfactory_summary`, `multi_section_clo_consolidation`, and `exit_interview_tabulation`.
+   - `POST /api/v1/check/{clo-perception-survey,student-exit-survey}/:id/pull-upstream` (`pullCheckUpstream`).
+   - `POST /api/v1/periodic/{alumni-tracer,employer-survey,institutional-review}/:id/pull-upstream` (`pullPeriodicUpstream`, with institution-wide `institutional_review` supporting optional `programId`).
+3. **Plain-English Layouts & Live Metrics:** `FormLayoutEditor` supports column `tooltip` hints, live row auto-calculations (`recomputeRowMetrics`), `+ Add row` on empty addable tables, `hideWizardStepper`, and `RoleFrequencyBanner` inside `FormDocument`; `ExhibitionFeedbackForm` uses structured per-PLO `0–10` numeric inputs instead of raw JSON.
+4. **Verification Snapshot:** Backend `bun run test:unit` **305 passed / 0 failed**; Frontend `bun test` **36 passed / 0 failed**, `bunx oxlint` **0 errors / 0 warnings**, and `bun run build` **54/54 routes built cleanly**.

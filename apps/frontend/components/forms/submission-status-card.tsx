@@ -12,18 +12,24 @@ export function SubmissionStatusCard({
 	submissionId,
 	mode = "compact",
 	onChanged,
+	onBeforeSubmit,
+	onSubmitError,
 }: {
 	submissionId: string | null | undefined;
 	/** `"compact"` shows a slim header status pill (default); `"full"` expands the full signature chain. */
 	mode?: "compact" | "full";
 	/** Called after submit/approve/return/archive so the host can reload. */
 	onChanged?: () => void;
+	onBeforeSubmit?: () => Promise<boolean> | boolean;
+	onSubmitError?: (error: string) => void;
 }) {
 	return (
 		<FormWorkflow
 			layout="page"
 			mode={mode}
+			onBeforeSubmit={onBeforeSubmit}
 			onChanged={onChanged}
+			onSubmitError={onSubmitError}
 			submissionId={submissionId}
 		/>
 	);

@@ -14,6 +14,13 @@ const INTERNAL_ID_KEYS = new Set([
 	"courseId",
 	"computationRunId",
 	"submittedByUserId",
+	"__manual",
+	"__source",
+	"__sourcesSeeded",
+	"__sourceSignatureKeys",
+	"__sourceSignatureNames",
+	"__digitalSignatures",
+	"__signatures",
 ]);
 
 function isEmpty(value: unknown) {
@@ -117,7 +124,12 @@ export function unconsumedFormData(data: unknown, layout: FormLayout) {
 	): RecordValue | undefined {
 		const result: RecordValue = {};
 		for (const [key, value] of Object.entries(record)) {
-			if (INTERNAL_ID_KEYS.has(key) || allowedKeys?.has(key) || isEmpty(value))
+			if (
+				key.startsWith("__") ||
+				INTERNAL_ID_KEYS.has(key) ||
+				allowedKeys?.has(key) ||
+				isEmpty(value)
+			)
 				continue;
 			const childPath = path ? `${path}.${key}` : key;
 			const child = strip(value, childPath);

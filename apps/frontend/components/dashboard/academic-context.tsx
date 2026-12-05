@@ -28,7 +28,11 @@ import { userAtom } from "@/lib/store/atoms/user";
  * program + term (the section implies both), so "select one file, it applies
  * everywhere" works — the class-record upload binds to the same section atom.
  */
-export function AcademicContextPicker() {
+export function AcademicContextPicker({
+	hideSectionSelector = false,
+}: {
+	hideSectionSelector?: boolean;
+} = {}) {
 	// NOTE: the atoms are localStorage-backed — SSR renders the empty state, so
 	// the selects mount client-side only (same pattern as ClassRecordUpload).
 	const [isMounted, setIsMounted] = useState(false);
@@ -66,6 +70,7 @@ export function AcademicContextPicker() {
 	// A bounded role with no program on file sees no sections and must not be
 	// offered a create button — the backend refuses it (own scope).
 	const canAddSection =
+		!hideSectionSelector &&
 		canAccess(user?.role, "manageClassSections") &&
 		(user?.role === "system_admin" || !!user?.programId);
 
@@ -111,7 +116,9 @@ export function AcademicContextPicker() {
 					</Button>
 				)}
 			</div>
-			<div className="grid gap-3 sm:grid-cols-3">
+			<div
+				className={`grid gap-3 ${hideSectionSelector ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}
+			>
 				<ProgramSelect
 					className="w-full"
 					value={programId}
@@ -132,35 +139,39 @@ export function AcademicContextPicker() {
 					}}
 					placeholder="Term"
 				/>
-				<ClassSectionSelect
-					key={sectionsVersion}
-					className="w-full"
-					value={classSectionId}
-					selectedSection={selectedClassSection}
-					onValueChange={(next) => {
-						if (!next) setSectionContext(null);
-						else setClassSectionId(next);
-					}}
-					onSectionChange={setSectionContext}
-					programId={programId || undefined}
-					termId={termId || undefined}
-					// No filters yet → show every unit-scoped section so a single pick can set the whole context.
-					loadAll={!programId && !termId}
-					placeholder="Class section"
-				/>
+				{!hideSectionSelector ? (
+					<ClassSectionSelect
+						key={sectionsVersion}
+						className="w-full"
+						value={classSectionId}
+						selectedSection={selectedClassSection}
+						onValueChange={(next) => {
+							if (!next) setSectionContext(null);
+							else setClassSectionId(next);
+						}}
+						onSectionChange={setSectionContext}
+						programId={programId || undefined}
+						termId={termId || undefined}
+						// No filters yet → show every unit-scoped section so a single pick can set the whole context.
+						loadAll={!programId && !termId}
+						placeholder="Class section"
+					/>
+				) : null}
 			</div>
 
-			<AddClassSectionDialog
-				open={addSectionOpen}
-				onOpenChange={setAddSectionOpen}
-				onCreated={(section) => {
-					// The new section's term may be the one the backend just
-					// bootstrapped — refresh the list before selecting it.
-					void refreshTermList();
-					setSectionContext(section);
-					setSectionsVersion((version) => version + 1);
-				}}
-			/>
+			{!hideSectionSelector ? (
+				<AddClassSectionDialog
+					open={addSectionOpen}
+					onOpenChange={setAddSectionOpen}
+					onCreated={(section) => {
+						// The new section's term may be the one the backend just
+						// bootstrapped — refresh the list before selecting it.
+						void refreshTermList();
+						setSectionContext(section);
+						setSectionsVersion((version) => version + 1);
+					}}
+				/>
+			) : null}
 		</section>
 	);
 }

@@ -127,6 +127,7 @@ export interface SourceValues {
 	preparedDate?: string;
 	plos?: Array<{ code?: string; description?: string }>;
 	clos?: Array<{ code?: string; description?: string }>;
+	peos?: Array<{ code?: string; statement?: string; description?: string }>;
 	counts?: Record<string, number>;
 }
 
@@ -160,11 +161,35 @@ function canonicalValue(key: string, values: SourceValues): unknown {
 	return undefined;
 }
 
+const DEFAULT_PEO_ROWS = [
+	{ code: "PEO1", statement: "", description: "" },
+	{ code: "PEO2", statement: "", description: "" },
+	{ code: "PEO3", statement: "", description: "" },
+	{ code: "PEO4", statement: "", description: "" },
+	{ code: "PEO5", statement: "", description: "" },
+];
+
+function isPeoTarget(key: string, source: string | undefined): boolean {
+	const name = `${key} ${source ?? ""}`.toLowerCase();
+	if (name.includes("newpeo") || name.includes("new peo")) return false;
+	return (
+		name.includes("peo code") ||
+		name.includes("peo statement") ||
+		name.includes("peoconsolidation") ||
+		name.includes("peovalidation") ||
+		name.includes("peorow") ||
+		(name.includes("peo") && !name.includes("plo"))
+	);
+}
+
 function listValue(
 	key: string,
 	source: string | undefined,
 	values: SourceValues,
 ): unknown[] | undefined {
+	if (isPeoTarget(key, source)) {
+		return values.peos?.length ? values.peos : DEFAULT_PEO_ROWS;
+	}
 	const name = `${key} ${source ?? ""}`.toLowerCase();
 	if (name.includes("clo")) return values.clos;
 	if (name.includes("plo")) return values.plos;
@@ -277,6 +302,67 @@ export function deletePath(target: Record<string, unknown>, path: string) {
 	delete current[parts.at(-1) ?? path];
 }
 
+function columnKeyAlias(columnKey: string): string {
+	if (columnKey === "statement") return "description";
+	if (
+		columnKey === "peoCode" ||
+		columnKey === "ploCode" ||
+		columnKey === "cloCode"
+	) {
+		return "code";
+	}
+	return columnKey.toLowerCase();
+}
+
+function seedTableColumns(
+	seed: Record<string, unknown>,
+	table: { path?: string; columns: Array<{ key: string; source?: string }> },
+	values: SourceValues,
+	sourcePayloads: Record<string, unknown>,
+) {
+	if (!table.path) return;
+	// NOTE: coverage/check tables are records, not arrays — copy the whole map.
+	const tableSource = table.columns.find((column) => column.source)?.source;
+	for (const code of sourceFormCodes(tableSource)) {
+		const found = getPath(sourcePayloads[code], table.path);
+		if (found && typeof found === "object" && !Array.isArray(found)) {
+			setPath(seed, table.path, found);
+			break;
+		}
+	}
+	for (const column of table.columns) {
+		if (!column.source) continue;
+		const sourceCodes = sourceFormCodes(column.source);
+		const rows = listValue(table.path, column.source, values);
+		let sourceRows: unknown;
+		for (const code of sourceCodes) {
+			const found = getPath(sourcePayloads[code], table.path);
+			if (found !== undefined && found !== null) {
+				sourceRows = found;
+				break;
+			}
+		}
+		const count = Math.max(
+			rows?.length ?? 0,
+			Array.isArray(sourceRows) ? sourceRows.length : 0,
+		);
+		const alias = columnKeyAlias(column.key);
+		for (let index = 0; index < count; index += 1) {
+			const row = rows?.[index] as Record<string, unknown> | undefined;
+			const fromSource = Array.isArray(sourceRows)
+				? (sourceRows[index] as Record<string, unknown> | undefined)
+				: undefined;
+			const value =
+				row?.[column.key] ??
+				row?.[alias] ??
+				fromSource?.[column.key] ??
+				fromSource?.[alias] ??
+				canonicalValue(column.key, values);
+			setPath(seed, `${table.path}[${index}].${column.key}`, value);
+		}
+	}
+}
+
 /** Build the snapshot seed for one layout from canonical values + source payloads. */
 export function buildSourceSeed(
 	layout: FormLayout,
@@ -297,50 +383,7 @@ export function buildSourceSeed(
 			);
 		}
 		for (const table of section.tables ?? []) {
-			if (!table.path) continue;
-			// NOTE: coverage/check tables are records, not arrays — copy the whole map.
-			const tableSource = table.columns.find((column) => column.source)?.source;
-			for (const code of sourceFormCodes(tableSource)) {
-				const found = getPath(sourcePayloads[code], table.path);
-				if (found && typeof found === "object" && !Array.isArray(found)) {
-					setPath(seed, table.path, found);
-					break;
-				}
-			}
-			for (const column of table.columns) {
-				if (!column.source) continue;
-				const sourceCodes = sourceFormCodes(column.source);
-				const rows = listValue(table.path, column.source, values);
-				let sourceRows: unknown;
-				for (const code of sourceCodes) {
-					const found = getPath(sourcePayloads[code], table.path);
-					if (found !== undefined && found !== null) {
-						sourceRows = found;
-						break;
-					}
-				}
-				const count = Math.max(
-					rows?.length ?? 0,
-					Array.isArray(sourceRows) ? sourceRows.length : 0,
-				);
-				for (let index = 0; index < count; index += 1) {
-					const row = rows?.[index] as Record<string, unknown> | undefined;
-					const fromSource = Array.isArray(sourceRows)
-						? (sourceRows[index] as Record<string, unknown> | undefined)
-						: undefined;
-					const alias =
-						column.key === "statement"
-							? "description"
-							: column.key.toLowerCase();
-					const value =
-						row?.[column.key] ??
-						row?.[alias] ??
-						fromSource?.[column.key] ??
-						fromSource?.[alias] ??
-						canonicalValue(column.key, values);
-					setPath(seed, `${table.path}[${index}].${column.key}`, value);
-				}
-			}
+			seedTableColumns(seed, table, values, sourcePayloads);
 		}
 		for (const block of section.blocks ?? []) {
 			if (block.type === "fields") {
@@ -354,53 +397,8 @@ export function buildSourceSeed(
 						sourcePayloads,
 					);
 				}
-			} else if (block.type === "table" && block.table.path) {
-				const table = block.table;
-				if (!table.path) continue;
-				const tableSource = table.columns.find(
-					(column) => column.source,
-				)?.source;
-				for (const code of sourceFormCodes(tableSource)) {
-					const found = getPath(sourcePayloads[code], table.path);
-					if (found && typeof found === "object" && !Array.isArray(found)) {
-						setPath(seed, table.path, found);
-						break;
-					}
-				}
-				for (const column of table.columns) {
-					if (!column.source) continue;
-					const sourceCodes = sourceFormCodes(column.source);
-					const rows = listValue(table.path, column.source, values);
-					let sourceRows: unknown;
-					for (const code of sourceCodes) {
-						const found = getPath(sourcePayloads[code], table.path);
-						if (found !== undefined && found !== null) {
-							sourceRows = found;
-							break;
-						}
-					}
-					const count = Math.max(
-						rows?.length ?? 0,
-						Array.isArray(sourceRows) ? sourceRows.length : 0,
-					);
-					for (let index = 0; index < count; index += 1) {
-						const row = rows?.[index] as Record<string, unknown> | undefined;
-						const fromSource = Array.isArray(sourceRows)
-							? (sourceRows[index] as Record<string, unknown> | undefined)
-							: undefined;
-						const alias =
-							column.key === "statement"
-								? "description"
-								: column.key.toLowerCase();
-						const value =
-							row?.[column.key] ??
-							row?.[alias] ??
-							fromSource?.[column.key] ??
-							fromSource?.[alias] ??
-							canonicalValue(column.key, values);
-						setPath(seed, `${table.path}[${index}].${column.key}`, value);
-					}
-				}
+			} else if (block.type === "table") {
+				seedTableColumns(seed, block.table, values, sourcePayloads);
 			}
 		}
 	}

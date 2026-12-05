@@ -1,8 +1,10 @@
 "use client";
 
 import { useAtomValue } from "jotai";
+import { AlertCircleIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 
+import { ExecutiveKpiStrip } from "@/components/dashboard/executive-kpi-strip";
 import { ContextRequired } from "@/components/forms/context-required";
 import { FormLayoutEditor } from "@/components/forms/form-layout-editor";
 import { GeneratingState } from "@/components/forms/generating";
@@ -16,6 +18,7 @@ import {
 } from "@/components/reui/frame";
 import { Button } from "@/components/ui/button";
 import { toast, toastError } from "@/components/ui/toast";
+import { computeExecutiveStripFromCtl } from "@/lib/dashboard/executive-kpis";
 import { layoutForCode } from "@/lib/forms/layouts";
 import { saveWithManualData } from "@/lib/forms/manual-persistence";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
@@ -26,13 +29,18 @@ import {
 import { generateCtl, saveCtl } from "@/server/actions/cqi";
 
 interface CtlRow {
-	id: string;
+	id?: string;
+	cqiEntryId?: string;
 	ploCode: string;
-	interventionDescription: string;
+	ploDescription?: string;
+	cohortYearLevel?: number | string;
+	rootCauseCategory?: string;
+	interventionDescription?: string;
 	gapFindingAndEvidence: string;
 	interventionImplementedText: string;
 	priorAttainmentPct: number | null;
 	currentAttainmentPct: number | null;
+	changePp?: string | null;
 	conditions12Met: boolean;
 	condition3Met: boolean;
 	condition4Met: boolean;
@@ -47,6 +55,7 @@ interface CtlPayload {
 	generatedAt: string;
 	program: { code: string; name: string };
 	term: { schoolYear: string; semester: string };
+	sectionA?: { entriesDue?: number };
 	rows: CtlRow[];
 	identify: {
 		c1PriorCycleKpisAchieved: string | null;
@@ -95,13 +104,19 @@ export function CtlForm() {
 		const submissionId = payload.formSubmissionId;
 		setSaving(true);
 		try {
+			const dbRows = (payload.rows ?? []).filter(
+				(r): r is CtlRow & { id: string } =>
+					typeof r.id === "string" &&
+					r.id.length > 0 &&
+					!r.id.startsWith("manual-"),
+			);
 			const result = await saveWithManualData(
 				"closing_the_loop",
 				submissionId,
 				payload,
 				() =>
 					saveCtl(submissionId, {
-						rows: (payload.rows ?? []).map((r) => ({
+						rows: dbRows.map((r) => ({
 							id: r.id,
 							gapFindingAndEvidence: r.gapFindingAndEvidence || undefined,
 							interventionImplementedText:
@@ -162,8 +177,22 @@ export function CtlForm() {
 	const layout = layoutForCode("closing_the_loop");
 
 	return (
-		<div className="space-y-4">
+		<div className="space-y-6">
+			<ExecutiveKpiStrip override={computeExecutiveStripFromCtl(payload)} />
 			<SubmissionStatusCard submissionId={payload.formSubmissionId} />
+			{(payload.rows ?? []).length === 0 ? (
+				<div
+					className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50/80 p-4 text-sm text-amber-900"
+					role="status"
+				>
+					<AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
+					<p>
+						No CQI Action Plan entries found for this term. Create entries in
+						the CQI Action Plan first, or click <strong>+ Add Row</strong> below
+						to log a manual loop-closure review.
+					</p>
+				</div>
+			) : null}
 			{layout ? (
 				<FormLayoutEditor
 					data={payload}

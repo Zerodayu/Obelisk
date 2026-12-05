@@ -217,3 +217,51 @@ test("department and college fields carry from canonical context", () => {
 		header: { college: "College of IT", department: "College of IT" },
 	});
 });
+
+test("F38 PEO tables seed from PEOs (or PEO1-PEO5 fallback) and never PLOs", async () => {
+	const { FORM_LAYOUTS } = await import("@/lib/forms/layouts");
+	const seed = buildSourceSeed(
+		FORM_LAYOUTS.college_pac_peo_summary,
+		{
+			programName: "BSIT",
+			plos: Array.from({ length: 13 }, (_, idx) => ({
+				code: `PLO${idx + 1}`,
+				description: `PLO statement ${idx + 1}`,
+			})),
+			peos: [
+				{ code: "PEO1", description: "Produce competent IT professionals" },
+				{ code: "PEO2", description: "Demonstrate ethical leadership" },
+			],
+		},
+		{},
+	);
+
+	const section3 = seed.section3 as {
+		peoConsolidation: Array<{ peoCode?: string; statement?: string }>;
+	};
+	expect(section3.peoConsolidation).toHaveLength(2);
+	expect(section3.peoConsolidation[0]).toMatchObject({
+		peoCode: "PEO1",
+		statement: "Produce competent IT professionals",
+	});
+
+	const fallbackSeed = buildSourceSeed(
+		FORM_LAYOUTS.college_pac_peo_summary,
+		{
+			plos: [{ code: "PLO1", description: "Should not appear in PEOs" }],
+			peos: [],
+		},
+		{},
+	);
+	const fallbackRows = (
+		fallbackSeed.section3 as { peoConsolidation: Array<{ peoCode?: string }> }
+	).peoConsolidation;
+	expect(fallbackRows).toHaveLength(5);
+	expect(fallbackRows.map((r) => r.peoCode)).toEqual([
+		"PEO1",
+		"PEO2",
+		"PEO3",
+		"PEO4",
+		"PEO5",
+	]);
+});

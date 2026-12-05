@@ -584,3 +584,145 @@ Audited the generated `IT 101` workbook (backed by `classrecord_templates/JMCFI_
 | **`RECORD` (`R1:R6`, `EQ:HL`, `E7:M11`)** | **PASS** | `R1:R6` and right-side rollups `EQ:HL` have `0` diffs; `E7:M11` retains the 9 standard Prelim/Midterm/Final Lecture columns (`Quiz`/`TLA - Lecture`, `Rubric-Scored Output`/`AT - Lecture`, `Exam`/`Periodical`), while `R9`, `R10`, `R12`, `R13`, and student rows `R14+` remain blank. |
 | **`Dashboard`, `Direct CLO`, `Indirect CLO`, `F12`** | **PASS** | Replaced static `"CLO1".."CLO5"` literals with dynamic `SETUP!$A$9..$A$13` formula references (`=IF(SETUP!A9="","",SETUP!A9)`). Fixed `F12!D76:H76` to `=IFERROR(ROUND('Direct CLO'!I72,2),"")` (and `P72`/`W72`/`AD72`/`AK72`), eliminating `#REF!` and yielding zero `#REF!`, `#DIV/0!`, or `#VALUE!` errors across `F12!D76:H78` in both blank and populated states. |
 | **LibreOffice Recalc + OBELISK 150-Row Round-Trip** | **PASS** | Populating 2 synthetic students confirmed `GRADES` Prelim/Midterm/Final/Overall Grades (`PASSED`/`FAILED`) and `SETUP!R22:R30` `ASSESSMENT MASTER LIST`; populating all 30 students and 13 assessments from `mixed(1).xlsx` confirmed `F12!D76:H78` (`74.73`, `72.59`, `72.99`, `74.37`, `73.82` cohort Direct %) and **0 diffs across all 150 `StudentCLOAttainment` records**. |
+
+---
+
+# Post-Defense Revision Evidence — Step 4: Governance Isolation, Metric Alignment & Linear Guided Workflows (2026-12-05)
+
+## 1. Webapp Governance, Metric Alignment & Dynamic Workbook Expansion
+
+Following end-to-end validation across Python ETL, Elysia/Prisma backend, and Next.js frontend:
+
+1. **Per-Run `effectiveCloPloMapping` Snapshotting & Chair-Gated `CloToPloMap` Promotion (`apps/backend`):**
+   - Upload persistence (`apps/backend/src/v1/ingest/service.ts`) stores the validated `effectiveCloPloMapping` snapshot inside `ComputationRun.etlSnapshotJson` scoped to `(classSectionId, termId, facultyId)` **without** mutating canonical `CloToPloMap` rows on unapproved faculty uploads.
+   - Canonical `CloToPloMap` updates (including transactional deletion of removed pairs via `syncApprovedCourseF01`) promote **only** upon Program Chair approval (`clo_raw_data` approval effect or `POST /ingest/runs/:computationRunId/approve-f01`).
+   - Program PLO rollups (`apps/backend/src/v1/rollup/service.ts`, `compute.ts`) resolve CLO-to-PLO mappings from each `ComputationRun.etlSnapshotJson` first so concurrent instructors and cross-term sections remain isolated.
+2. **Dr. Murcia's CLO Attainment Rate & At-Risk Cardinality Alignment (`apps/python-server`, `apps/backend`, `apps/frontend`):**
+   - Clarified `clo_attainment_rate_pct` consistently as **% of Assessed Students Meeting CLO Target (Default >=70%; equals Enrolled at 100% completeness)** across analytics summaries, dashboard KPIs, upload preview, and PDF mini-reports.
+   - Replaced `"New CLOs"` in `ClassRecordUpload` with `CLO Attainment Rate`, replaced the duplicate right-hand CLO bar chart with **CLO Attainment Rate per CLO (%)**, and distinguished **unique at-risk students** vs. **total student-CLO flags** (e.g., `8 unique at-risk students (11 below-70% CLO flags)`) across UI views and `CourseAttainmentMiniReport`.
+3. **Dynamic 6–10 CLO Template Expansion (`apps/python-server/app/etl/template_generator.py`):**
+   - Dynamically expands `Direct CLO`, `Indirect CLO`, `F12`, and `Dashboard` sheets when courses define `6–10 CLOs` instead of hardcoding 5 CLOs, verified via 6-CLO round-trip tests in `test_step3_template_generator.py`.
+
+---
+
+## 2. Intent-Driven Linear Guided Workflows & Role-Based Sidebar (`apps/frontend`)
+
+To eliminate form overload and raw schema slugs while keeping all 49 canonical/supporting `FormType` routes, approval chains, Jotai stores, and PDF exports unchanged:
+
+1. **Supporting Code Title Normalization & Zero Raw Slugs:** Added explicit human-readable titles (`Target Setting Matrix`, `Assessment Budget`, `Resource Monitoring`, `Peer Observation Record`, `Portfolio Exhibition Feedback`, `Action-Taken Record (At-Risk Students)`) via `titleForCode` in `apps/frontend/lib/forms/layouts/index.ts` and `config/navigation.ts`, and removed raw `snake_case` slugs from `SubmissionInbox`.
+2. **Role-Specific Sidebar Navigation (`config/navigation.ts`, `components/layout/nav-workspace.tsx`):** Replaced the 49-item multi-group form dump with clean role-tailored navigation:
+   - **Faculty:** `Dashboard`, `Course Attainment & Reporting`, `CLO Management`, `My Submissions`
+   - **Program Chair:** `Dashboard`, `Pending Approvals`, `Program Outcomes & Setup`, `Program PLO & CQI Cycle`, `Submissions`
+   - **Dean:** `Dashboard`, `Pending Approvals`, `College Validation & Escalation`, `Submissions`
+   - **AQAU:** `Dashboard`, `Pending Approvals`, `CQI Institutional Report`, `Institutional Review (F41)`, `Closing-the-Loop (F30)`, `Archives`, `Submissions`
+   - **VPAA:** `Dashboard`, `Pending Approvals`, `CQI Institutional Report`, `Archives`, `Audit Logs`, `Submissions`
+3. **Four Progressive Stage-Gated Workflows (`apps/frontend/app/(app)/workflow/*`, `components/kiosk/*`):**
+   - **Course Attainment & Reporting (`/workflow/course-attainment`):** Step 1 Verify CLOs & PLO Map $\rightarrow$ Step 2 Upload Class Record (`F08`, Step 1 default) $\rightarrow$ Step 3 Section Attainment & CAR (`F18` + `F23`, gated until `ComputationRun` exists, with 1-click mini-report PDF export) $\rightarrow$ Step 4 At-Risk Remediation (`action_taken`, surfacing active student/CLO flag counts) + collapsed *Specialized Course Evidence* drawer.
+   - **Program Outcomes & Setup (`/workflow/program-setup`):** Step 1 Outcomes & Curriculum Map (`PLO Management` + `F03`, optional `F01`/`F02` drawer) $\rightarrow$ Step 2 Targets & Rubrics (`Target Setting Matrix` `>=70%` + `F06`, optional `F04`) $\rightarrow$ Step 3 Calendar & Budget (`F05` + `Assessment Budget`).
+   - **Program PLO & CQI Cycle (`/workflow/program-cqi`):** 5-step linear sequence with `Program` + `Term` context only and CSS-preserved visited panels: Step 1 Program PLO Attainment Summary (plus Student Breakdown modal) $\rightarrow$ Step 2 Year-Level Cohort Tracking $\rightarrow$ Step 3 PLO Gap Analysis $\rightarrow$ Step 4 CQI Action Plan & AI Recommendations $\rightarrow$ Step 5 Closing-the-Loop & Annual Program Report (displaying live Cohort Tracking approval prerequisite status) + collapsed *Stakeholder Surveys & Periodic Reports* drawer.
+   - **College Validation & Escalation (`/workflow/escalation`):** Step 1 College PAC Validation (`F38`) $\rightarrow$ Step 2 Systemic Gap Escalation (`F39`, displaying live 3-cycle `F26` approval readiness) $\rightarrow$ Step 3 CAPA Plan (`F40`, gated until `F39` is approved).
+
+---
+
+## 3. Verified QA Acceptance Cases (`system-docs/post_defense_website_frontend_backend_checklist.md`)
+
+- **TC1 (Template Generation & Download):** Verified pre-filled `.xlsx` generation on `IT 102 - Section 1B`.
+- **TC2 (Synthetic Roster Round-Trip Upload):** Verified 15 synthetic students recalculating cleanly and persisting 75 CLO attainment rows via `SETUP Auto-Map` with per-run `effectiveCloPloMapping` snapshotting.
+- **TC3 (`identity_warnings` & Faculty Mini-Report PDF):** Verified non-blocking amber warning banner on `2026-0005` alongside 1–2 page Faculty Course Attainment Mini-Report PDF export (`summary.atRiskStudentsCount` vs. `summary.atRiskFlagsCount`).
+- **TC4 (Program Chair BSIT Rollup & Program Mini-Report PDF):** Verified scoped BSIT rollups, invalid PLO rejection / soft variance flagging, and Program Attainment Mini-Report PDF export.
+- **TC5 (VPAA Institutional CQI Report Visual Check):** Noted as final pre-meeting visual walkthrough for `vpaa@jmcfi.edu.ph`.
+
+---
+
+# Post-Defense Revision Evidence — Step 5: JMCFI IAP (`FINAL_v5`) Role Realignment, Plain-English Form Modernization & Upstream Consolidation (2026-12-05)
+
+## 1. Role-Scoped Linear Workflows & JMCFI IAP `FINAL_v5` Realignment (`apps/frontend`)
+
+Building on Step 4's guided workflows, the role dashboards and multi-step flows were audited and realigned with the JMCFI Institutional OBE Assessment Plan (`FINAL_v5`):
+
+1. **Hide Unused Class-Section Selector on Program/College Dashboards:** [`RoleDashboard`](../../frontend/app/(app)/dashboard/role-dashboard.tsx) passes `hideSectionSelector={true}` to `AcademicContextPicker` for `program_chair` and `dean` users, isolating them to `Program` and `Academic Term` scope without an unused section selector.
+2. **4-Step Linear Program Setup (`ProgramSetupKiosk` — `/workflow/program-setup`):**
+   - Converted into four single-purpose sequential steps with zero competing inner tabs and horizontal `"Continue to …"` progression:
+     1. **Program Outcomes (PLOs)** (`PloManagementPanel`)
+     2. **Curriculum Map & Alignment** (`CurriculumMapForm`, promoting interactive `CLO–PLO Connections` while keeping optional VMG–PLO / PLO–PEO institutional alignment matrices collapsed)
+     3. **Target Setting (≥70%) & Rubric Standards** (`TargetSettingMatrixForm` with clarified `Y1 Target % (≥70%)`–`Y4 Target % (≥70%)` headers + quick links to `Rubric & Test Bank Registry` and `Portfolio Roadmap`)
+     4. **Assessment Calendar** (`AssessmentCalendarForm`)
+3. **Budget & Resource Monitoring Moved to Dean Workflow (`EscalationKiosk` — `/workflow/escalation`, IAP §4.1.1 Step 10):**
+   - Removed `AssessmentBudgetForm` from Program Chair's setup workflow (eliminating role 403 errors) and added **Step 4 — Assessment Budget** (`AssessmentBudgetForm`) and **Step 5 — Resource Monitoring** (`ResourceMonitoringForm`) directly into the Dean's `College Validation & Escalation` workflow (`Dean → VPAA`), alongside Steps 1–3 (`College PAC Validation`, `Systemic Gap Escalation`, `CAPA Plan`).
+4. **6-Step Sequential Program CQI Cycle & Auto-Attached Cohort Tracking (`ProgramCqiKiosk` — `/workflow/program-cqi`):**
+   - Split Closing-the-Loop and APAR into discrete linear steps across all 6 stages:
+     1. **Program PLO Attainment Summary** (`PloSummaryForm` + inline `View Student Breakdown` modal)
+     2. **Year-Level Cohort Tracking** (`CohortTrackingForm`)
+     3. **PLO Gap Analysis** (`PloGapAnalysisForm`)
+     4. **CQI Action Plan & AI Recommendations** (`CqiActionPlanForm` + `AiRecommendationsForm`)
+     5. **Closing-the-Loop (CTL) Review** (`CtlForm`)
+     6. **Annual Program Report (APAR)** (`AparForm`)
+   - Updated backend [`AnnualProgramReportService.generate`](../../backend/src/v1/cqi/service.ts) and frontend [`AparForm`](../../frontend/components/forms/apar-form.tsx) to automatically detect an approved `cohort_tracking` submission (`approvedCohortTrackingId`) and mark `attachments.cohort_tracking = true` without requiring manual checkbox toggles.
+   - Added `hideWizardStepper` to [`FormLayoutEditor`](../../frontend/components/forms/form-layout-editor.tsx) so forms embedded inside a linear workflow step render without redundant nested wizard navigation bars.
+5. **Supporting Non-`F##` Title Coverage:** Preserved human-readable titles (`target_setting_matrix`, `assessment_budget`, `resource_monitoring`, `peer_observation`, `exhibition_feedback`, `action_taken`, `plo_management`) via `SUPPORTING_FORM_TITLES` (`lib/forms/layouts/index.ts`) and `titleForCode`.
+
+---
+
+## 2. Plain-English Form Modernization, Live Calculations & Upstream Consolidation (`apps/backend` + `apps/frontend`)
+
+1. **Plain-English Labels, Header Tooltips & Canonical PDF Preservation:**
+   - Added `tooltip?: string` to `Field` and `Column` (`lib/forms/layouts/types.ts`), rendered interactive header tooltips (`HelpCircleIcon`) inside `EditorTableBody`, and humanized cryptic shorthand (`R n₄+n₅`, `R N`, `R %`, `A n₄+n₅`, `A N`, `A %`, `% A+SA`, `SA (5)..SD (1)`, `GA1–GA6`, `P/V/M/G/CV`, `pp`, `I-P-D Stage`) across `manual/batch-{1,3,4,5,6}.ts` while preserving canonical `filedColumns` for PDF exports and cross-reference layout parity (`form-layouts-sync.test.ts`).
+   - Replaced the raw JSON input field in [`ExhibitionFeedbackForm`](../../frontend/components/forms/exhibition-feedback-form.tsx) with per-PLO `0–10` numeric inputs populated dynamically from `listPlos(programId)`.
+   - Converted empty manual editable tables to render `+ Add row` immediately (`EditorTable`) and set `addable: true` / `removable: true` on editable manual tables (`manual/batch-{3,4,5,6}.ts`).
+2. **Live Client-Side Row Calculations (`recomputeRowMetrics`):**
+   - Editing Likert count or Relevance/Attainment count cells in [`FormLayoutEditor`](../../frontend/components/forms/form-layout-editor.tsx) dynamically recomputes `Valid Ratings (N)`, `% Agree`, `% Disagree`, `Weighted Mean`, `Relevance %`, and `Attainment %` on every input change.
+3. **Completed-by Role, Approval, Frequency & Source Context Banners:**
+   - Created [`RoleFrequencyBanner`](../../frontend/components/forms/role-frequency-banner.tsx) and embedded it inside [`FormDocument`](../../frontend/components/forms/form-document.tsx) to surface **Completed by**, **Approval chain**, **Frequency**, and **Upstream Source** on every form screen.
+4. **Backend Upstream Pull Aggregators (`POST .../pull-upstream`):**
+   - Created pure aggregation logic in [`upstream-pull-compute.ts`](../../backend/src/v1/forms/upstream-pull-compute.ts) and database pull orchestration in [`upstream-pull.ts`](../../backend/src/v1/forms/upstream-pull.ts) (`POST /api/v1/forms/:id/pull-upstream`) supporting cross-program College PAC PEO consolidation (`college_pac_peo_summary` ← `pac_validation_record`), OJT batch consolidation (`ojt_satisfactory_summary` ← `ojt_supervisor_evaluation`), multi-section CLO consolidation (`multi_section_clo_consolidation` ← CAR / `clo_perception_survey` / `CloAttainment`), and exit interview tabulation (`exit_interview_tabulation` ← `student_exit_interview`).
+   - Added `/pull-upstream` endpoints and matching Next.js server actions (`server/actions/{forms,check,periodic}.ts`) for `clo_perception_survey` (`clo_achievement_survey` + direct `CloAttainment`), `student_exit_survey` (`student_exit_questionnaire`), `alumni_tracer` (`alumni_attainment_survey`), `employer_satisfaction_survey` (`employer_validation_survey`), and institution-wide `institutional_review` (updating `InstitutionalReviewInitSchema` to allow optional `programId` and consolidating `annual_program_report`, `closing_the_loop`, `systemic_gap_report`, `capa_plan`, and `CqiInstitutionalReportService` across programs).
+
+---
+
+## 3. Automated Verification Results (2026-12-05)
+
+| Verification Check | Scope | Result |
+|---|---|---|
+| `apps/backend`: `bun run test:unit` | All 34 unit test files including `upstream-pull.test.ts`, `signature-sync.test.ts`, & `form-layouts-sync.test.ts` (41 manual layouts) | **308 passed, 0 failed** (up from `305/305` baseline; 7,258 assertions) |
+| `apps/backend`: `bunx tsc --noEmit` | All backend TypeScript modules (excluding untracked root `probe.ts`) | **0 errors** |
+| `apps/frontend`: `bun test` | 15 frontend test suites (`coverage`, `form-layout-view`, `source-hydration`, `submission-pdf`, `navigation-kiosk`, `form-validation-signature`, `executive-oversight`, etc.) | **47 passed, 0 failed** (up from `36/36` baseline; 215 assertions) |
+| `apps/frontend`: `bunx oxlint` & `bunx oxfmt --check` | All modified/added frontend components, actions, helpers, and layout registries | **0 errors, 0 warnings** |
+| `apps/frontend`: `bunx tsc --noEmit` | All modified/added frontend files (excluding 4 pre-existing `components/ui/*` Ark-UI prop types) | **0 errors** |
+| `apps/frontend`: `bun run build` (`next build`) | Full Next.js 16 Turbopack production build | **Compiled cleanly (54/54 routes)** |
+| `apps/python-server`: `pytest -v` (post-defense suite + offline legacy verification) | `test_setup_automation.py`, `test_step2_analytics_enhancements.py`, `test_step3_template_generator.py` + `old_test/run_all.py` | **13 passed (post-defense), 50 passed (legacy)** |
+
+---
+
+# Post-Defense Revision Evidence — Step 6: Executive Oversight Hierarchy, Field Validation, Digital Signatures & CTL/Select Hardening (2026-12-05)
+
+## 1. Executive Oversight Layout (`AQAU`, `Dean`, & `VPAA`) & 3-Tier Visual Hierarchy (`apps/frontend`)
+
+1. **4-Card Executive KPI & Exception Strip ([`ExecutiveKpiStrip`](../../frontend/components/dashboard/executive-kpi-strip.tsx), [`executive-kpis.ts`](../../frontend/lib/dashboard/executive-kpis.ts)):**
+   - Added a unified 4-card exception-first bar (**Submission Compliance**, **Attainment Benchmark Status**, **CQI Loop Status**, and **Escalation & CAPA Alerts**) to [`AqauDashboard`](../../frontend/app/(app)/dashboard/aqau-dashboard.tsx), [`DeanDashboard`](../../frontend/app/(app)/dashboard/dean-dashboard.tsx), [`VpaaDashboard`](../../frontend/app/(app)/dashboard/vpaa-dashboard.tsx), [`InstitutionalReviewForm`](../../frontend/components/forms/institutional-review-form.tsx) (`F41`), [`CqiInstitutionalReportView`](../../frontend/components/reports/cqi-institutional-report.tsx), and [`CtlForm`](../../frontend/components/forms/ctl-form.tsx) (`F30`).
+   - Replaced clipped card heights with responsive `min-h-28` flex cards so attainment ratios and active CAPA alert counts always render cleanly.
+2. **Attached 3-Tab Oversight Workspace & Exception Screening ([`ExecutiveTabNav`](../../frontend/components/dashboard/executive-tab-nav.tsx), [`table-cell-helpers.tsx`](../../frontend/components/forms/table-cell-helpers.tsx)):**
+   - Reorganized stacked tables in `InstitutionalReviewForm` (`F41`) and `CqiInstitutionalReportView` into **3 CSS-kept-mounted segmented tabs** attached directly to the active workspace panel (**Program Compliance & Attainment**, **CQI Loops & CAPA Monitoring**, **Executive Decisions & Sign-Off**).
+   - Sorted non-compliant/flagged programs first in Tab 1 with an **`All` | `Needs Attention Only`** filter toggle, hid empty CAPA tables behind a clean `"No active systemic CAPA plans"` state in Tab 2, added compact status pills (`MET`, `NOT MET`, `OPEN`, `CLOSED`, `Yes`/`No`) across [`DataTable`](../../frontend/components/forms/form-layout.tsx) and [`EditorTableBody`](../../frontend/components/forms/form-layout-editor.tsx), and added slide-over `Sheet` drawers ([`TruncatedCellText`](../../frontend/components/forms/table-cell-helpers.tsx)) for long narrative cells.
+3. **Unified Filtering, Hydration Fix & Role Scope Hygiene:**
+   - Consolidated duplicate `Term` + `Program` selectors inside [`CqiInstitutionalReportView`](../../frontend/components/reports/cqi-institutional-report.tsx) into a single 4-control bar (`Academic Term`, `Program`, `Subject / Course`, `Instructor`) alongside `Refresh`, VPAA-only `Generate AI narrative`, and `Export PDF`.
+   - Hid stale section badges in [`AcademicContextStatus`](../../frontend/components/layout/academic-context-status.tsx) on institution-wide pages/roles (`AQAU`, `VPAA`) and program/college-scoped pages (`Program Chair`, `Dean`).
+   - Fixed the React nested-`<button>` hydration error in [`SelectTrigger`](../../frontend/components/ui/select.tsx) by rendering [`SelectClearTrigger`](../../frontend/components/ui/select.tsx) as a sibling inside `<ArkSelect.Control>` rather than nested inside `<ArkSelect.Trigger>`.
+
+---
+
+## 2. Form UX Separation, Field Validation, Digital Signatures & `F38`/`F30` Data Integrity (`apps/backend` + `apps/frontend`)
+
+1. **Reference Guide Separation, Preview Drawer & `F38` PEO Hydration:**
+   - Extracted static guide/formula sections (e.g., F38 `Section 2: Computation and Decision Guide`) out of editable wizard steps into a collapsed **View Manual Guide & Formulas** drawer, moved full document previews inside a collapsed **Preview Official Form Document** toggle in `FormLayoutEditor`, and stripped internal keys (`__manual`, `__digitalSignatures`, etc.) from unconsumed field renders.
+   - Extended [`CloToPloMapService.listEntities`](../../backend/src/v1/plan/service.ts) (`GET /api/v1/plan/clo-plo-map/entities`) to return `peos`, updated [`source-hydration.ts`](../../frontend/lib/forms/source-hydration.ts) to seed `F38` PEO tables from PEOs (with `PEO1–PEO5` fallback) instead of PLOs, and unlocked editable F38 consolidation/endorsement cells while keeping percentages live-computed.
+2. **Red Field-Level Validation, Auto-Scroll & Digital Signature Checkboxes:**
+   - Added [`validation.ts`](../../frontend/lib/forms/validation.ts) (`validateFormLayout`, `parseBackendValidationError`) wired through [`GenericManualForm`](../../frontend/components/forms/generic-manual-form.tsx), [`SubmissionStatusCard`](../../frontend/components/forms/submission-status-card.tsx), [`FormWorkflow`](../../frontend/components/forms/form-workflow.tsx), and [`FormLayoutEditor`](../../frontend/components/forms/form-layout-editor.tsx) for red highlights, inline messages, clickable top error summaries, and smooth step/field auto-scroll.
+   - Added [`signature-sync.ts`](../../backend/src/v1/forms/signature-sync.ts) and [`digital-signature.ts`](../../frontend/lib/forms/digital-signature.ts) so `SubmissionService.submit` and `decide` automatically stamp or return role-authenticated digital signatures in `formData.__digitalSignatures` & `signatures`, replacing paper `Signature: ________________` lines with digital checkbox cards across [`SignatureEditor`](../../frontend/components/forms/form-layout-editor.tsx), [`SignatureBlock`](../../frontend/components/forms/form-layout.tsx), and [`PdfSignatureBlock`](../../frontend/components/pdf/submission-pdf.tsx).
+3. **`Closing-the-Loop (F30)` Pre-Population & UUID Resolution:**
+   - Updated [`ClosingTheLoopService`](../../backend/src/v1/cqi/service.ts) and [`CtlForm`](../../frontend/components/forms/ctl-form.tsx) to pre-populate `gapFindingAndEvidence`, `interventionImplementedText`, `rootCauseCategory`, and `changePp` from `CqiEntry` records and display an actionable empty-state banner + `+ Add Row` manual logging when `0` F28 entries exist; resolved raw student/approver UUIDs to human-readable student numbers and user names across submission detail views.
+
+---
+
+## 3. Stakeholder & Critique-Resilient QA Verification Handoff (`QA-01`–`QA-05`)
+
+Added five behavioral, critique-resilient acceptance scenarios (**QA-01** through **QA-05**) to [`system-docs/post_defense_website_frontend_backend_checklist.md`](../../../system-docs/post_defense_website_frontend_backend_checklist.md) for teammate handoff (`Kim Ian A. Alconera`) and panel critique defense covering: `CLO6+` / extra exam flexibility (`QA-01`), `PLO99` rejection & cross-term `ComputationRun` F01 isolation (`QA-02`), red field validation & digital signature auditability (`QA-03`), `APAR` `Cohort Tracking` gate & `PLO3` weighted hand-check (`QA-04`), and `Dean` / `AQAU` / `VPAA` exception screening with VPAA-only AI generation (`QA-05`), alongside production-build verification (`bun run build && bun run start -p 3010`).

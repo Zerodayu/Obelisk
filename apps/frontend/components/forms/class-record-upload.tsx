@@ -15,7 +15,7 @@ import {
 	Sparkles,
 	X,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ContextRequired } from "@/components/forms/context-required";
 import { Button } from "@/components/ui/button";
@@ -184,7 +184,11 @@ function ReviewStat({
 	);
 }
 
-export function ClassRecordUpload() {
+export function ClassRecordUpload({
+	initialStep,
+}: {
+	initialStep?: 1 | 2 | 3;
+} = {}) {
 	const [items, setItems] = useState<FileUploadItem[]>([]);
 	// NOTE: the section lives in an atom so the approval-workflow strip above
 	// can bind its `clo_raw_data` draft to the same class section.
@@ -211,11 +215,14 @@ export function ClassRecordUpload() {
 	const preview = useAtomValue(ingestPreviewAtom);
 	const persistenceSummary = useAtomValue(persistenceSummaryAtom);
 	const selectedSection = useAtomValue(selectedClassSectionAtom);
-	const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(() =>
-		status === "review" || status === "saving" || status === "completed"
-			? 3
-			: 1,
+	const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(
+		() =>
+			initialStep ??
+			(status === "review" || status === "saving" || status === "completed"
+				? 3
+				: 1),
 	);
+	const prevStatusRef = useRef(status);
 
 	const setStartUpload = useSetAtom(startUploadAtom);
 	const setMarkProcessing = useSetAtom(markProcessingAtom);
@@ -276,9 +283,13 @@ export function ClassRecordUpload() {
 	}, [classSectionId]);
 
 	useEffect(() => {
-		if (status === "review" || status === "saving" || status === "completed") {
+		if (
+			prevStatusRef.current !== status &&
+			(status === "review" || status === "saving" || status === "completed")
+		) {
 			setWizardStep(3);
 		}
+		prevStatusRef.current = status;
 	}, [status]);
 
 	const handleFilesChange = useCallback((nextItems: FileUploadItem[]) => {

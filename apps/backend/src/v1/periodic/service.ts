@@ -12,6 +12,7 @@ import {
 	type UnitScope,
 	unitScopeForUser,
 } from "@lib/unit-scope";
+import { round2 } from "@lib/validators/attainment";
 import type {
 	AcquisitionStatus,
 	CqiImplementationStatus,
@@ -19,6 +20,12 @@ import type {
 	Prisma,
 } from "@prisma/generated/prisma/client";
 import { submissionService } from "@v1/forms/service";
+import {
+	aggregateAlumniSurveys,
+	aggregateEmployerSurveys,
+	asRecord,
+} from "@v1/forms/upstream-pull-compute";
+import { CqiInstitutionalReportService } from "@v1/reports/cqi-institutional.service";
 
 import type {
 	SaveAlumniTracer,
@@ -187,19 +194,22 @@ async function assertEditable(
 
 async function ensurePeriodicDraft(
 	code: PeriodicFormCode,
-	programId: string,
+	programId: string | null | undefined,
 	termId: string,
 	userId: string,
 ): Promise<{ id: string }> {
+	const resolvedProgramId = programId || null;
 	// NOTE: unit check before the reuse lookup — otherwise a scoped caller
 	// could adopt (and then be handed the id of) another unit's open draft.
-	await assertTargetInScope(await unitScopeForUser(userId), { programId });
+	await assertTargetInScope(await unitScopeForUser(userId), {
+		programId: resolvedProgramId,
+	});
 
 	const formTypeId = await ensurePeriodicFormType(code);
 	const existing = await prisma.formSubmission.findFirst({
 		where: {
 			formTypeId,
-			programId,
+			programId: resolvedProgramId,
 			termId,
 			status: { in: [...EDITABLE_STATUSES, "submitted", "approved"] },
 		},
@@ -209,10 +219,49 @@ async function ensurePeriodicDraft(
 	if (existing) return existing;
 
 	const created = await submissionService.create(
-		{ formTypeId, programId, termId, formData: {} },
+		{
+			formTypeId,
+			...(resolvedProgramId ? { programId: resolvedProgramId } : {}),
+			termId,
+			formData: {},
+		},
 		userId,
 	);
 	return { id: created.id };
+}
+
+async function fetchSubmittedOrApproved(
+	code: string,
+	programId: string | null,
+	termId: string,
+) {
+	const formType = await prisma.formType.findUnique({
+		where: { code },
+		select: { id: true },
+	});
+	if (!formType) return [];
+
+	const exact = await prisma.formSubmission.findMany({
+		where: {
+			formTypeId: formType.id,
+			termId,
+			...(programId ? { programId } : {}),
+			status: { in: ["submitted", "approved"] },
+		},
+		orderBy: { updatedAt: "desc" },
+		select: { id: true, formData: true, programId: true, status: true },
+	});
+	if (exact.length > 0) return exact;
+
+	return prisma.formSubmission.findMany({
+		where: {
+			formTypeId: formType.id,
+			...(programId ? { programId } : {}),
+			status: { in: ["submitted", "approved"] },
+		},
+		orderBy: { updatedAt: "desc" },
+		select: { id: true, formData: true, programId: true, status: true },
+	});
 }
 
 export async function listPeriodicSubmissions(
@@ -403,6 +452,55 @@ export class AlumniTracerService {
 		});
 		return this.get(submissionId);
 	}
+
+	async pullUpstream(submissionId: string, userId: string) {
+		await assertEditable(submissionId, "Alumni Tracer");
+		const submission = await prisma.formSubmission.findUnique({
+			where: { id: submissionId },
+			select: { id: true, programId: true, termId: true, formData: true },
+		});
+		if (!submission) throw new PeriodicSubmissionNotFoundError(submissionId);
+
+		const surveys = await fetchSubmittedOrApproved(
+			"alumni_attainment_survey",
+			submission.programId,
+			submission.termId,
+		);
+		const agg = aggregateAlumniSurveys(
+			surveys.map((s) => asRecord(s.formData)),
+		);
+		const existing = asRecord(submission.formData);
+		const existingHeader = asRecord(existing.header);
+		const targeted =
+			typeof existingHeader.totalGraduatesTargeted === "number"
+				? existingHeader.totalGraduatesTargeted
+				: 0;
+		const responseRatePct =
+			targeted > 0
+				? round2((agg.totalRespondents / targeted) * 100)
+				: existingHeader.responseRatePct;
+
+		await mergeFormData(submissionId, {
+			header: {
+				...existingHeader,
+				...(agg.targetGradBatches
+					? { targetGradBatches: agg.targetGradBatches }
+					: {}),
+				totalRespondents: agg.totalRespondents,
+				...(responseRatePct !== undefined ? { responseRatePct } : {}),
+			},
+			ploRows: agg.ploRows,
+			employmentIndicators: agg.employmentIndicators,
+		});
+		await periodicAudit(userId, "alumni_tracer.upstream_pulled", {
+			targetRecordId: submissionId,
+			sourceCount: surveys.length,
+		});
+		return {
+			sourceCount: surveys.length,
+			...(await this.get(submissionId)),
+		};
+	}
 }
 
 // --- F21 employer_satisfaction_survey -----------------------------------------
@@ -456,6 +554,54 @@ export class EmployerSurveyService {
 			targetRecordId: submissionId,
 		});
 		return this.get(submissionId);
+	}
+
+	async pullUpstream(submissionId: string, userId: string) {
+		await assertEditable(submissionId, "Employer Satisfaction Survey");
+		const submission = await prisma.formSubmission.findUnique({
+			where: { id: submissionId },
+			select: { id: true, programId: true, termId: true, formData: true },
+		});
+		if (!submission) throw new PeriodicSubmissionNotFoundError(submissionId);
+
+		const surveys = await fetchSubmittedOrApproved(
+			"employer_validation_survey",
+			submission.programId,
+			submission.termId,
+		);
+		const agg = aggregateEmployerSurveys(
+			surveys.map((s) => asRecord(s.formData)),
+		);
+		const existing = asRecord(submission.formData);
+		const existingHeader = asRecord(existing.header);
+		const surveyed =
+			typeof existingHeader.employerOrgsSurveyed === "number" &&
+			existingHeader.employerOrgsSurveyed > 0
+				? existingHeader.employerOrgsSurveyed
+				: agg.employerOrgsSurveyed;
+		const responseRatePct =
+			surveyed > 0
+				? round2((agg.totalResponses / surveyed) * 100)
+				: existingHeader.responseRatePct;
+
+		await mergeFormData(submissionId, {
+			header: {
+				...existingHeader,
+				employerOrgsSurveyed: surveyed,
+				totalResponses: agg.totalResponses,
+				...(responseRatePct !== undefined ? { responseRatePct } : {}),
+			},
+			employerProfiles: agg.employerProfiles,
+			ploRows: agg.ploRows,
+		});
+		await periodicAudit(userId, "employer_satisfaction_survey.upstream_pulled", {
+			targetRecordId: submissionId,
+			sourceCount: surveys.length,
+		});
+		return {
+			sourceCount: surveys.length,
+			...(await this.get(submissionId)),
+		};
 	}
 }
 
@@ -601,16 +747,39 @@ export class CapaPlanService {
 // --- F28 institutional_review ------------------------------------------------
 
 export class InstitutionalReviewService {
-	async init(programId: string, termId: string, userId: string) {
+	async init(
+		programId: string | null | undefined,
+		termId: string,
+		userId: string,
+	) {
 		const draft = await ensurePeriodicDraft(
 			INSTITUTIONAL_REVIEW_CODE,
 			programId,
 			termId,
 			userId,
 		);
+		// Auto-seed program reviews & CQI completions from institutional data when untouched
+		const existing = await prisma.formSubmission.findUnique({
+			where: { id: draft.id },
+			select: { status: true, formData: true },
+		});
+		const data = asRecord(existing?.formData);
+		const hasReviews =
+			Array.isArray(data.programReviews) && data.programReviews.length > 0;
+		const hasCqi =
+			Array.isArray(data.cqiCompletions) && data.cqiCompletions.length > 0;
+		if (
+			existing &&
+			EDITABLE_STATUSES.includes(
+				existing.status as (typeof EDITABLE_STATUSES)[number],
+			) &&
+			(!hasReviews || !hasCqi)
+		) {
+			await this.pullUpstream(draft.id, userId).catch(() => {});
+		}
 		await periodicAudit(userId, "institutional_review.initialized", {
 			targetRecordId: draft.id,
-			programId,
+			programId: programId ?? null,
 			termId,
 		});
 		return draft;
@@ -657,6 +826,158 @@ export class InstitutionalReviewService {
 			targetRecordId: submissionId,
 		});
 		return this.get(submissionId);
+	}
+
+	async pullUpstream(submissionId: string, userId: string) {
+		await assertEditable(submissionId, "Institutional Review");
+		const submission = await prisma.formSubmission.findUnique({
+			where: { id: submissionId },
+			select: { id: true, termId: true, formData: true },
+		});
+		if (!submission) throw new PeriodicSubmissionNotFoundError(submissionId);
+
+		const existingData = asRecord(submission.formData);
+		const existingNotes = new Map<string, string>();
+		for (const row of (existingData.programReviews as Array<Record<string, unknown>>) ??
+			[]) {
+			if (typeof row.programCode === "string" && typeof row.priorityNotes === "string") {
+				existingNotes.set(row.programCode, row.priorityNotes);
+			}
+		}
+
+		const report = await new CqiInstitutionalReportService()
+			.getReport(submission.termId)
+			.catch(() => null);
+
+		const programs = await prisma.program.findMany({
+			orderBy: { code: "asc" },
+			select: {
+				id: true,
+				code: true,
+				name: true,
+				department: { select: { name: true, code: true } },
+			},
+		});
+
+		const formTypes = await prisma.formType.findMany({
+			where: {
+				code: {
+					in: [
+						"annual_program_report",
+						"closing_the_loop",
+						"systemic_gap_report",
+						"capa_plan",
+					],
+				},
+			},
+			select: { id: true, code: true },
+		});
+		const typeIdByCode = new Map(formTypes.map((ft) => [ft.code, ft.id]));
+
+		const submissions =
+			formTypes.length > 0
+				? await prisma.formSubmission.findMany({
+						where: {
+							formTypeId: { in: formTypes.map((ft) => ft.id) },
+							status: { in: ["submitted", "approved"] },
+						},
+						select: {
+							programId: true,
+							formTypeId: true,
+							termId: true,
+							status: true,
+						},
+					})
+				: [];
+
+		const [ploAttainments, cqiEntries] = await Promise.all([
+			prisma.ploAttainment.findMany({
+				where: { termId: submission.termId },
+				select: { programId: true, attainedPct: true },
+			}),
+			prisma.cqiEntry.findMany({
+				select: {
+					status: true,
+					interventionImplemented: true,
+					cqiActionPlan: { select: { programId: true } },
+				},
+			}),
+		]);
+
+		const programReviews = programs.map((prog) => {
+			const progPlos = ploAttainments.filter((p) => p.programId === prog.id);
+			const overallPloAttainmentPct =
+				progPlos.length > 0
+					? round2(
+							progPlos.reduce((s, r) => s + Number(r.attainedPct), 0) /
+								progPlos.length,
+						)
+					: undefined;
+
+			const hasForm = (code: string) => {
+				const ftId = typeIdByCode.get(code);
+				if (!ftId) return false;
+				return submissions.some(
+					(s) => s.programId === prog.id && s.formTypeId === ftId,
+				);
+			};
+
+			const reportSummary = report?.programSummaries.find(
+				(s) => s.programCode === prog.code,
+			);
+			const atRiskSuffix =
+				reportSummary && reportSummary.atRiskCount > 0
+					? `${reportSummary.atRiskCount} at-risk`
+					: undefined;
+
+			return {
+				programCode: prog.code,
+				programName: prog.name,
+				...(overallPloAttainmentPct !== undefined
+					? { overallPloAttainmentPct }
+					: {}),
+				ctlSubmitted: hasForm("closing_the_loop"),
+				aparComplete: hasForm("annual_program_report"),
+				systemicGapReported: hasForm("systemic_gap_report"),
+				priorityNotes:
+					existingNotes.get(prog.code) ??
+					(hasForm("capa_plan")
+						? "Active CAPA plan on file"
+						: atRiskSuffix ?? ""),
+			};
+		});
+
+		const cqiCompletions = programs.map((prog) => {
+			const entries = cqiEntries.filter(
+				(e) => e.cqiActionPlan.programId === prog.id,
+			);
+			const totalPlanned = entries.length;
+			const completed = entries.filter(
+				(e) => e.interventionImplemented === "yes",
+			).length;
+			const completionRatePct =
+				totalPlanned > 0 ? round2((completed / totalPlanned) * 100) : undefined;
+			return {
+				programCode: prog.code,
+				programName: prog.name,
+				totalPlanned,
+				completed,
+				...(completionRatePct !== undefined ? { completionRatePct } : {}),
+			};
+		});
+
+		await mergeFormData(submissionId, {
+			programReviews,
+			cqiCompletions,
+		});
+		await periodicAudit(userId, "institutional_review.upstream_pulled", {
+			targetRecordId: submissionId,
+			programCount: programs.length,
+		});
+		return {
+			sourceCount: programs.length,
+			...(await this.get(submissionId)),
+		};
 	}
 }
 

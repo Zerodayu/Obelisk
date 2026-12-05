@@ -9,8 +9,16 @@ import {
 	type UnitScope,
 	unitScopeForUser,
 } from "@lib/unit-scope";
+import { MIN_ATTAINMENT_PCT, round2 } from "@lib/validators/attainment";
 import type { MidCycleStatus, Prisma } from "@prisma/generated/prisma/client";
 import { submissionService } from "@v1/forms/service";
+import {
+	aggregateLikertRows,
+	asArray,
+	asNum,
+	asRecord,
+	asStr,
+} from "@v1/forms/upstream-pull-compute";
 
 import type {
 	SaveCapstonePanelEvaluation,
@@ -518,6 +526,154 @@ export class CloPerceptionSurveyService {
 		});
 		return this.get(submissionId);
 	}
+
+	async pullUpstream(submissionId: string, userId: string) {
+		await assertEditable(submissionId, "CLO Perception Survey");
+		const submission = await prisma.formSubmission.findUnique({
+			where: { id: submissionId },
+			select: { id: true, programId: true, termId: true, formData: true },
+		});
+		if (!submission) throw new CheckSubmissionNotFoundError(submissionId);
+
+		const surveyType = await prisma.formType.findUnique({
+			where: { code: "clo_achievement_survey" },
+			select: { id: true },
+		});
+		const f15Exact =
+			surveyType && submission.programId
+				? await prisma.formSubmission.findMany({
+						where: {
+							formTypeId: surveyType.id,
+							programId: submission.programId,
+							termId: submission.termId,
+							status: { in: ["submitted", "approved"] },
+						},
+						select: { id: true, formData: true },
+					})
+				: [];
+		const f15s =
+			f15Exact.length > 0
+				? f15Exact
+				: surveyType && submission.programId
+					? await prisma.formSubmission.findMany({
+							where: {
+								formTypeId: surveyType.id,
+								programId: submission.programId,
+								status: { in: ["submitted", "approved"] },
+							},
+							select: { id: true, formData: true },
+						})
+					: [];
+
+		const existingData = asRecord(submission.formData);
+		const existingHeader = asRecord(existingData.header);
+		const targetCourseCode = asStr(existingHeader.courseCode);
+
+		const flatCloRows: Array<{
+			code: string;
+			statement?: string;
+			rating?: unknown;
+			rating5Count?: unknown;
+			rating4Count?: unknown;
+			rating3Count?: unknown;
+			rating2Count?: unknown;
+			rating1Count?: unknown;
+		}> = [];
+
+		for (const item of f15s) {
+			const data = asRecord(item.formData);
+			const h = asRecord(data.header);
+			if (
+				targetCourseCode &&
+				asStr(h.courseCode) &&
+				asStr(h.courseCode).toLowerCase() !== targetCourseCode.toLowerCase()
+			) {
+				continue;
+			}
+			for (const row of asArray(data.cloRows)) {
+				const code = asStr(row.cloCode);
+				if (!code) continue;
+				flatCloRows.push({
+					code,
+					statement: asStr(row.statement),
+					rating: row.rating,
+					rating5Count: row.rating5Count,
+					rating4Count: row.rating4Count,
+					rating3Count: row.rating3Count,
+					rating2Count: row.rating2Count,
+					rating1Count: row.rating1Count,
+				});
+			}
+		}
+
+		// Compute direct CLO attainment % for comparison in this program & term
+		const cloAttainments = submission.programId
+			? await prisma.cloAttainment.findMany({
+					where: {
+						classSection: {
+							termId: submission.termId,
+							course: {
+								programId: submission.programId,
+								...(targetCourseCode ? { code: targetCourseCode } : {}),
+							},
+						},
+					},
+					include: { clo: { select: { code: true } } },
+				})
+			: [];
+
+		const directByClo = new Map<string, { attained: number; total: number }>();
+		for (const ca of cloAttainments) {
+			const prev = directByClo.get(ca.clo.code) ?? { attained: 0, total: 0 };
+			prev.total += 1;
+			if (Number(ca.compositeScorePct) >= MIN_ATTAINMENT_PCT) {
+				prev.attained += 1;
+			}
+			directByClo.set(ca.clo.code, prev);
+		}
+
+		const cloRows = aggregateLikertRows(flatCloRows).map((r) => {
+			const direct = directByClo.get(r.code);
+			const directAttainmentPct =
+				direct && direct.total > 0
+					? round2((direct.attained / direct.total) * 100)
+					: undefined;
+			return {
+				cloCode: r.code,
+				statement: r.statement,
+				rating5Count: r.rating5Count,
+				rating4Count: r.rating4Count,
+				rating3Count: r.rating3Count,
+				rating2Count: r.rating2Count,
+				rating1Count: r.rating1Count,
+				...(directAttainmentPct !== undefined ? { directAttainmentPct } : {}),
+			};
+		});
+
+		const totalRespondents = f15s.length;
+		const enrolled = asNum(existingHeader.totalEnrolled);
+		const responseRatePct =
+			enrolled && enrolled > 0
+				? round2((totalRespondents / enrolled) * 100)
+				: existingHeader.responseRatePct;
+
+		await mergeFormData(submissionId, {
+			header: {
+				...existingHeader,
+				totalRespondents,
+				...(responseRatePct !== undefined ? { responseRatePct } : {}),
+			},
+			cloRows,
+		});
+		await checkAudit(userId, "clo_perception_survey.upstream_pulled", {
+			targetRecordId: submissionId,
+			sourceCount: f15s.length,
+		});
+		return {
+			sourceCount: f15s.length,
+			...(await this.get(submissionId)),
+		};
+	}
 }
 
 // --- F17 student_exit_survey --------------------------------------------------
@@ -579,6 +735,138 @@ export class StudentExitSurveyService {
 			targetRecordId: submissionId,
 		});
 		return this.get(submissionId);
+	}
+
+	async pullUpstream(submissionId: string, userId: string) {
+		await assertEditable(submissionId, "Student Exit Survey");
+		const submission = await prisma.formSubmission.findUnique({
+			where: { id: submissionId },
+			select: { id: true, programId: true, termId: true, formData: true },
+		});
+		if (!submission) throw new CheckSubmissionNotFoundError(submissionId);
+
+		const exitType = await prisma.formType.findUnique({
+			where: { code: "student_exit_questionnaire" },
+			select: { id: true },
+		});
+		const f19Exact =
+			exitType && submission.programId
+				? await prisma.formSubmission.findMany({
+						where: {
+							formTypeId: exitType.id,
+							programId: submission.programId,
+							termId: submission.termId,
+							status: { in: ["submitted", "approved"] },
+						},
+						select: { id: true, formData: true },
+					})
+				: [];
+		const f19s =
+			f19Exact.length > 0
+				? f19Exact
+				: exitType && submission.programId
+					? await prisma.formSubmission.findMany({
+							where: {
+								formTypeId: exitType.id,
+								programId: submission.programId,
+								status: { in: ["submitted", "approved"] },
+							},
+							select: { id: true, formData: true },
+						})
+					: [];
+
+		const yearCounts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+		const ploYearBuckets = new Map<
+			string,
+			{
+				ploCode: string;
+				description: string;
+				byYear: Record<number, number[]>;
+			}
+		>();
+
+		for (const item of f19s) {
+			const data = asRecord(item.formData);
+			const h = asRecord(data.header);
+			const yearMatch = asStr(h.yearLevel).match(/[1-4]/);
+			const yearLevel = yearMatch ? Number(yearMatch[0]) : 4;
+			if (yearLevel >= 1 && yearLevel <= 4) {
+				yearCounts[yearLevel as 1 | 2 | 3 | 4] += 1;
+			}
+			for (const row of asArray(data.ploRows)) {
+				const code = asStr(row.ploCode);
+				const r = asNum(row.rating);
+				if (!code || r === null) continue;
+				const bucket = ploYearBuckets.get(code) ?? {
+					ploCode: code,
+					description: asStr(row.statement),
+					byYear: { 1: [], 2: [], 3: [], 4: [] },
+				};
+				if (!bucket.description && asStr(row.statement)) {
+					bucket.description = asStr(row.statement);
+				}
+				if (yearLevel >= 1 && yearLevel <= 4) {
+					bucket.byYear[yearLevel]?.push(r);
+				}
+				ploYearBuckets.set(code, bucket);
+			}
+		}
+
+		const avg = (vals: number[] | undefined) =>
+			vals && vals.length > 0
+				? round2(vals.reduce((s, v) => s + v, 0) / vals.length)
+				: undefined;
+
+		const ploRows = [...ploYearBuckets.values()]
+			.sort((a, b) =>
+				a.ploCode.localeCompare(b.ploCode, undefined, { numeric: true }),
+			)
+			.map((b) => ({
+				ploCode: b.ploCode,
+				description: b.description,
+				...(avg(b.byYear[1]) !== undefined
+					? { y1AvgRating: avg(b.byYear[1]) }
+					: {}),
+				...(avg(b.byYear[2]) !== undefined
+					? { y2AvgRating: avg(b.byYear[2]) }
+					: {}),
+				...(avg(b.byYear[3]) !== undefined
+					? { y3AvgRating: avg(b.byYear[3]) }
+					: {}),
+				...(avg(b.byYear[4]) !== undefined
+					? { y4AvgRating: avg(b.byYear[4]) }
+					: {}),
+			}));
+
+		const existingData = asRecord(submission.formData);
+		const existingHeader = asRecord(existingData.header);
+		const totalRespondents = f19s.length;
+		const totalEnrolled = asNum(existingHeader.totalEnrolled);
+		const responseRatePct =
+			totalEnrolled && totalEnrolled > 0
+				? round2((totalRespondents / totalEnrolled) * 100)
+				: existingHeader.responseRatePct;
+
+		await mergeFormData(submissionId, {
+			header: {
+				...existingHeader,
+				totalRespondents,
+				year1Respondents: yearCounts[1],
+				year2Respondents: yearCounts[2],
+				year3Respondents: yearCounts[3],
+				year4Respondents: yearCounts[4],
+				...(responseRatePct !== undefined ? { responseRatePct } : {}),
+			},
+			ploRows,
+		});
+		await checkAudit(userId, "student_exit_survey.upstream_pulled", {
+			targetRecordId: submissionId,
+			sourceCount: f19s.length,
+		});
+		return {
+			sourceCount: f19s.length,
+			...(await this.get(submissionId)),
+		};
 	}
 }
 

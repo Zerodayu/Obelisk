@@ -9,12 +9,21 @@
  */
 
 /** How a stored value is displayed. Absent = raw value. */
-export type ValueFormat = "date" | "percent" | "yesNo" | "json" | "matrix";
+export type ValueFormat =
+	| "date"
+	| "percent"
+	| "integer"
+	| "decimal"
+	| "yesNo"
+	| "json"
+	| "matrix";
 
 export interface Field {
 	/** Dotted path into `formData` (`"part1.facultyName"`). */
 	key: string;
 	label: string;
+	/** Optional plain-English formula or instruction shown in header/field tooltip. */
+	tooltip?: string;
 	format?: ValueFormat;
 	/** Rendered after the value, e.g. `"%"`. */
 	suffix?: string;
@@ -29,6 +38,8 @@ export interface Field {
 export interface Column {
 	key: string;
 	label: string;
+	/** Optional plain-English explanation/formula tooltip shown on the column header. */
+	tooltip?: string;
 	format?: ValueFormat;
 	suffix?: string;
 	readOnly?: boolean;
