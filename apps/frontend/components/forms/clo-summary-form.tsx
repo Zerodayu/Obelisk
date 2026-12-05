@@ -111,6 +111,16 @@ export function CloSummaryForm() {
 			selectedSection?.faculty?.name ??
 			user?.name ??
 			"Faculty";
+		// NOTE: open the tab before any await — after one, browsers block it as a popup; opens PDF instead of downloading.
+		const tab = window.open("", "_blank");
+		if (!tab) {
+			toastError({
+				title: "Pop-up blocked",
+				description: "Allow pop-ups for this site to view the PDF.",
+				scope: "clo-mini-report",
+			});
+			return;
+		}
 		try {
 			const [{ pdf }, { CourseAttainmentMiniReport }] = await Promise.all([
 				import("@react-pdf/renderer"),
@@ -146,15 +156,15 @@ export function CloSummaryForm() {
 				/>,
 			).toBlob();
 			const url = URL.createObjectURL(blob);
-			const anchor = document.createElement("a");
-			anchor.href = url;
-			anchor.download = `${payload.course.code}_${payload.sectionCode}_CourseAttainment_MiniReport.pdf`;
-			document.body.appendChild(anchor);
-			anchor.click();
-			anchor.remove();
+			tab.location.href = url;
+			// NOTE: the new tab still needs the URL — revoke later, not immediately.
 			setTimeout(() => URL.revokeObjectURL(url), 60_000);
-			toast.create({ title: "Mini-report PDF exported", type: "success" });
+			toast.success({
+				title: "PDF opened",
+				description: "Course Attainment Mini-Report",
+			});
 		} catch (e) {
+			tab.close();
 			toastError({
 				title: "PDF export failed",
 				description:
