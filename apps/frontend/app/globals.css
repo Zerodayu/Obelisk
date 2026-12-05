@@ -18,7 +18,7 @@
 	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
 	--color-sidebar-primary: var(--sidebar-primary);
 	--color-sidebar-foreground: var(--sidebar-foreground);
-	--color-sidebar: var(--sidebar-background);
+	--color-sidebar: var(--sidebar);
 	--color-chart-5: var(--chart-5);
 	--color-chart-4: var(--chart-4);
 	--color-chart-3: var(--chart-3);
@@ -78,49 +78,52 @@
 	}
 }
 
-:root {
-	--background: #f8fafc;
-	--foreground: #0f172a;
-	--card: #ffffff;
-	--card-foreground: #0f172a;
-	--popover: #ffffff;
-	--popover-foreground: #0f172a;
-	--primary: #1e3a8a;
-	--primary-foreground: #ffffff;
-	--secondary: #f1f5f9;
-	--secondary-foreground: #0f172a;
-	--muted: #f1f5f9;
-	--muted-foreground: #475569;
-	--accent: #eff6ff;
-	--accent-foreground: #1e3a8a;
-	--border: #e2e8f0;
-	--input: #cbd5e1;
-	--ring: #1d4ed8;
-	--chart-1: #1d4ed8;
-	--chart-2: #1e3a8a;
-	--chart-3: #0284c7;
-	--chart-4: #d97706;
-	--chart-5: #059669;
-	--radius: 0.75rem;
-	--sidebar: #ffffff;
-	--sidebar-foreground: #0f172a;
-	--sidebar-primary: #1e3a8a;
-	--sidebar-primary-foreground: #ffffff;
-	--sidebar-accent: #eff6ff;
-	--sidebar-accent-foreground: #1e3a8a;
-	--sidebar-border: #e2e8f0;
-	--sidebar-ring: #1d4ed8;
+/* NOTE: custom theme tokens */
 
-	--destructive: #dc2626;
-	--destructive-foreground: #b91c1c;
-	--info: #1d4ed8;
-	--info-foreground: #1e40af;
-	--success: #059669;
-	--success-foreground: #047857;
-	--warning: #d97706;
-	--warning-foreground: #b45309;
-	--invert: #0f172a;
-	--invert-foreground: #f8fafc;
+:root {
+	--radius: 0.625rem;
+	--background: oklch(1 0 0);
+	--foreground: oklch(0.145 0 0);
+	--card: oklch(1 0 0);
+	--card-foreground: oklch(0.145 0 0);
+	--popover: oklch(1 0 0);
+	--popover-foreground: oklch(0.145 0 0);
+	--primary: oklch(0.518 0.253 323.949);
+	--primary-foreground: oklch(0.977 0.017 320.058);
+	--secondary: oklch(0.967 0.001 286.375);
+	--secondary-foreground: oklch(0.21 0.006 285.885);
+	--muted: oklch(0.97 0 0);
+	--muted-foreground: oklch(0.556 0 0);
+	--accent: oklch(0.97 0 0);
+	--accent-foreground: oklch(0.205 0 0);
+	--destructive: oklch(0.577 0.245 27.325);
+	/* NOTE: not in user theme; keep existing */
+	--destructive-foreground: var(--color-red-700);
+	--info: var(--color-blue-500);
+	--info-foreground: var(--color-blue-700);
+	--success: var(--color-emerald-500);
+	--success-foreground: var(--color-emerald-700);
+	--warning: var(--color-amber-500);
+	--warning-foreground: var(--color-amber-700);
+	--border: oklch(0.922 0 0);
+	--input: oklch(0.922 0 0);
+	--ring: oklch(0.708 0 0);
+	--chart-1: oklch(0.833 0.145 321.434);
+	--chart-2: oklch(0.667 0.295 322.15);
+	--chart-3: oklch(0.591 0.293 322.896);
+	--chart-4: oklch(0.518 0.253 323.949);
+	--chart-5: oklch(0.452 0.211 324.591);
+	--sidebar: oklch(0.985 0 0);
+	--sidebar-foreground: oklch(0.145 0 0);
+	--sidebar-primary: oklch(0.591 0.293 322.896);
+	--sidebar-primary-foreground: oklch(0.977 0.017 320.058);
+	--sidebar-accent: oklch(0.97 0 0);
+	--sidebar-accent-foreground: oklch(0.205 0 0);
+	--sidebar-border: oklch(0.922 0 0);
+	--sidebar-ring: oklch(0.708 0 0);
+	/* NOTE: not in user theme; kept for reui badge invert */
+	--invert: oklch(0.145 0 0);
+	--invert-foreground: oklch(0.985 0 0);
 }
 
 .dark {
@@ -130,41 +133,42 @@
 	--card-foreground: oklch(0.985 0 0);
 	--popover: oklch(0.205 0 0);
 	--popover-foreground: oklch(0.985 0 0);
-	--primary: oklch(0.922 0 0);
-	--primary-foreground: oklch(0.205 0 0);
-	--secondary: oklch(0.269 0 0);
+	--primary: oklch(0.452 0.211 324.591);
+	--primary-foreground: oklch(0.977 0.017 320.058);
+	--secondary: oklch(0.274 0.006 286.033);
 	--secondary-foreground: oklch(0.985 0 0);
 	--muted: oklch(0.269 0 0);
 	--muted-foreground: oklch(0.708 0 0);
 	--accent: oklch(0.269 0 0);
 	--accent-foreground: oklch(0.985 0 0);
+	--destructive: oklch(0.704 0.191 22.216);
+	/* NOTE: not in user theme; keep existing */
+	--destructive-foreground: var(--color-red-400);
+	--info: var(--color-blue-500);
+	--info-foreground: var(--color-blue-400);
+	--success: var(--color-emerald-500);
+	--success-foreground: var(--color-emerald-400);
+	--warning: var(--color-amber-500);
+	--warning-foreground: var(--color-amber-400);
 	--border: oklch(1 0 0 / 10%);
 	--input: oklch(1 0 0 / 15%);
 	--ring: oklch(0.556 0 0);
-	--chart-1: oklch(0.87 0 0);
-	--chart-2: oklch(0.556 0 0);
-	--chart-3: oklch(0.439 0 0);
-	--chart-4: oklch(0.371 0 0);
-	--chart-5: oklch(0.269 0 0);
+	--chart-1: oklch(0.833 0.145 321.434);
+	--chart-2: oklch(0.667 0.295 322.15);
+	--chart-3: oklch(0.591 0.293 322.896);
+	--chart-4: oklch(0.518 0.253 323.949);
+	--chart-5: oklch(0.452 0.211 324.591);
 	--sidebar: oklch(0.205 0 0);
 	--sidebar-foreground: oklch(0.985 0 0);
-	--sidebar-primary: oklch(0.488 0.243 264.376);
-	--sidebar-primary-foreground: oklch(0.985 0 0);
+	--sidebar-primary: oklch(0.667 0.295 322.15);
+	--sidebar-primary-foreground: oklch(0.977 0.017 320.058);
 	--sidebar-accent: oklch(0.269 0 0);
 	--sidebar-accent-foreground: oklch(0.985 0 0);
 	--sidebar-border: oklch(1 0 0 / 10%);
 	--sidebar-ring: oklch(0.556 0 0);
-
-	--destructive: oklch(0.838 0.089 26.8);
-	--destructive-foreground: oklch(0.328 0.134 27.3);
-	--info: var(--color-blue-500);
-	--info-foreground: var(--color-blue-700);
-	--success: var(--color-emerald-500);
-	--success-foreground: var(--color-emerald-700);
-	--warning: var(--color-amber-500);
-	--warning-foreground: var(--color-amber-700);
-	--invert: var(--color-zinc-700);
-	--invert-foreground: var(--color-zinc-50);
+	/* NOTE: not in user theme; kept for reui badge invert */
+	--invert: oklch(0.985 0 0);
+	--invert-foreground: oklch(0.145 0 0);
 }
 
 @layer base {
