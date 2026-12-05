@@ -180,179 +180,177 @@ export function KioskShell({
 	const isLocked = activeStep?.status === "locked";
 
 	return (
-		<div className="bg/70 min-h-full">
-			<div className="mx-auto w-full max-w-5xl space-y-6 px-6 py-6">
-				{/* Top Workflow Header */}
-				<div className="flex flex-wrap items-start justify-between gap-4">
-					<div className="space-y-1">
-						<h2 className="text-foreground text-2xl font-semibold tracking-tight">
-							{title}
-						</h2>
-						<p className="text-muted-foreground text-sm">{description}</p>
-					</div>
-					{headerAction}
+		<div className="mx-auto w-full space-y-6 p-6">
+			{/* Top Workflow Header */}
+			<div className="flex flex-wrap items-start justify-between gap-4">
+				<div className="space-y-1">
+					<h2 className="text-foreground text-2xl font-semibold tracking-tight">
+						{title}
+					</h2>
+					<p className="text-muted-foreground text-sm">{description}</p>
 				</div>
+				{headerAction}
+			</div>
 
-				{/* Persistent Academic Context */}
-				<AcademicContextPicker hideSectionSelector={hideSectionSelector} />
+			{/* Persistent Academic Context */}
+			<AcademicContextPicker hideSectionSelector={hideSectionSelector} />
 
-				{/* Horizontal Linear Stepper */}
-				<nav
-					aria-label={`${title} steps`}
-					className="bg-card rounded-xl border p-3 shadow-xs"
-				>
-					<ol className={`grid gap-2 ${gridColsClass}`}>
-						{steps.map((step, index) => {
-							const isActive = step.id === activeStep?.id;
-							const stepLocked = step.status === "locked";
-							const isDone = step.status === "completed";
-							const isAttention = step.status === "attention";
-							const badgeText =
-								step.statusLabel ??
-								(isDone
-									? "Ready"
-									: stepLocked
-										? "Locked"
-										: isAttention
-											? "Action Needed"
-											: "Available");
+			{/* Horizontal Linear Stepper */}
+			<nav
+				aria-label={`${title} steps`}
+				className="bg-card rounded-xl border p-3 shadow-xs"
+			>
+				<ol className={`grid gap-2 ${gridColsClass}`}>
+					{steps.map((step, index) => {
+						const isActive = step.id === activeStep?.id;
+						const stepLocked = step.status === "locked";
+						const isDone = step.status === "completed";
+						const isAttention = step.status === "attention";
+						const badgeText =
+							step.statusLabel ??
+							(isDone
+								? "Ready"
+								: stepLocked
+									? "Locked"
+									: isAttention
+										? "Action Needed"
+										: "Available");
 
-							return (
-								<li key={step.id}>
-									<button
-										type="button"
-										onClick={() => onStepChange(step.id)}
-										aria-current={isActive ? "step" : undefined}
-										className={`flex h-full w-full flex-col justify-between gap-2 rounded-lg border p-3 text-left transition-colors ${
-											isActive
-												? "border-primary bg-primary/5 ring-primary/20 ring-1"
-												: stepLocked
-													? "border-border bg-muted/40 text-muted-foreground hover:bg-muted/70"
-													: "border-border bg-background hover:bg-muted/50"
-										}`}
-									>
-										<div className="flex w-full items-center justify-between gap-2">
-											<span
-												className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-													isDone
-														? "bg-emerald-600 text-white"
-														: isAttention
-															? "bg-amber-500 text-white"
-															: isActive
-																? "bg-primary text-primary-foreground"
-																: "bg-muted text-muted-foreground"
-												}`}
-											>
-												{isDone ? (
-													<CheckIcon className="size-3.5" />
-												) : stepLocked ? (
-													<LockIcon className="size-3" />
-												) : isAttention ? (
-													<AlertTriangleIcon className="size-3.5" />
-												) : (
-													index + 1
-												)}
-											</span>
-											<Badge
-												size="sm"
-												variant={statusBadgeVariant(step.status)}
-												radius="full"
-											>
-												{badgeText}
-											</Badge>
-										</div>
-										<div>
-											<p className="text-foreground text-sm leading-snug font-semibold">
-												{step.title}
-											</p>
-											<p className="text-muted-foreground mt-0.5 text-xs leading-snug">
-												{step.subtitle}
-											</p>
-										</div>
-									</button>
-								</li>
-							);
-						})}
-					</ol>
-				</nav>
-
-				{/* Prerequisite Gate Card (when active step is locked) */}
-				{isLocked ? (
-					<section className="bg-card space-y-4 rounded-xl border p-6 shadow-xs">
-						<div className="flex items-start gap-3">
-							<span className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-full border">
-								<LockIcon className="size-5" />
-							</span>
-							<div className="space-y-1">
-								<div className="flex flex-wrap items-center gap-2">
-									<h3 className="text-foreground text-base font-semibold">
-										{activeStep.title} is locked
-									</h3>
-									<Badge variant="secondary" size="sm">
-										{activeStep.statusLabel ?? "Prerequisite required"}
-									</Badge>
-								</div>
-								<p className="text-muted-foreground text-sm">
-									{activeStep.lockReason ??
-										"Complete the prerequisite step before opening this stage."}
-								</p>
-							</div>
-						</div>
-						{activeStep.unlockStepId ? (
-							<div>
-								<Button
+						return (
+							<li key={step.id}>
+								<button
 									type="button"
-									onClick={() => onStepChange(activeStep.unlockStepId!)}
+									onClick={() => onStepChange(step.id)}
+									aria-current={isActive ? "step" : undefined}
+									className={`flex h-full w-full flex-col justify-between gap-2 rounded-lg border p-3 text-left transition-colors ${
+										isActive
+											? "border-primary bg-primary/5 ring-primary/20 ring-1"
+											: stepLocked
+												? "border-border bg-muted/40 text-muted-foreground hover:bg-muted/70"
+												: "border-border bg-background hover:bg-muted/50"
+									}`}
 								>
-									Go to Prerequisite Step
-									<ArrowRightIcon className="ml-1.5 size-4" />
-								</Button>
+									<div className="flex w-full items-center justify-between gap-2">
+										<span
+											className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+												isDone
+													? "bg-emerald-600 text-white"
+													: isAttention
+														? "bg-amber-500 text-white"
+														: isActive
+															? "bg-primary text-primary-foreground"
+															: "bg-muted text-muted-foreground"
+											}`}
+										>
+											{isDone ? (
+												<CheckIcon className="size-3.5" />
+											) : stepLocked ? (
+												<LockIcon className="size-3" />
+											) : isAttention ? (
+												<AlertTriangleIcon className="size-3.5" />
+											) : (
+												index + 1
+											)}
+										</span>
+										<Badge
+											size="sm"
+											variant={statusBadgeVariant(step.status)}
+											radius="full"
+										>
+											{badgeText}
+										</Badge>
+									</div>
+									<div>
+										<p className="text-foreground text-sm leading-snug font-semibold">
+											{step.title}
+										</p>
+										<p className="text-muted-foreground mt-0.5 text-xs leading-snug">
+											{step.subtitle}
+										</p>
+									</div>
+								</button>
+							</li>
+						);
+					})}
+				</ol>
+			</nav>
+
+			{/* Prerequisite Gate Card (when active step is locked) */}
+			{isLocked ? (
+				<section className="bg-card space-y-4 rounded-xl border p-6 shadow-xs">
+					<div className="flex items-start gap-3">
+						<span className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-full border">
+							<LockIcon className="size-5" />
+						</span>
+						<div className="space-y-1">
+							<div className="flex flex-wrap items-center gap-2">
+								<h3 className="text-foreground text-base font-semibold">
+									{activeStep.title} is locked
+								</h3>
+								<Badge variant="secondary" size="sm">
+									{activeStep.statusLabel ?? "Prerequisite required"}
+								</Badge>
 							</div>
-						) : null}
-					</section>
-				) : null}
-
-				{/* Keep visited step children mounted so step transitions take 0ms */}
-				<div className={isLocked ? "hidden" : "space-y-4"}>{children}</div>
-
-				{/* Linear Prev / Next Controls */}
-				<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-					<div>
-						{prevStep ? (
+							<p className="text-muted-foreground text-sm">
+								{activeStep.lockReason ??
+									"Complete the prerequisite step before opening this stage."}
+							</p>
+						</div>
+					</div>
+					{activeStep.unlockStepId ? (
+						<div>
 							<Button
 								type="button"
-								variant="outline"
-								onClick={() => onStepChange(prevStep.id)}
+								onClick={() => onStepChange(activeStep.unlockStepId!)}
 							>
-								<ChevronLeftIcon className="mr-1.5 size-4" />
-								Previous: {prevStep.title}
+								Go to Prerequisite Step
+								<ArrowRightIcon className="ml-1.5 size-4" />
 							</Button>
-						) : null}
-					</div>
-					<div>
-						{nextStep ? (
-							<Button type="button" onClick={() => onStepChange(nextStep.id)}>
-								Continue to Next Step
-								<ChevronRightIcon className="ml-1.5 size-4" />
-							</Button>
-						) : null}
-					</div>
-				</div>
+						</div>
+					) : null}
+				</section>
+			) : null}
 
-				{/* Collapsed-by-default Specialized Evidence & Surveys Drawer */}
-				{evidenceGroups && evidenceGroups.length > 0 ? (
-					<SpecializedEvidenceDrawer
-						title={evidenceTitle ?? "Specialized Evidence & Surveys"}
-						description={
-							evidenceDescription ??
-							"Optional, periodic, or program-elective compliance forms."
-						}
-						groups={evidenceGroups}
-						programId={programId}
-						termId={termId}
-					/>
-				) : null}
+			{/* Keep visited step children mounted so step transitions take 0ms */}
+			<div className={isLocked ? "hidden" : "space-y-4"}>{children}</div>
+
+			{/* Linear Prev / Next Controls */}
+			<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+				<div>
+					{prevStep ? (
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => onStepChange(prevStep.id)}
+						>
+							<ChevronLeftIcon className="mr-1.5 size-4" />
+							Previous: {prevStep.title}
+						</Button>
+					) : null}
+				</div>
+				<div>
+					{nextStep ? (
+						<Button type="button" onClick={() => onStepChange(nextStep.id)}>
+							Continue to Next Step
+							<ChevronRightIcon className="ml-1.5 size-4" />
+						</Button>
+					) : null}
+				</div>
 			</div>
+
+			{/* Collapsed-by-default Specialized Evidence & Surveys Drawer */}
+			{evidenceGroups && evidenceGroups.length > 0 ? (
+				<SpecializedEvidenceDrawer
+					title={evidenceTitle ?? "Specialized Evidence & Surveys"}
+					description={
+						evidenceDescription ??
+						"Optional, periodic, or program-elective compliance forms."
+					}
+					groups={evidenceGroups}
+					programId={programId}
+					termId={termId}
+				/>
+			) : null}
 		</div>
 	);
 }
