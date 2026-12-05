@@ -692,7 +692,7 @@ export function SignatureBlock({
 						{slot.designationKey ? (
 							<p>Designation: {value(slot.designationKey)}</p>
 						) : null}
-						<div className="flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs">
+						<div className="flex items-start gap-2 rounded-md border border-slate-200 bg-background px-2.5 py-2 text-xs">
 							<Checkbox
 								aria-label={`${slot.role} digital sign-off`}
 								checked={sig.signed}
@@ -753,7 +753,7 @@ function LayoutBlocksView({
 					if (useSummaryGrid) {
 						return (
 							<dl
-								className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2 lg:grid-cols-3"
+								className="grid gap-4 rounded-xl border border-slate-200 bg-background p-4 sm:grid-cols-2 lg:grid-cols-3"
 								key={`fields-${index}`}
 							>
 								{block.fields.map((field) => (

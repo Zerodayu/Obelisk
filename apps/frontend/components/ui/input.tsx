@@ -23,7 +23,7 @@ export const inputVariants = tv({
     "data-invalid:border-destructive data-invalid:text-destructive data-invalid:ring-[3px] data-invalid:ring-destructive/24",
     "dark:aria-invalid:border-destructive-foreground dark:aria-invalid:text-destructive-foreground dark:aria-invalid:ring-destructive-foreground/40",
     "dark:data-invalid:border-destructive-foreground dark:data-invalid:text-destructive-foreground dark:data-invalid:ring-destructive-foreground/40",
-    "disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-64",
+    "disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-background disabled:opacity-64",
     "motion-reduce:transition-none!",
   ],
   variants: {

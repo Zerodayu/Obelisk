@@ -41,7 +41,7 @@ export function DashboardShell({
 	children?: React.ReactNode;
 }) {
 	return (
-		<div className="min-h-full space-y-6 bg-slate-50/70 px-4 py-6 lg:px-6">
+		<div className="bg-background min-h-full space-y-6 px-4 py-6 lg:px-6">
 			<div className="flex flex-wrap items-center justify-between gap-4">
 				<div className="space-y-1">
 					<div className="flex flex-wrap items-center gap-2">
@@ -92,7 +92,7 @@ export function DashboardShell({
 /** Placeholder block explaining that data is server-wired but not yet available. */
 export function PendingSection({ label }: { label: string }) {
 	return (
-		<section className="bg-muted/40 rounded-xl border border-dashed p-8 text-center">
+		<section className="bg/40 rounded-xl border border-dashed p-8 text-center">
 			<p className="text-sm font-medium">{label}</p>
 			<p className="text-muted-foreground mt-1 text-xs">
 				Wired to the backend API client; renders once the rollup endpoint lands.

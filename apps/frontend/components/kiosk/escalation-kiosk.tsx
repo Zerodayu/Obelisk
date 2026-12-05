@@ -257,7 +257,7 @@ export function EscalationKiosk() {
 						</Badge>
 					</div>
 
-					<div className="flex items-start gap-3 rounded-lg border bg-slate-50 p-3.5 text-xs text-slate-700">
+					<div className="flex items-start gap-3 rounded-lg border bg-background p-3.5 text-xs text-slate-700">
 						<ShieldAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
 						<div className="space-y-0.5">
 							<p className="font-semibold text-slate-900">

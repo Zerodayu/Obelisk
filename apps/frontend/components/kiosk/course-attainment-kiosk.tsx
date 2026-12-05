@@ -404,7 +404,6 @@ export function CourseAttainmentKiosk() {
 				<Button
 					type="button"
 					variant="outline"
-					size="sm"
 					disabled={checking}
 					onClick={() => void checkPrerequisites(true)}
 				>

@@ -31,7 +31,7 @@ export function ExecutiveTabNav({
 	return (
 		<div
 			aria-label="Oversight view sections"
-			className="flex flex-wrap gap-1.5 rounded-t-xl border border-b-0 border-slate-200 bg-slate-50/80 px-3 pt-2.5"
+			className="border-border bg-muted/50 flex flex-wrap gap-1.5 rounded-t-xl border border-b-0 px-3 pt-2.5"
 			role="tablist"
 		>
 			{tabs.map((tab) => {
@@ -41,8 +41,8 @@ export function ExecutiveTabNav({
 						aria-selected={active}
 						className={`-mb-px inline-flex items-center gap-2 rounded-t-lg border px-4 py-2.5 text-xs font-medium transition-colors ${
 							active
-								? "border-slate-200 border-b-white bg-white text-slate-900 shadow-xs"
-								: "border-transparent bg-transparent text-slate-600 hover:bg-white/60 hover:text-slate-900"
+								? "border-border border-b-card bg-card text-foreground shadow-xs"
+								: "text-muted-foreground hover:bg-card/50 hover:text-foreground border-transparent bg-transparent"
 						}`}
 						key={tab.id}
 						onClick={() => onTabChange(tab.id)}

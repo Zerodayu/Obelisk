@@ -695,7 +695,7 @@ export function ClassRecordUpload({
 				{/* 3-Step Horizontal Stepper */}
 				<nav
 					aria-label="Class record upload steps"
-					className="border-b border-slate-200 bg-slate-50/70 px-6 py-4"
+					className="border-b border-slate-200 bg-background px-6 py-4"
 				>
 					<ol className="flex flex-wrap items-center gap-2">
 						{wizardSteps.map((step, index) => {
@@ -713,7 +713,7 @@ export function ClassRecordUpload({
 												? "border-primary bg-primary text-primary-foreground shadow-xs"
 												: isDone
 													? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-													: "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+													: "border-slate-200 bg-white text-slate-600 hover:bg-background"
 										}`}
 									>
 										<span
@@ -722,7 +722,7 @@ export function ClassRecordUpload({
 													? "bg-white/20 text-white"
 													: isDone
 														? "bg-emerald-600 text-white"
-														: "bg-slate-200 text-slate-700"
+														: "bg-background text-slate-700"
 											}`}
 										>
 											{isDone ? <CheckIcon className="size-3" /> : step.id}
@@ -732,7 +732,7 @@ export function ClassRecordUpload({
 									{index < wizardSteps.length - 1 ? (
 										<span
 											aria-hidden="true"
-											className="hidden h-px w-6 bg-slate-200 sm:inline-block"
+											className="hidden h-px w-6 bg-background sm:inline-block"
 										/>
 									) : null}
 								</li>
@@ -757,7 +757,7 @@ export function ClassRecordUpload({
 							</div>
 
 							{selectedSection ? (
-								<dl className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4 sm:grid-cols-2 lg:grid-cols-4">
+								<dl className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-background p-4 sm:grid-cols-2 lg:grid-cols-4">
 									<div>
 										<dt className="text-xs font-medium tracking-wide text-slate-500 uppercase">
 											Course
@@ -795,7 +795,7 @@ export function ClassRecordUpload({
 								</dl>
 							) : null}
 
-							<div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/40 p-5">
+							<div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-background p-5">
 								<div className="flex items-start gap-3">
 									<div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
 										<FileSpreadsheet className="size-5" />
@@ -870,7 +870,7 @@ export function ClassRecordUpload({
 								onRemove={handleResetFile}
 								classNames={{
 									dropzone:
-										"border-2 border-dashed border-slate-300 bg-slate-50/70 hover:border-primary/60 hover:bg-primary/5 rounded-xl p-8 transition-colors",
+										"border-2 border-dashed border-slate-300 bg-background hover:border-primary/60 hover:bg-primary/5 rounded-xl p-8 transition-colors",
 								}}
 							/>
 
@@ -1000,7 +1000,7 @@ export function ClassRecordUpload({
 									{autoPreviewData.setup_clos.length > 0 && (
 										<div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
 											<table className="w-full text-left text-xs">
-												<thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+												<thead className="border-b border-slate-200 bg-background text-slate-600">
 													<tr>
 														<th className="px-3 py-2 font-medium">CLO</th>
 														<th className="px-3 py-2 font-medium">Statement</th>
@@ -1254,7 +1254,7 @@ export function ClassRecordUpload({
 									</div>
 								</div>
 							) : status === "review" && preview ? (
-								<div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/40 p-5 text-sm">
+								<div className="space-y-4 rounded-xl border border-slate-200 bg-background p-5 text-sm">
 									<div className="space-y-1">
 										<p className="flex items-center gap-2 font-semibold text-slate-900">
 											<CheckCircle2 className="text-success size-5" />
@@ -1388,7 +1388,7 @@ export function ClassRecordUpload({
 									</div>
 								</div>
 							) : isWorking ? (
-								<div className="flex flex-col items-center gap-4 rounded-xl border border-slate-200 bg-slate-50/40 py-10">
+								<div className="flex flex-col items-center gap-4 rounded-xl border border-slate-200 bg-background py-10">
 									<Field className="w-full max-w-sm">
 										<Progress
 											indeterminate
@@ -1400,7 +1400,7 @@ export function ClassRecordUpload({
 									</Field>
 								</div>
 							) : (
-								<div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/50 px-6 py-10 text-center">
+								<div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 bg-background px-6 py-10 text-center">
 									<FileSpreadsheet className="size-8 text-slate-400" />
 									<div className="space-y-1">
 										<p className="text-sm font-semibold text-slate-900">

@@ -88,7 +88,7 @@ export function RoleFrequencyBanner({ code }: { code: string }) {
 	const source = SOURCE_BY_CODE[code];
 
 	return (
-		<div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs">
+		<div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-slate-200 bg-background px-3.5 py-2 text-xs">
 			<span className="inline-flex items-center gap-1.5">
 				<UserCheckIcon className="size-3.5 text-slate-500" />
 				<strong className="font-medium text-slate-700">

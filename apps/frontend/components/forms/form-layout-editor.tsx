@@ -357,7 +357,7 @@ function SignatureEditor({
 								value={String(getPath(data, slot.designationKey) ?? "")}
 							/>
 						) : null}
-						<div className="flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50/80 px-2.5 py-2 text-xs">
+						<div className="flex items-start gap-2 rounded-md border border-slate-200 bg-background px-2.5 py-2 text-xs">
 							<Checkbox
 								aria-label={`${slot.role} digital sign-off`}
 								checked={sigStatus.signed}
@@ -1032,7 +1032,7 @@ function EditorBlocks({
 					if (useSummaryGrid) {
 						return (
 							<dl
-								className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2 lg:grid-cols-3"
+								className="grid gap-4 rounded-xl border border-slate-200 bg-background p-4 sm:grid-cols-2 lg:grid-cols-3"
 								key={`fields-${index}`}
 							>
 								{block.fields.map((field) => (
@@ -1274,9 +1274,9 @@ export function FormLayoutEditor({
 						</p>
 					</div>
 					{reviewStepContent}
-					<div className="rounded-lg border border-slate-200 bg-slate-50/50">
+					<div className="rounded-lg border border-slate-200 bg-background">
 						<button
-							className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-100/70"
+							className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-slate-700 hover:bg-background"
 							onClick={() => setPreviewOpen((prev) => !prev)}
 							type="button"
 						>
@@ -1331,9 +1331,9 @@ export function FormLayoutEditor({
 			) : null}
 
 			{guideSections.length > 0 ? (
-				<div className="rounded-lg border border-slate-200 bg-slate-50/60">
+				<div className="rounded-lg border border-slate-200 bg-background">
 					<button
-						className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-100/70"
+						className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-background"
 						onClick={() => setGuideOpen((prev) => !prev)}
 						type="button"
 					>
@@ -1411,7 +1411,7 @@ export function FormLayoutEditor({
 												? "border-primary bg-primary text-primary-foreground shadow-xs"
 												: isDone
 													? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-													: "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+													: "border-slate-200 bg-background text-slate-600 hover:bg-background"
 										}`}
 									>
 										<span
@@ -1420,7 +1420,7 @@ export function FormLayoutEditor({
 													? "bg-white/20 text-white"
 													: isDone
 														? "bg-emerald-600 text-white"
-														: "bg-slate-200 text-slate-700"
+														: "bg-background text-slate-700"
 											}`}
 										>
 											{isDone ? <CheckIcon className="size-3" /> : index + 1}
@@ -1430,7 +1430,7 @@ export function FormLayoutEditor({
 									{index < wizardSteps.length - 1 ? (
 										<span
 											aria-hidden="true"
-											className="hidden h-px w-4 bg-slate-200 sm:inline-block"
+											className="hidden h-px w-4 bg-background sm:inline-block"
 										/>
 									) : null}
 								</li>

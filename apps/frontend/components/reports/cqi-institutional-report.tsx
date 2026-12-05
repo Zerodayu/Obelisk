@@ -619,7 +619,7 @@ export function CqiInstitutionalReportView() {
 	const escalatedCount = report?.nextCycle.escalatedOutcomes.length ?? 0;
 
 	return (
-		<div className="min-h-full space-y-6 bg-slate-50/70 p-6">
+		<div className="min-h-full space-y-6 bg-background p-6">
 			<Frame>
 				<FrameHeader>
 					<div className="space-y-4">
@@ -657,7 +657,7 @@ export function CqiInstitutionalReportView() {
 							</div>
 						</div>
 
-						<div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2 lg:grid-cols-4">
+						<div className="grid gap-3 rounded-xl border border-slate-200 bg-background p-3 sm:grid-cols-2 lg:grid-cols-4">
 							<div className="space-y-1">
 								<span className="text-muted-foreground block text-xs font-medium">
 									Academic Term
@@ -800,7 +800,7 @@ export function CqiInstitutionalReportView() {
 							]}
 						/>
 
-						<div className="rounded-b-xl border border-slate-200 bg-white p-5 shadow-xs">
+						<div className="rounded-b-xl border border-border bg-card p-5 shadow-xs">
 							<div
 								className={
 									activeTab === "compliance" ? "block space-y-5" : "hidden"
@@ -852,7 +852,7 @@ export function CqiInstitutionalReportView() {
 											<div className="overflow-x-auto rounded-lg border">
 												<table className="w-full text-sm">
 													<thead>
-														<tr className="text-muted-foreground border-b bg-slate-50/70 text-left text-xs uppercase">
+														<tr className="text-muted-foreground border-b bg-background text-left text-xs uppercase">
 															<th className="px-3 py-2">Program</th>
 															<th className="px-3 py-2 text-right">
 																Overall PLO %
@@ -867,7 +867,7 @@ export function CqiInstitutionalReportView() {
 													<tbody>
 														{visibleComplianceRows.map((row) => (
 															<tr
-																className="border-b last:border-0 hover:bg-slate-50/50"
+																className="border-b last:border-0 hover:bg-background"
 																key={row.programCode}
 															>
 																<td className="px-3 py-2 whitespace-nowrap">
@@ -1004,9 +1004,9 @@ export function CqiInstitutionalReportView() {
 								</Frame>
 
 								{/* 2 & 3. Scope, methodology & OBE alignment (collapsed by default) */}
-								<div className="rounded-xl border border-slate-200 bg-slate-50/60">
+								<div className="rounded-xl border border-slate-200 bg-background">
 									<button
-										className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-100/70"
+										className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-muted"
 										onClick={() => setDetailsOpen((prev) => !prev)}
 										type="button"
 									>
@@ -1843,9 +1843,9 @@ export function CqiInstitutionalReportView() {
 								</Frame>
 
 								{/* 10. Appendices (collapsed by default) */}
-								<div className="rounded-xl border border-slate-200 bg-slate-50/60">
+								<div className="rounded-xl border border-slate-200 bg-background">
 									<button
-										className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-100/70"
+										className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-muted"
 										onClick={() => setAppendicesOpen((prev) => !prev)}
 										type="button"
 									>

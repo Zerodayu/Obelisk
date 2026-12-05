@@ -150,7 +150,7 @@ export function CurriculumMapForm() {
 						type="button"
 						aria-expanded={showFormalDoc}
 						onClick={() => setShowFormalDoc((prev) => !prev)}
-						className="flex w-full items-center justify-between gap-4 bg-slate-50/70 px-5 py-4 text-left transition-colors hover:bg-slate-100/70"
+						className="flex w-full items-center justify-between gap-4 bg-background px-5 py-4 text-left transition-colors hover:bg-background"
 					>
 						<div className="flex items-start gap-3">
 							<FileTextIcon className="mt-0.5 size-4 shrink-0 text-slate-600" />
