@@ -66,25 +66,25 @@ export const SelectTrigger = (props: SelectTriggerProps) => {
           "data-[state=open]:border-ring data-[state=open]:ring-2 data-[state=open]:ring-ring/20",
           "[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground",
           // NOTE: reserve trailing space for clear trigger and chevron
-          showClear && "pe-14",
+          showClear ? "pe-12" : "pe-9",
           className,
         )}
         data-slot="select-trigger"
         {...rest}
       >
         {children}
-
-        <div className="ms-auto flex items-center gap-1 rtl:me-auto">
-          <ArkSelect.Indicator data-slot="select-indicator">
-            <ChevronsUpDownIcon />
-          </ArkSelect.Indicator>
-        </div>
       </ArkSelect.Trigger>
       {showClear && (
-        <SelectClearTrigger className="absolute end-6 top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm">
+        <SelectClearTrigger className="absolute end-8 top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm">
           <XIcon />
         </SelectClearTrigger>
       )}
+      <ArkSelect.Indicator
+        className="text-muted-foreground pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 [&_svg]:size-4"
+        data-slot="select-indicator"
+      >
+        <ChevronsUpDownIcon />
+      </ArkSelect.Indicator>
     </ArkSelect.Control>
   );
 };
