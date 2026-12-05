@@ -89,7 +89,7 @@ function setPath(data: unknown, path: string, value: unknown): unknown {
 /** Red asterisk marking a required field; NOTE: enforcement stays in `validateFormLayout` + backend. */
 function RequiredMark() {
 	return (
-		<span aria-hidden="true" className="font-semibold text-destructive">
+		<span aria-hidden="true" className="text-destructive font-semibold">
 			*
 		</span>
 	);
@@ -369,7 +369,7 @@ function SignatureEditor({
 								value={String(getPath(data, slot.designationKey) ?? "")}
 							/>
 						) : null}
-						<div className="bg-background flex items-start gap-2 rounded-md border border-border px-2.5 py-2 text-xs">
+						<div className="bg-background border-border flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs">
 							<Checkbox
 								aria-label={`${slot.role} digital sign-off`}
 								checked={sigStatus.signed}
@@ -383,7 +383,7 @@ function SignatureEditor({
 							<div className="min-w-0 space-y-0.5">
 								{sigStatus.signed ? (
 									<>
-										<p className="font-medium text-success">
+										<p className="text-success font-medium">
 											Digitally signed by{" "}
 											{sigStatus.name || nameValue || "Authenticated User"}
 										</p>
@@ -392,7 +392,7 @@ function SignatureEditor({
 										) : null}
 									</>
 								) : sigStatus.returned ? (
-									<p className="font-medium text-warning">
+									<p className="text-warning font-medium">
 										Returned for revision
 										{sigStatus.returnedBy ? ` by ${sigStatus.returnedBy}` : ""}
 									</p>
@@ -582,11 +582,11 @@ function FieldEditor({
 	return (
 		<div
 			className={`flex flex-col gap-1.5 py-3 sm:flex-row sm:items-start sm:gap-6 ${
-				error ? "rounded-md bg-destructive/10 px-2" : ""
+				error ? "bg-destructive/10 rounded-md px-2" : ""
 			}`}
 			data-error-key={field.key}
 		>
-			<label className="w-full shrink-0 pt-1 text-sm font-medium text-foreground sm:w-52">
+			<label className="text-foreground w-full shrink-0 pt-1 text-sm font-medium sm:w-52">
 				<span className="inline-flex items-center gap-1">
 					{field.label}
 					{field.required ? <RequiredMark /> : null}
@@ -603,7 +603,7 @@ function FieldEditor({
 					value={getPath(data, field.key)}
 				/>
 				{error ? (
-					<p className="text-xs font-medium text-destructive">{error}</p>
+					<p className="text-destructive text-xs font-medium">{error}</p>
 				) : null}
 			</div>
 		</div>
@@ -806,7 +806,7 @@ function EditorTableBody({
 					<tr className="text-muted-foreground border-b text-left">
 						{spec.columns.map((column) => (
 							<th
-								className="px-3 py-2.5 pr-4 text-xs font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase"
+								className="text-muted-foreground px-3 py-2.5 pr-4 text-xs font-semibold tracking-wide whitespace-nowrap uppercase"
 								key={column.key}
 								title={column.tooltip}
 							>
@@ -883,7 +883,7 @@ function EditorTableBody({
 												value={columnValue(row, column)}
 											/>
 											{cellError ? (
-												<p className="mt-1 text-xs font-medium text-destructive">
+												<p className="text-destructive mt-1 text-xs font-medium">
 													{cellError}
 												</p>
 											) : null}
@@ -895,7 +895,6 @@ function EditorTableBody({
 										{!locked ? (
 											<Button
 												aria-label="Remove row"
-												size="sm"
 												type="button"
 												variant="ghost"
 												onClick={() =>
@@ -961,7 +960,7 @@ function EditorTable({
 		<div
 			className={`space-y-2 ${
 				tableError
-					? "rounded-2xl border border-destructive bg-destructive/10 p-3 ring-2 ring-destructive/20"
+					? "border-destructive bg-destructive/10 ring-destructive/20 rounded-2xl border p-3 ring-2"
 					: ""
 			}`}
 			data-error-key={path}
@@ -995,7 +994,7 @@ function EditorTable({
 				))
 			)}
 			{tableError ? (
-				<p className="text-xs font-medium text-destructive">{tableError}</p>
+				<p className="text-destructive text-xs font-medium">{tableError}</p>
 			) : null}
 			{spec.addable ? (
 				<Button
@@ -1067,12 +1066,12 @@ function EditorBlocks({
 					if (useSummaryGrid) {
 						return (
 							<dl
-								className="bg-background grid gap-4 rounded-2xl border border-border p-4 sm:grid-cols-2 lg:grid-cols-3"
+								className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3"
 								key={`fields-${index}`}
 							>
 								{block.fields.map((field) => (
 									<div className="space-y-0.5" key={field.key}>
-										<dt className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+										<dt className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
 											{field.label}
 										</dt>
 										<dd className="text-foreground text-sm font-medium">
@@ -1088,10 +1087,7 @@ function EditorBlocks({
 						);
 					}
 					return (
-						<dl
-							className="divide-y divide-slate-200/80"
-							key={`fields-${index}`}
-						>
+						<dl key={`fields-${index}`}>
 							{block.fields.map((field) => (
 								<FieldEditor
 									data={data}
@@ -1310,24 +1306,24 @@ export function FormLayoutEditor({
 						</p>
 					</div>
 					{reviewStepContent}
-					<div className="bg-background rounded-2xl border border-border">
+					<div>
 						<button
-							className="hover:bg-background flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-foreground"
+							className="hover:bg-background text-foreground flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium"
 							onClick={() => setPreviewOpen((prev) => !prev)}
 							type="button"
 						>
 							<span className="inline-flex items-center gap-2">
-								<FileTextIcon className="size-4 text-muted-foreground" />
+								<FileTextIcon className="text-muted-foreground size-4" />
 								Preview Official Form Document
 							</span>
 							<ChevronDownIcon
-								className={`size-4 text-muted-foreground transition-transform duration-150 ${
+								className={`text-muted-foreground size-4 transition-transform duration-150 ${
 									previewOpen ? "rotate-180" : ""
 								}`}
 							/>
 						</button>
 						{previewOpen ? (
-							<div className="border-t border-border bg-card p-4">
+							<div className="border-border bg-card border-t p-4">
 								<FormLayoutView data={data} layout={layout} strict />
 							</div>
 						) : null}
@@ -1359,7 +1355,7 @@ export function FormLayoutEditor({
 
 	return (
 		<section
-			className="bg-card space-y-6 rounded-2xl border border-border p-6 shadow-xs"
+			className="bg-card space-y-6 p-6 shadow-xs"
 			ref={rootRef}
 		>
 			{layout.purpose ? (
@@ -1367,24 +1363,24 @@ export function FormLayoutEditor({
 			) : null}
 
 			{guideSections.length > 0 ? (
-				<div className="bg-background rounded-2xl border border-border">
+				<div className="bg-background border-border rounded-2xl border">
 					<button
-						className="hover:bg-background flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-sm font-medium text-foreground"
+						className="hover:bg-background text-foreground flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-sm font-medium"
 						onClick={() => setGuideOpen((prev) => !prev)}
 						type="button"
 					>
 						<span className="inline-flex items-center gap-2">
-							<BookOpenIcon className="size-4 text-muted-foreground" />
+							<BookOpenIcon className="text-muted-foreground size-4" />
 							View Manual Guide &amp; Formulas ({guideSections.length})
 						</span>
 						<ChevronDownIcon
-							className={`size-4 text-muted-foreground transition-transform duration-150 ${
+							className={`text-muted-foreground size-4 transition-transform duration-150 ${
 								guideOpen ? "rotate-180" : ""
 							}`}
 						/>
 					</button>
 					{guideOpen ? (
-						<div className="border-t border-border bg-card p-4">
+						<div className="border-border bg-card border-t p-4">
 							<FormLayoutView
 								data={{}}
 								layout={{
@@ -1402,11 +1398,11 @@ export function FormLayoutEditor({
 
 			{validationSummary && validationSummary.length > 0 ? (
 				<div
-					className="rounded-2xl border border-destructive bg-destructive/10 p-4 text-sm text-destructive"
+					className="border-destructive bg-destructive/10 text-destructive rounded-2xl border p-4 text-sm"
 					role="alert"
 				>
 					<div className="flex items-start gap-2">
-						<AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
+						<AlertCircleIcon className="text-destructive mt-0.5 size-4 shrink-0" />
 						<div className="space-y-1.5">
 							<p className="font-semibold">
 								Please review {validationSummary.length} highlighted field
@@ -1416,7 +1412,7 @@ export function FormLayoutEditor({
 								{validationSummary.map((item, idx) => (
 									<li key={`${item.path}-${idx}`}>
 										<button
-											className="text-left underline decoration-destructive underline-offset-2 hover:text-destructive"
+											className="decoration-destructive hover:text-destructive text-left underline underline-offset-2"
 											onClick={() => focusErrorPath(item.path)}
 											type="button"
 										>
@@ -1432,7 +1428,7 @@ export function FormLayoutEditor({
 			) : null}
 
 			{useWizard ? (
-				<nav aria-label="Form steps" className="border-b border-border pb-4">
+				<nav aria-label="Form steps" className="border-border border-b pb-4">
 					<ol className="flex flex-wrap items-center gap-2">
 						{wizardSteps.map((step, index) => {
 							const isCurrent = index === clampedStep;
@@ -1487,7 +1483,7 @@ export function FormLayoutEditor({
 			)}
 
 			{useWizard || wizardFooter ? (
-				<div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+				<div className="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-4">
 					{useWizard ? (
 						<Button
 							type="button"
@@ -1504,7 +1500,7 @@ export function FormLayoutEditor({
 
 					<div className="flex flex-wrap items-center gap-3">
 						{useWizard ? (
-							<span className="text-xs font-medium text-muted-foreground">
+							<span className="text-muted-foreground text-xs font-medium">
 								Step {clampedStep + 1} of {totalSteps}
 							</span>
 						) : null}
