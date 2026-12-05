@@ -45,6 +45,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast, toastError } from "@/components/ui/toast";
 import { computeExecutiveStripFromReview } from "@/lib/dashboard/executive-kpis";
 import { readSignatureName } from "@/lib/forms/digital-signature";
+import {
+	compareProgramReviews,
+	reviewNeedsAttention,
+} from "@/lib/forms/institutional-review-sort";
 import { type FormLayout, layoutForCode } from "@/lib/forms/layouts";
 import { withEditableFormData } from "@/lib/forms/manual-data";
 import { saveWithManualData } from "@/lib/forms/manual-persistence";
@@ -118,16 +122,6 @@ interface Payload {
 		[key: string]: unknown;
 	};
 	[key: string]: unknown;
-}
-
-function reviewNeedsAttention(row: ProgramReviewRow): boolean {
-	return (
-		!row.ctlSubmitted ||
-		!row.aparComplete ||
-		Boolean(row.systemicGapReported) ||
-		(typeof row.overallPloAttainmentPct === "number" &&
-			row.overallPloAttainmentPct < 70)
-	);
 }
 
 function sliceLayout(
@@ -290,12 +284,7 @@ export default function InstitutionalReviewForm() {
 
 	const sortedReviews = useMemo(() => {
 		const list = [...(payload?.programReviews ?? [])];
-		list.sort((a, b) => {
-			const aFlag = reviewNeedsAttention(a) ? 0 : 1;
-			const bFlag = reviewNeedsAttention(b) ? 0 : 1;
-			if (aFlag !== bFlag) return aFlag - bFlag;
-			return a.programCode.localeCompare(b.programCode);
-		});
+		list.sort(compareProgramReviews);
 		return list;
 	}, [payload?.programReviews]);
 
