@@ -10,6 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { toastError } from "@/components/ui/toast";
+import {
+	DEV_ACCOUNT_PASSWORD,
+	type DevAccountId,
+	devAccountEmail,
+} from "@/lib/dev-accounts";
 import { signInWithEmail } from "@/server/actions/auth";
 
 const formSchema = z.object({
@@ -30,9 +35,23 @@ const formSchema = z.object({
 interface LoginFormProps {
 	/** Route to redirect to after a successful sign-in. */
 	next?: string;
+	/** Show dev-only one-click sign-in buttons for seeded `@jmcfi.edu.ph` accounts. */
+	showDevQuickLogin?: boolean;
 }
 
-export const LoginForm = ({ next = "/dashboard" }: LoginFormProps) => {
+const QUICK_DEMO_ACCOUNTS: { id: DevAccountId; label: string }[] = [
+	{ id: "faculty", label: "Faculty" },
+	{ id: "faculty1", label: "Faculty 2" },
+	{ id: "program_chair", label: "Program Chair" },
+	{ id: "dean", label: "Dean" },
+	{ id: "aqau", label: "AQAU" },
+	{ id: "vpaa", label: "VPAA" },
+];
+
+export const LoginForm = ({
+	next = "/dashboard",
+	showDevQuickLogin = false,
+}: LoginFormProps) => {
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -47,12 +66,12 @@ export const LoginForm = ({ next = "/dashboard" }: LoginFormProps) => {
 		},
 	});
 
-	async function onSubmit(values: z.infer<typeof formSchema>) {
+	async function performSignIn(email: string, password: string) {
 		setSubmitting(true);
 		setError(null);
 		const result = await signInWithEmail({
-			email: values.email,
-			password: values.password,
+			email,
+			password,
 			next,
 		});
 		if (!result.ok) {
@@ -64,6 +83,10 @@ export const LoginForm = ({ next = "/dashboard" }: LoginFormProps) => {
 				description: result.error,
 			});
 		}
+	}
+
+	async function onSubmit(values: z.infer<typeof formSchema>) {
+		await performSignIn(values.email, values.password);
 	}
 
 	return (
@@ -118,6 +141,36 @@ export const LoginForm = ({ next = "/dashboard" }: LoginFormProps) => {
 				<Mail className="mr-2" />
 				{submitting ? "Signing in…" : "Continue with Email"}
 			</Button>
+
+			{showDevQuickLogin && (
+				<div className="border-border/70 bg-background/70 mt-6 rounded-lg border p-3">
+					<p className="text-muted-foreground mb-2 text-xs font-medium">
+						Quick Demo Sign-In (Dev Only · password:{" "}
+						<code>{DEV_ACCOUNT_PASSWORD}</code>)
+					</p>
+					<div className="grid grid-cols-2 gap-1.5">
+						{QUICK_DEMO_ACCOUNTS.map((account) => {
+							const email = devAccountEmail(account.id);
+							return (
+								<Button
+									key={account.id}
+									type="button"
+									size="sm"
+									variant="outline"
+									className="h-auto justify-start rounded-lg px-2.5 py-1.5 text-left text-xs"
+									disabled={submitting}
+									title={email}
+									onClick={() =>
+										void performSignIn(email, DEV_ACCOUNT_PASSWORD)
+									}
+								>
+									<span className="truncate font-medium">{account.label}</span>
+								</Button>
+							);
+						})}
+					</div>
+				</div>
+			)}
 		</form>
 	);
 };

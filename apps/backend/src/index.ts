@@ -57,7 +57,22 @@ const app = new Elysia()
 			allowedHeaders: ["Content-Type", "Authorization"],
 		}),
 	)
-	.use(rateLimit({ max: 250, duration: 15 * 60 * 1000 })) //250 per 15mins
+	.use(
+		rateLimit({
+			max: 1000,
+			duration: 15 * 60 * 1000,
+			// NOTE: rollup/analytics calls fire back-to-back on dashboard/form mounts.
+			skip: (req) => {
+				try {
+					return new URL(req.url, "http://localhost").pathname.startsWith(
+						"/api/v1/rollup/",
+					);
+				} catch {
+					return false;
+				}
+			},
+		}),
+	)
 	.get("/", () => "hello elysia", { detail: { hide: true } })
 	.mount(auth.handler)
 	.use(apiRoutesV1);

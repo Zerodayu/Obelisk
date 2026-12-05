@@ -50,7 +50,7 @@ interface PloSummaryRow {
 	completenessPct?: number;
 	completeness?: number;
 	rule3Met: boolean;
-	mappedClos: {
+	mappedClos?: {
 		cloCode: string;
 		meanAttainmentPct: number;
 		rule1Met?: boolean;
@@ -79,6 +79,7 @@ export function PloSummaryForm() {
 	const [payload, setPayload] = useState<PloSummaryPayload | null>(null);
 	const [analyticsSummary, setAnalyticsSummary] =
 		useState<ScopedAnalyticsSummary | null>(null);
+	const [scopedRateLimited, setScopedRateLimited] = useState(false);
 	const [courseOptions, setCourseOptions] = useState<
 		{ code: string; title: string }[]
 	>([]);
@@ -98,41 +99,59 @@ export function PloSummaryForm() {
 		setLoading(true);
 		try {
 			const scopeParams = scopeToParams(scope);
-			const [result, scopedRes] = await Promise.all([
+
+			// Secondary scoped rollups must never fail or overwrite the primary PLO summary.
+			const fetchScoped = async () => {
+				try {
+					const scopedRes = await getScopedAnalyticsSummary({
+						programId: programId.trim(),
+						termId: termId.trim(),
+						...scopeParams,
+					});
+					if (scopedRes.ok) {
+						setScopedRateLimited(false);
+						setAnalyticsSummary(scopedRes.data);
+						// Keep full datalist options when unfiltered so narrowing doesn't erase choices.
+						if (
+							!scopeParams.program_code &&
+							!scopeParams.course_code &&
+							!scopeParams.instructor_name
+						) {
+							setCourseOptions(
+								Object.entries(scopedRes.data.by_course ?? {})
+									.map(([code, entry]) => ({
+										code,
+										title: entry.course_title ?? code,
+									}))
+									.sort((a, b) => a.code.localeCompare(b.code)),
+							);
+							setInstructorOptions(
+								Object.keys(scopedRes.data.by_instructor ?? {}).sort((a, b) =>
+									a.localeCompare(b),
+								),
+							);
+						}
+					} else if (scopedRes.rateLimited) {
+						setScopedRateLimited(true);
+					} else {
+						setScopedRateLimited(false);
+					}
+				} catch (err) {
+					const msg = err instanceof Error ? err.message : "";
+					if (/\b429\b|rate.?limit/i.test(msg)) {
+						setScopedRateLimited(true);
+					}
+				}
+			};
+
+			const [result] = await Promise.all([
 				generatePloSummary({
 					programId: programId.trim(),
 					termId: termId.trim(),
 					...scopeParams,
 				}),
-				getScopedAnalyticsSummary({
-					programId: programId.trim(),
-					termId: termId.trim(),
-					...scopeParams,
-				}),
+				fetchScoped(),
 			]);
-			if (scopedRes.ok) {
-				setAnalyticsSummary(scopedRes.data);
-				// Keep full datalist options when unfiltered so narrowing doesn't erase choices.
-				if (
-					!scopeParams.program_code &&
-					!scopeParams.course_code &&
-					!scopeParams.instructor_name
-				) {
-					setCourseOptions(
-						Object.entries(scopedRes.data.by_course ?? {})
-							.map(([code, entry]) => ({
-								code,
-								title: entry.course_title ?? code,
-							}))
-							.sort((a, b) => a.code.localeCompare(b.code)),
-					);
-					setInstructorOptions(
-						Object.keys(scopedRes.data.by_instructor ?? {}).sort((a, b) =>
-							a.localeCompare(b),
-						),
-					);
-				}
-			}
 			if (result.ok) {
 				setPayload(result.data.payload as unknown as PloSummaryPayload);
 				setDirty(false);
@@ -226,7 +245,10 @@ export function PloSummaryForm() {
 						rule3Met: row.rule3Met,
 						studentsBelowTargetCount:
 							row.studentsBelowTargetCount ?? row.studentsBelow ?? 0,
-						mappedClos: row.mappedClos.map((c) => ({
+						mappedClos: (Array.isArray(row.mappedClos)
+							? row.mappedClos
+							: []
+						).map((c) => ({
 							cloCode: c.cloCode,
 							meanAttainmentPct: c.meanAttainmentPct ?? 0,
 						})),
@@ -289,7 +311,11 @@ export function PloSummaryForm() {
 				</div>
 			</div>
 
-			<ScopedRollupTables summary={analyticsSummary} loading={loading} />
+			<ScopedRollupTables
+				summary={analyticsSummary}
+				loading={loading}
+				rateLimited={scopedRateLimited}
+			/>
 
 			{layout ? (
 				<FormLayoutEditor

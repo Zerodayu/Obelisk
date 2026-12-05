@@ -41,7 +41,10 @@ const SignIn = async ({
 							<Separator />
 						</div>
 
-						<LoginForm next={next?.startsWith("/") ? next : "/dashboard"} />
+						<LoginForm
+							next={next?.startsWith("/") ? next : "/dashboard"}
+							showDevQuickLogin={process.env.NODE_ENV !== "production"}
+						/>
 					</div>
 				</div>
 

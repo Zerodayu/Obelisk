@@ -10,6 +10,8 @@ import type { FormSubmissionRecord } from "@/lib/store/atoms/forms";
 process.env.NEXT_PUBLIC_API_URL ??= "http://localhost:8080";
 const { filedText, SubmissionPdf } =
 	await import("@/components/pdf/submission-pdf");
+const { ProgramAttainmentMiniReport } =
+	await import("@/components/pdf/program-attainment-mini-report");
 
 function submission(code: string, formData: unknown): FormSubmissionRecord {
 	return {
@@ -64,6 +66,36 @@ describe("SubmissionPdf", () => {
 		expect(layoutForCode(code)).toBeUndefined();
 		const blob = await pdf(
 			<SubmissionPdf submission={submission(code, { note: "hi" })} />,
+		).toBlob();
+		expect(blob.size).toBeGreaterThan(0);
+	});
+});
+
+describe("ProgramAttainmentMiniReport", () => {
+	it("renders safely when a PLO row omits mappedClos", async () => {
+		const blob = await pdf(
+			<ProgramAttainmentMiniReport
+				program={{ code: "BSIT", name: "BS Information Technology" }}
+				term={{ schoolYear: "2026-2027", semester: "1st Semester" }}
+				feed={{ sections: 1, fed: 1 }}
+				summary={{
+					averagePct: 75,
+					belowCount: 0,
+					cloAttainmentRatePct: 80,
+				}}
+				plos={[
+					{
+						ploCode: "PLO1",
+						ploDescription: "Apply computing knowledge.",
+						targetAttainmentPct: 70,
+						attainedPct: 75,
+						achieved: true,
+						completenessPct: 100,
+						rule3Met: true,
+						studentsBelowTargetCount: 0,
+					},
+				]}
+			/>,
 		).toBlob();
 		expect(blob.size).toBeGreaterThan(0);
 	});

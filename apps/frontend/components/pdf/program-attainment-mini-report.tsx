@@ -60,7 +60,7 @@ export interface PloMiniRow {
 	completenessPct: number;
 	rule3Met: boolean;
 	studentsBelowTargetCount: number;
-	mappedClos: { cloCode: string; meanAttainmentPct: number }[];
+	mappedClos?: { cloCode: string; meanAttainmentPct: number }[];
 }
 
 export interface ProgramAttainmentMiniReportProps {
@@ -183,7 +183,7 @@ export function ProgramAttainmentMiniReport(
 								{row.studentsBelowTargetCount}
 							</Text>
 							<Text style={[styles.td, { width: "12%" }]}>
-								{row.mappedClos
+								{(row.mappedClos ?? [])
 									.map((c) => `${c.cloCode}:${pct(c.meanAttainmentPct)}`)
 									.join(" ") || "—"}
 							</Text>

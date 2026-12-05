@@ -233,7 +233,7 @@ export function ExportPdfMenu() {
 								completenessPct: number;
 								rule3Met: boolean;
 								studentsBelowTargetCount: number;
-								mappedClos: { cloCode: string; meanAttainmentPct: number }[];
+								mappedClos?: { cloCode: string; meanAttainmentPct: number }[];
 							}[]
 						).map((row) => ({
 							ploCode: row.ploCode,
@@ -244,7 +244,7 @@ export function ExportPdfMenu() {
 							completenessPct: row.completenessPct,
 							rule3Met: row.rule3Met,
 							studentsBelowTargetCount: row.studentsBelowTargetCount,
-							mappedClos: row.mappedClos,
+							mappedClos: Array.isArray(row.mappedClos) ? row.mappedClos : [],
 						}))}
 						generatedAt={payload.generatedAt as string}
 					/>,

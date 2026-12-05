@@ -51,13 +51,15 @@ function rateBadge(rate: number | null | undefined) {
 export function ScopedRollupTables({
 	summary,
 	loading = false,
+	rateLimited = false,
 }: {
 	summary: ScopedAnalyticsSummary | null;
 	loading?: boolean;
+	rateLimited?: boolean;
 }) {
 	const [tab, setTab] = useState<"course" | "instructor">("course");
 
-	if (!summary && !loading) return null;
+	if (!summary && !loading && !rateLimited) return null;
 
 	const courseEntries = Object.entries(summary?.by_course ?? {}).sort(([a], [b]) =>
 		a.localeCompare(b),
@@ -101,9 +103,15 @@ export function ScopedRollupTables({
 				</div>
 			</div>
 
+			{rateLimited ? (
+				<p className="border-warning/30 bg-warning/10 text-muted-foreground rounded-lg border px-3 py-2 text-xs">
+					Scoped breakdown temporarily rate-limited; retry in a moment.
+				</p>
+			) : null}
+
 			{loading && !summary ? (
 				<p className="text-muted-foreground text-xs">Loading rollups…</p>
-			) : tab === "course" ? (
+			) : !summary ? null : tab === "course" ? (
 				courseEntries.length === 0 ? (
 					<p className="text-muted-foreground text-xs">
 						No subject rollups matched the current scope.

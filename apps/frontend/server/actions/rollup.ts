@@ -128,7 +128,10 @@ export async function getScopedAnalyticsSummary(params: {
 	program_code?: string;
 	course_code?: string;
 	instructor_name?: string;
-}): Promise<ActionResult<ScopedAnalyticsSummary>> {
+}): Promise<
+	| { ok: true; data: ScopedAnalyticsSummary }
+	| { ok: false; error: string; rateLimited?: boolean }
+> {
 	try {
 		const data = await actionApi.post<ScopedAnalyticsSummary>(
 			"/rollup/analytics-summary",
@@ -136,12 +139,17 @@ export async function getScopedAnalyticsSummary(params: {
 		);
 		return { ok: true, data };
 	} catch (err) {
+		const message = errorMessage(
+			err,
+			"Failed to load per-subject and per-teacher rollups.",
+		);
+		const rateLimited =
+			(err instanceof ApiError && err.status === 429) ||
+			/\b429\b|rate.?limit/i.test(message);
 		return {
 			ok: false,
-			error: errorMessage(
-				err,
-				"Failed to load per-subject and per-teacher rollups.",
-			),
+			error: message,
+			rateLimited,
 		};
 	}
 }
