@@ -784,12 +784,14 @@ function EditorTableBody({
 	errors,
 	onChange,
 	rows,
+	fieldOptions,
 }: {
 	entries: TableRowEntry[];
 	spec: TableSpec;
 	errors?: Record<string, string>;
 	onChange: (path: string, value: unknown) => void;
 	rows: Record<string, unknown>[];
+	fieldOptions?: FieldOptions;
 }) {
 	const path = spec.path;
 	if (!path) return null;
@@ -851,6 +853,7 @@ function EditorTableBody({
 										>
 											<EditorValue
 												error={cellError}
+												options={fieldOptions?.[column.key]}
 												onChange={(next) => {
 													const targetKey = column.valueKey ?? column.key;
 													const nextVal =
@@ -921,11 +924,13 @@ function EditorTable({
 	spec,
 	errors,
 	onChange,
+	fieldOptions,
 }: {
 	data: unknown;
 	spec: TableSpec;
 	errors?: Record<string, string>;
 	onChange: (path: string, value: unknown) => void;
+	fieldOptions?: FieldOptions;
 }) {
 	const path = spec.path;
 	if (!path) return <DataTable data={data} spec={spec} />;
@@ -980,6 +985,7 @@ function EditorTable({
 							<EditorTableBody
 								entries={group.entries}
 								errors={errors}
+								fieldOptions={fieldOptions}
 								onChange={onChange}
 								rows={rows}
 								spec={spec}
@@ -1104,6 +1110,7 @@ function EditorBlocks({
 						<EditorTable
 							data={data}
 							errors={errors}
+							fieldOptions={fieldOptions}
 							key={block.table.path ?? block.table.title ?? index}
 							onChange={onChange}
 							spec={block.table}

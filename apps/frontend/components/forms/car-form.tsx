@@ -200,6 +200,14 @@ export function CarForm() {
 								<FormLayoutEditor
 									data={payload}
 									editable={editable}
+									fieldOptions={(() => {
+										// NOTE: Part 5 `cloCode` / Part 6 `cloPloCode` pick from this section's CLOs, not PLOs.
+										const cloOptions = (payload.part1?.cloPloMapping ?? [])
+											.map((m) => m.cloCode?.trim())
+											.filter((c): c is string => Boolean(c))
+											.map((code) => ({ value: code, label: code }));
+										return { cloCode: cloOptions, cloPloCode: cloOptions };
+									})()}
 									layout={layout}
 									onChange={(next) => {
 										setPayload(next as CarPayload);
