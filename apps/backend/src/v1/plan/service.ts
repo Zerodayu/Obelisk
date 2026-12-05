@@ -12,7 +12,11 @@ import {
 	type UnitScope,
 	unitScopeForUser,
 } from "@lib/unit-scope";
-import type { Prisma } from "@prisma/generated/prisma/client";
+import type {
+	CurriculumValidationStatus,
+	IpdStage,
+	Prisma,
+} from "@prisma/generated/prisma/client";
 import { submissionService } from "@v1/forms/service";
 
 import {
@@ -413,6 +417,14 @@ export class CurriculumMapService {
 				where: { curriculumMapId: submissionId },
 			});
 			for (const [i, plo] of body.plos.entries()) {
+				const rawStatus = plo.validationStatus?.trim();
+				const validationStatus = (
+					rawStatus === "confirmed" ||
+					rawStatus === "pending_review" ||
+					rawStatus === "needs_update"
+						? rawStatus
+						: "pending_review"
+				) as CurriculumValidationStatus;
 				await tx.ploDirectoryRow.create({
 					data: {
 						id: crypto.randomUUID(),
@@ -422,7 +434,7 @@ export class CurriculumMapService {
 						statement: plo.statement,
 						evidenceSources: plo.evidenceSources,
 						dStageCourse: plo.dStageCourse ?? null,
-						validationStatus: plo.validationStatus ?? "pending_review",
+						validationStatus,
 						sortOrder: i,
 					},
 				});
@@ -446,14 +458,20 @@ export class CurriculumMapService {
 					},
 				});
 				for (const cell of course.cells) {
+					const rawStage = cell.stage?.trim().toLowerCase();
+					const normalizedStage = (
+						rawStage === "i" || rawStage === "p" || rawStage === "d"
+							? rawStage
+							: null
+					) as IpdStage | null;
 					await tx.curriculumMapCell.create({
 						data: {
 							id: crypto.randomUUID(),
 							courseRowId: courseRow.id,
 							ploCode: cell.ploCode,
 							ploId: ploByCode.get(cell.ploCode) ?? null,
-							stage: cell.stage ?? null,
-							cloCodes: cell.cloCodes ?? null,
+							stage: normalizedStage,
+							cloCodes: cell.cloCodes?.trim() || null,
 						},
 					});
 				}

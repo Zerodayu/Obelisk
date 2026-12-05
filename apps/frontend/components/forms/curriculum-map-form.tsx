@@ -1,6 +1,7 @@
 "use client";
 
 import { useAtomValue } from "jotai";
+import { ChevronDownIcon, ChevronRightIcon, FileTextIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import { ContextRequired } from "@/components/forms/context-required";
@@ -16,6 +17,7 @@ import {
 } from "@/components/reui/frame";
 import { Button } from "@/components/ui/button";
 import { toast, toastError } from "@/components/ui/toast";
+import { normalizeCurriculumMapSaveBody } from "@/lib/forms/curriculum-map-payload";
 import { layoutForCode } from "@/lib/forms/layouts";
 import { saveWithManualData } from "@/lib/forms/manual-persistence";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
@@ -62,6 +64,7 @@ export function CurriculumMapForm() {
 	const termId = useAtomValue(selectedTermIdAtom);
 	const [loading, setLoading] = useState(false);
 	const [saving, setSaving] = useState(false);
+	const [showFormalDoc, setShowFormalDoc] = useState(false);
 
 	const handleGenerate = useCallback(async () => {
 		if (!programId.trim() || !termId.trim()) return;
@@ -98,30 +101,10 @@ export function CurriculumMapForm() {
 				payload.formSubmissionId,
 				payload,
 				() =>
-					saveCurriculumMap(payload.formSubmissionId, {
-						header: payload.header,
-						// NOTE: reads return PLO codes as `code`; saves expect `ploCode`.
-						plos: (payload.directoryRows || []).map((p) => ({
-							ploCode: p.code,
-							statement: p.statement,
-							evidenceSources: p.evidenceSources,
-							dStageCourse: p.dStageCourse ?? undefined,
-							validationStatus: p.validationStatus ?? undefined,
-						})),
-						courses: (payload.courseRows || []).map((c) => ({
-							yearLevel: c.yearLevel,
-							courseCode: c.courseCode,
-							courseTitle: c.courseTitle,
-							cells: c.cells.map((cell) => ({
-								ploCode: cell.ploCode,
-								stage: cell.stage ?? undefined,
-								// NOTE: current payloads store CLO codes as a comma-separated string.
-								cloCodes: Array.isArray(cell.cloCodes)
-									? cell.cloCodes.join(", ") || undefined
-									: cell.cloCodes || undefined,
-							})),
-						})),
-					}),
+					saveCurriculumMap(
+						payload.formSubmissionId,
+						normalizeCurriculumMapSaveBody(payload),
+					),
 			);
 			if (result.ok) {
 				toast.create({ title: "Curriculum map saved", type: "success" });
@@ -137,87 +120,116 @@ export function CurriculumMapForm() {
 		}
 	}, [payload]);
 
-	if (!payload) {
-		return (
-			<div className="space-y-6">
+	const layout = layoutForCode("curriculum_map");
+	const hasContext = Boolean(programId.trim() && termId.trim());
+
+	return (
+		<div className="space-y-6">
+			{/* Primary Workspace: Live CLO-PLO Connections */}
+			{!hasContext ? (
+				<ContextRequired scope="program-term" />
+			) : (
 				<Frame>
 					<FrameHeader>
-						<FrameTitle>Initialize Curriculum Map</FrameTitle>
+						<FrameTitle>CLO-PLO Connections</FrameTitle>
 						<FrameDescription>
-							Set up the PLO directory and I-P-D × course matrix for a program +
-							term.
+							Manage the live CLO-to-PLO mappings that power pre-filled Excel
+							class record templates and PLO attainment rollups.
 						</FrameDescription>
 					</FrameHeader>
 					<FramePanel>
-						{!programId || !termId ? (
-							<ContextRequired scope="program-term" />
-						) : (
-							<GeneratingState busy={loading || auto.busy} retry={auto.retry} />
-						)}
+						<CloPloMapPanel programId={programId} termId={termId} />
 					</FramePanel>
 				</Frame>
+			)}
 
-				{/* NOTE: the map is term-scoped, so hide connections without a term. */}
-				{programId.trim() && termId.trim() && (
-					<Frame>
-						<FrameHeader>
-							<FrameTitle>CLO-PLO Connections</FrameTitle>
-							<FrameDescription>
-								Explicitly map Course Learning Outcomes to Program Learning
-								Outcomes. These connections are used by the attainment
-								computation chain.
-							</FrameDescription>
-						</FrameHeader>
-						<FramePanel>
-							<CloPloMapPanel programId={programId} termId={termId} />
-						</FramePanel>
-					</Frame>
-				)}
-			</div>
-		);
-	}
+			{/* Secondary: Optional Formal F01 Document & Signatories (collapsed by default) */}
+			{hasContext ? (
+				<section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+					<button
+						type="button"
+						aria-expanded={showFormalDoc}
+						onClick={() => setShowFormalDoc((prev) => !prev)}
+						className="flex w-full items-center justify-between gap-4 bg-slate-50/70 px-5 py-4 text-left transition-colors hover:bg-slate-100/70"
+					>
+						<div className="flex items-start gap-3">
+							<FileTextIcon className="mt-0.5 size-4 shrink-0 text-slate-600" />
+							<div>
+								<p className="text-sm font-semibold text-slate-900">
+									Optional: Formal F01 Document &amp; Signatories (Show / Hide)
+								</p>
+								<p className="mt-0.5 text-xs text-slate-600">
+									Section A Program Identification, Section B PLO Directory,
+									Section C CLO-PLO Matrix, and Signatories.
+								</p>
+							</div>
+						</div>
+						<span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">
+							{showFormalDoc ? "Hide" : "Show"}
+							{showFormalDoc ? (
+								<ChevronDownIcon className="size-3.5" />
+							) : (
+								<ChevronRightIcon className="size-3.5" />
+							)}
+						</span>
+					</button>
 
-	const layout = layoutForCode("curriculum_map");
-
-	return (
-		<div className="space-y-4">
-			<SubmissionStatusCard submissionId={payload.formSubmissionId} />
-			{layout ? (
-				<FormLayoutEditor
-					data={payload}
-					editable
-					layout={layout}
-					onChange={(next) => setPayload(next as CurriculumMapPayload)}
-				/>
+					{showFormalDoc ? (
+						<div className="space-y-4 border-t border-slate-200 p-5">
+							{!payload ? (
+								<Frame>
+									<FrameHeader>
+										<FrameTitle>Initialize Formal F01 Draft</FrameTitle>
+										<FrameDescription>
+											Load the PLO directory and I-P-D × course matrix for the
+											selected program and term.
+										</FrameDescription>
+									</FrameHeader>
+									<FramePanel>
+										<GeneratingState
+											busy={loading || auto.busy}
+											retry={auto.retry}
+										/>
+									</FramePanel>
+								</Frame>
+							) : (
+								<>
+									<SubmissionStatusCard
+										submissionId={payload.formSubmissionId}
+									/>
+									{layout ? (
+										<FormLayoutEditor
+											data={payload}
+											editable
+											layout={layout}
+											onChange={(next) =>
+												setPayload(next as CurriculumMapPayload)
+											}
+										/>
+									) : null}
+									<div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+										<Button
+											variant="outline"
+											type="button"
+											onClick={auto.retry}
+											disabled={loading || auto.busy}
+										>
+											Re-generate
+										</Button>
+										<Button
+											type="button"
+											onClick={handleSave}
+											disabled={saving}
+										>
+											{saving ? "Saving..." : "Save"}
+										</Button>
+									</div>
+								</>
+							)}
+						</div>
+					) : null}
+				</section>
 			) : null}
-
-			{/* CLO-PLO Connections */}
-			<Frame>
-				<FrameHeader>
-					<FrameTitle>CLO-PLO Connections</FrameTitle>
-					<FrameDescription>
-						Explicitly map Course Learning Outcomes to Program Learning
-						Outcomes. These connections are used by the attainment computation
-						chain.
-					</FrameDescription>
-				</FrameHeader>
-				<FramePanel>
-					<CloPloMapPanel programId={programId} termId={termId} />
-				</FramePanel>
-			</Frame>
-
-			<div className="flex justify-end gap-2">
-				<Button
-					variant="outline"
-					onClick={auto.retry}
-					disabled={loading || auto.busy}
-				>
-					Re-generate
-				</Button>
-				<Button onClick={handleSave} disabled={saving}>
-					{saving ? "Saving..." : "Save"}
-				</Button>
-			</div>
 		</div>
 	);
 }

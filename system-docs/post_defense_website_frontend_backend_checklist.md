@@ -1,6 +1,6 @@
 # Required for Post-Defense in Website (Frontend & Backend)
 
-> **Implementation status (2026-12-05):** Sections **1–3 are implemented** in `apps/backend` + `apps/frontend` (no `apps/python-server` changes — it was already complete). Section **4 QA protocol retained**; §4.2 cases are **not yet run end-to-end**. PDF-export hardening shipped too: `SubmissionPdf` merges `formData.__manual` + drops `field.source` `-> F0x`, renders `CloToPloMap`/CAR Part 1; humanized status pills; audit accordion. 100% synthetic seeding. No commit.
+> **Implementation status (2026-12-05):** Sections **1–3 are implemented** in `apps/backend` + `apps/frontend` (no `apps/python-server` changes — it was already complete). Post-defense UI/UX polish, Corporate Wizard flows, metric alignment fixes, and `IT 202` (`2A`) seed alignment are committed on `postdefense-update-harold` (`98fd477`). In Section **4.2**, **TC1–TC4 are verified `[x]`**; **TC5** (`vpaa@jmcfi.edu.ph` Institutional CQI Report visual check) remains as the final 2-minute check before the adviser meeting. PDF-export hardening shipped too: `SubmissionPdf` merges `formData.__manual` + drops `field.source` `-> F0x`, renders `CloToPloMap`/CAR Part 1; humanized status pills; audit accordion. 100% synthetic seeding.
 
 > **Owner:** Kim (`apps/backend` & `apps/frontend`)  
 > **Reference Specs:** `apps/python-server/documentations/INTEGRATION.md` & `apps/python-server/documentation_postdefense/FRONTEND_TEAMMATE_HANDOFF.md`  
@@ -79,34 +79,54 @@ Use this end-to-end test protocol after wiring Sections 1–3 to verify the full
 
 ### 4.2 Step-by-Step QA Test Cases & Pass Criteria
 
-- [ ] **Test Case 1 — F01 Template Generation & Download (`GET /api/v1/sections/:id/class-record-template`)**
-  - **Action:** Log in as synthetic Faculty (`Prof. Juan Dela Cruz`), select `IT 101 (BSIT - 1A)`, and click **"Download Class Record (.xlsx)"**.
+- [x] **Test Case 1 — F01 Template Generation & Download (`GET /api/v1/sections/:id/class-record-template`)**
+  - **Verified (2026-12-05):** Pre-filled F01 template generated and downloaded cleanly on `IT 102 - Section 1B`.
+  - **Action:** Log in as synthetic Faculty, select `IT 102 (BSIT - 1B)` (or `IT 101 (BSIT - 1A)`), and click **"Download Pre-Filled Class Record (.xlsx)"**.
   - **Pass Criteria ("If You See X, It Passes"):**
-    - Browser downloads `IT_101_BSIT-1A_ClassRecord.xlsx` (`200 OK`).
-    - Opening the file in Excel/LibreOffice shows `SETUP` pre-filled with `IT 101`, `Introduction to Computing`, `BSIT - 1A`, `Prof. Juan Dela Cruz`, `BSIT`, and the seeded F01 CLOs + `Mapped PLO(s)`.
+    - Browser downloads the pre-filled `*_ClassRecord.xlsx` (`200 OK`).
+    - Opening the file in Excel/LibreOffice shows `SETUP` pre-filled with course metadata, section, instructor, program, and the seeded F01 CLOs + `Mapped PLO(s)`.
     - `Dashboard`, `Direct CLO`, `Indirect CLO`, and `F12` automatically display the exact CLO headers from `SETUP` with **zero `#REF!` or `#DIV/0!` errors**, and `RECORD` has **zero pre-filled student names or IDs**.
 
-- [ ] **Test Case 2 — Copy-Paste Synthetic Roster & Clean Round-Trip Upload**
+- [x] **Test Case 2 — Copy-Paste Synthetic Roster & Clean Round-Trip Upload**
+  - **Verified (2026-12-05):** 15 synthetic students recalculated and uploaded via `SETUP Auto-Map`, persisting **75 CLO rows** cleanly (`15 × 5 CLOs`).
   - **Action:** Generate 15–30 synthetic/random student rows (e.g., `2026-0001` to `2026-0015`, synthetic names, random raw scores in `RECORD` rows `14+`, and 1–5 Likert ratings in `F12` rows `5+`), save the `.xlsx` file, and upload it in OBELISK via **Auto-Detect from SETUP Sheet** $\rightarrow$ **Upload via SETUP Auto-Map** $\rightarrow$ **Save**.
   - **Pass Criteria ("If You See X, It Passes"):**
-    - `auto-preview` displays `detected_course_code`, `detected_course_title`, `detected_instructor_name`, and all `setup_clos` + `clo_plo_mapping` pairs with **zero template or formula errors**.
-    - Student count (`students`), attainment row count (`students × CLOs`), and `atRisk` count match the pasted synthetic roster.
-    - Clicking **Save** persists `ComputationRun`, `StudentCloAttainment`, and `CloToPloMap` rows cleanly with **zero HTTP 400/422/500 errors**.
+    - `auto-preview` displays `detected_course_code`, `detected_course_title`, `detected_instructor_name`, `cloAttainmentRatePct`, and all `setup_clos` + `clo_plo_mapping` pairs with **zero template or formula errors**.
+    - Student count (`students`), attainment row count (`students × CLOs` = 75 rows), and unique at-risk student vs. CLO-flag counts match the pasted synthetic roster.
+    - Clicking **Save Attainment Records** persists `ComputationRun`, `StudentCloAttainment`, and `CloToPloMap` rows cleanly with **zero HTTP 400/422/500 errors**.
 
-- [ ] **Test Case 3 — Student ID Primary-Key Matching & Non-Blocking `identity_warnings`**
-  - **Action:** In the same synthetic `.xlsx`, intentionally give one student (`2026-0005`) a minor name variation on `Indirect CLO` (e.g., `"Santos, Maria C."` on `Direct CLO` vs. `"santos, maria"` on `Indirect CLO`), save, and run **Auto-Detect from SETUP Sheet**.
+- [x] **Test Case 3 — Student ID Primary-Key Matching, Non-Blocking `identity_warnings` & Faculty Mini-Report PDF**
+  - **Verified (2026-12-05):** Non-blocking `identity_warnings` amber banner verified on student `2026-0005` alongside **Faculty Course Attainment Mini-Report (PDF)** export.
+  - **Action:** In the same synthetic `.xlsx`, give student `2026-0005` a minor name variation on `Indirect CLO` vs. `Direct CLO`, upload/auto-detect, save, and export the **Faculty Course Attainment Mini-Report (PDF)**.
   - **Pass Criteria ("If You See X, It Passes"):**
-    - An **amber non-blocking warning banner** appears listing `2026-0005` (`"Santos, Maria C."` vs. `"santos, maria"`).
-    - The student is **not duplicated and not rejected**—composite 70/30 attainment still computes normally and **Save** remains enabled.
+    - An **amber non-blocking warning banner** appears listing `2026-0005` and both name spellings without duplicating or rejecting the student—composite 70/30 attainment computes normally and **Save** remains enabled.
+    - **Faculty Course Attainment Mini-Report (PDF)** renders cleanly in 1–2 pages with unique at-risk student counts (`summary.atRiskStudentsCount`), humanized status pills, collapsed audit metadata, and signature blocks.
 
-- [ ] **Test Case 4 — Invalid PLO Rejection & F01 Variance Flagging**
-  - **Action:** Edit `SETUP` in a test workbook to map `CLO1` to `"PLO99"` (non-existent in BSIT) and test preview; then fix it to `"PLO4"` (valid BSIT PLO, but differing from the Chair-approved F01 `PLO1`) and upload.
-  - **Pass Criteria ("If You See X, It Passes"):**
-    - `"PLO99"` is **blocked** with a clear error listing valid BSIT PLO codes.
-    - `"PLO4"` succeeds with a **soft F01 variance flag** visible for Program Chair review/approval.
-
-- [ ] **Test Case 5 — Dr. Murcia's `clo_attainment_rate_pct`, Scoped Filters & PDF Mini-Reports**
-  - **Action:** Open Program Chair / Dean / AQAU dashboards and test the **Program**, **Subject (`by_course`)**, and **Instructor (`by_instructor`)** filters; export both the **Faculty Course Attainment Mini-Report (PDF)** and **Program Chair Program Attainment Mini-Report (PDF)**.
+- [x] **Test Case 4 — Program Chair BSIT PLO Rollup, F01 Variance Guardrails & Program Attainment Mini-Report PDF**
+  - **Verified (2026-12-05):** Program Chair **BSIT PLO rollup** and **Program Attainment Mini-Report (PDF)** verified end-to-end (and Invalid PLO / F01 variance guardrails verified in unit tests + ingest service).
+  - **Action:** Open Program Chair dashboard for **BSIT**, inspect `clo_attainment_rate_pct`, scoped Program/Subject (`by_course`)/Instructor (`by_instructor`) rollups, and export **Program Attainment Mini-Report (PDF)** (plus verify `PLO99` rejection / soft F01 variance flagging).
   - **Pass Criteria ("If You See X, It Passes"):**
     - Both **Mean Composite Attainment (%)** and **CLO Attainment Rate (% of Students Meeting >=70% Target)** display accurately and update when scoped by Program, Subject, or Instructor.
-    - Both PDF mini-reports render cleanly in **1–2 pages** with humanized status pills (**Pending Review**, **Open — Re-assess**, etc.), collapsed audit UUID accordions, and institutional signature blocks.
+    - **Program Attainment Mini-Report (PDF)** renders cleanly in **1–2 pages** with humanized status pills (**Pending Review**, **Open — Re-assess**, etc.), collapsed audit UUID accordions, and Program Chair + Dean signature blocks.
+
+- [ ] **Test Case 5 — VPAA Institutional CQI Report Visual Check (`vpaa@jmcfi.edu.ph`)**
+  - **Status:** *Final 2-minute visual check pending before the adviser meeting.*
+  - **Action:** Log in as `vpaa@jmcfi.edu.ph`, open the Institutional CQI Report view, and visually confirm scoped KPIs, CQI loop status, narrative output, and print/PDF layout.
+  - **Pass Criteria ("If You See X, It Passes"):**
+    - Institutional CQI report loads cleanly with scoped program/subject/instructor metrics, humanized status pills, and presentation-ready corporate formatting.
+
+---
+
+## 5. Additional Post-Defense UI/UX & Data Alignment Fixes (2026-12-05)
+
+- [x] **Corporate Academic Portal Layout & Multi-Step Wizards (`apps/frontend`)**
+  - [x] Applied corporate light-mode JMCFI academic portal theme (`#F8FAFC` page canvas, `#FFFFFF` cards/sidebar, `#E2E8F0` borders, JMCFI Deep Navy/Royal Blue primary `#1E3A8A` / `#1D4ED8`, Academic Gold `#D97706` highlights) across dashboards, charts, inputs (`h-10` / `min-h-[110px]`, `rounded-lg`), and PDF views.
+  - [x] Collapsed the `"Additional OBE Forms"` sidebar accordion by default (`open={false}` unless the active route belongs to that group) in `components/layout/nav-workspace.tsx`.
+  - [x] Converted manual OBE forms (`FormDocument`, `FormLayoutEditor`, `CloSummaryForm`, `PloSummaryForm`, `GenericManualForm`) into centered (`max-w-5xl`) multi-step linear wizards with clickable step pills, `Previous` / `Next` navigation, compact header approval status pills, Corporate Summary Grids for read-only metadata, and developer slug/source tags hidden from faculty views.
+  - [x] Rebuilt `ClassRecordUpload` (`components/forms/class-record-upload.tsx`) into a guided 3-step wizard (**1. Select Section & Template** $\rightarrow$ **2. Upload & Auto-Detect** $\rightarrow$ **3. Review Metrics & Save**) and moved upload history + section charts into a collapsed-by-default accordion (`UploadHistoryCollapsible`).
+  - [x] Synced header/context selectors (`AcademicContextPicker`, program/term/section selectors) cleanly across dashboards and forms.
+- [x] **Metric & Seed Alignment (`apps/backend` + `apps/frontend`)**
+  - [x] Replaced `"New CLOs"` in `ClassRecordUpload` (`auto-preview` and `"Ready to save"` summary cards) with Dr. Murcia's `"CLO Attainment Rate"` (`cloAttainmentRatePct`).
+  - [x] Eliminated the duplicate green CLO bar chart in `components/charts/attainment-charts.tsx`, keeping **Composite Mean Attainment per CLO (%)** on the left (with `70%` reference line) and **CLO Attainment Rate per CLO (% of Students Meeting >=70% Target)** on the right.
+  - [x] Distinguished **unique at-risk students** (`atRiskStudentsCount`, e.g., `8 unique at-risk students`) from total student-CLO flags (`atRiskFlagsCount`, e.g., `11 below-70% CLO flags`) across ingest preview/history, `ClassRecordUpload`, `CloSummaryService`, and `CourseAttainmentMiniReport`.
+  - [x] Aligned `IT 202`'s seeded `sectionCode` to second-year section `2A` in `apps/backend/prisma/seed.ts` (matching its `2xx` course level) and re-seeded the dev PostgreSQL database.

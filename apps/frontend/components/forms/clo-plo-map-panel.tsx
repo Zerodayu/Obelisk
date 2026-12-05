@@ -47,8 +47,6 @@ import {
 	updateCloPloMap,
 } from "@/server/actions/plan";
 
-const STAGES = ["i", "p", "d"] as const;
-
 const WEIGHT_OPTIONS = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
 
 interface WeightOption {
@@ -398,10 +396,10 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 
 	const stageCollection = createListCollection({
 		items: [
-			{ value: "", label: "None" },
-			{ value: "i", label: "I - Introduction" },
-			{ value: "p", label: "P - Proficiency" },
-			{ value: "d", label: "D - Demonstration" },
+			{ value: "", label: "None (Optional)" },
+			{ value: "i", label: "I — Introduce" },
+			{ value: "p", label: "P — Practice" },
+			{ value: "d", label: "D — Demonstrate" },
 		],
 		itemToValue: (item) => item.value,
 		itemToString: (item) => item.label,
@@ -409,15 +407,17 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 
 	return (
 		<div className="space-y-3">
-			<div className="flex items-center justify-between">
+			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div>
-					<h3 className="text-sm font-medium">CLO-PLO Connections</h3>
+					<h3 className="text-sm font-semibold text-slate-900">
+						Active CLO-to-PLO Mappings
+					</h3>
 					<p className="text-muted-foreground text-xs">
-						Map Course Learning Outcomes to Program Learning Outcomes with
-						weight and I-P-D stage.
+						Connect Course Learning Outcomes to Program Learning Outcomes with a
+						contribution weight and optional I-P-D stage.
 					</p>
 				</div>
-				<Button variant="outline" onClick={openCreateDialog}>
+				<Button type="button" onClick={openCreateDialog}>
 					+ Add Connection
 				</Button>
 			</div>
@@ -582,9 +582,10 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 							)}
 
 							<Field>
-								<FieldLabel>Weight (0-1)</FieldLabel>
+								<FieldLabel>Weight (0.1–1.0)</FieldLabel>
 								<FieldDescription>
-									Correlation strength. Default is 1.0 (full weight).
+									Contribution weight for PLO rollups (e.g., 1.0 default
+									contribution weight).
 								</FieldDescription>
 								<Select
 									value={[weight]}
@@ -607,9 +608,9 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 							</Field>
 
 							<Field>
-								<FieldLabel>I-P-D Stage</FieldLabel>
+								<FieldLabel>I-P-D Stage (Optional)</FieldLabel>
 								<FieldDescription>
-									Introduction, Proficiency, or Demonstration stage.
+									I = Introduce, P = Practice, D = Demonstrate (optional).
 								</FieldDescription>
 								<Select
 									value={[stage]}

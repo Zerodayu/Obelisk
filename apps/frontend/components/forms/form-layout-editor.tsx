@@ -178,7 +178,9 @@ function MatrixEditor({
 										<FormSelect
 											className="h-8 w-24"
 											onValueChange={(stage) =>
-												update(index, { stage: stage || null })
+												update(index, {
+													stage: stage.trim().toLowerCase() || null,
+												})
 											}
 											options={[
 												{ value: "", label: "—" },
@@ -186,7 +188,9 @@ function MatrixEditor({
 												{ value: "p", label: "P" },
 												{ value: "d", label: "D" },
 											]}
-											value={String(row.stage ?? "")}
+											value={String(row.stage ?? "")
+												.trim()
+												.toLowerCase()}
 										/>
 									</td>
 									<td className="px-2 py-1.5">
