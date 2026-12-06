@@ -271,7 +271,7 @@ export function AddClassSectionDialog({
 
 				<AlertDialogBody>
 					<div className="space-y-4">
-						<div className="border-primary/30 bg-primary/5 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+						<div className="border-primary/30 bg-primary/5 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3">
 							<div className="space-y-0.5">
 								<p className="text-xs font-medium">
 									Zero-Typing SETUP Automation
@@ -291,7 +291,6 @@ export function AddClassSectionDialog({
 							/>
 							<Button
 								variant="outline"
-								size="sm"
 								isLoading={autoDetecting}
 								onClick={() => setupFileInputRef.current?.click()}
 							>

@@ -246,7 +246,6 @@ export function ActionTakenForm() {
 									<div className="flex items-center gap-1">
 										<Button
 											variant="ghost"
-											size="sm"
 											onClick={() =>
 												setSelectedIds(
 													watchlist.map((entry) => entry.studentId),
@@ -257,7 +256,6 @@ export function ActionTakenForm() {
 										</Button>
 										<Button
 											variant="ghost"
-											size="sm"
 											disabled={selectedIds.length === 0}
 											onClick={() => setSelectedIds([])}
 										>
@@ -303,11 +301,7 @@ export function ActionTakenForm() {
 													</div>
 													<div className="flex flex-wrap gap-1">
 														{entry.clos.map((clo) => (
-															<Badge
-																key={clo.code}
-																variant="warning-light"
-																size="sm"
-															>
+															<Badge key={clo.code} variant="warning-light">
 																{clo.code}
 																{clo.scorePct !== null
 																	? ` · ${clo.scorePct.toFixed(1)}%`

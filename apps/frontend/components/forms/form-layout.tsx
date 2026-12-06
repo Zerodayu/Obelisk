@@ -692,7 +692,7 @@ export function SignatureBlock({
 						{slot.designationKey ? (
 							<p>Designation: {value(slot.designationKey)}</p>
 						) : null}
-						<div className="flex items-start gap-2 rounded-md border border-border bg-background px-2.5 py-2 text-xs">
+						<div className="border-border bg-background flex items-start gap-2 rounded-xl border px-2.5 py-2 text-xs">
 							<Checkbox
 								aria-label={`${slot.role} digital sign-off`}
 								checked={sig.signed}
@@ -702,7 +702,7 @@ export function SignatureBlock({
 							<div className="min-w-0 space-y-0.5">
 								{sig.signed ? (
 									<>
-										<p className="font-medium text-success">
+										<p className="text-success font-medium">
 											Digitally signed by {sig.name || printedName}
 										</p>
 										{signedStamp ? (
@@ -710,7 +710,7 @@ export function SignatureBlock({
 										) : null}
 									</>
 								) : sig.returned ? (
-									<p className="font-medium text-warning">
+									<p className="text-warning font-medium">
 										Returned for revision
 										{sig.returnedBy ? ` by ${sig.returnedBy}` : ""}
 									</p>
@@ -753,12 +753,12 @@ function LayoutBlocksView({
 					if (useSummaryGrid) {
 						return (
 							<dl
-								className="grid gap-4 rounded-2xl border border-border bg-background p-4 sm:grid-cols-2 lg:grid-cols-3"
+								className="border-border bg-background grid gap-4 rounded-2xl border p-4 sm:grid-cols-2 lg:grid-cols-3"
 								key={`fields-${index}`}
 							>
 								{block.fields.map((field) => (
 									<div className="space-y-0.5" key={field.key}>
-										<dt className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+										<dt className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
 											{field.label}
 										</dt>
 										<dd className="text-foreground text-sm font-medium">

@@ -33,7 +33,6 @@ export function PloManagementNav() {
 						className={cn(
 							buttonVariants({
 								variant: active ? "secondary" : "ghost",
-								size: "sm",
 							}),
 							"rounded-xl",
 						)}

@@ -73,12 +73,12 @@ export function AuditWaterfall() {
 
 	if (status === "error" && data.entries.length === 0) {
 		return (
-			<div className="border-destructive/30 bg-destructive/5 flex items-center justify-between gap-3 rounded-lg border p-4">
+			<div className="border-destructive/30 bg-destructive/5 flex items-center justify-between gap-3 rounded-xl border p-4">
 				<div className="flex items-center gap-2 text-sm">
 					<AlertTriangleIcon className="text-destructive size-4" />
 					<span>Could not load the audit trail. Try again.</span>
 				</div>
-				<Button variant="outline" size="sm" onClick={() => refresh()}>
+				<Button variant="outline" onClick={() => refresh()}>
 					<RefreshCwIcon />
 					Retry
 				</Button>
@@ -96,7 +96,7 @@ export function AuditWaterfall() {
 
 	if (tiers.length === 0) {
 		return (
-			<div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
+			<div className="text-muted-foreground rounded-xl border border-dashed p-8 text-center text-sm">
 				No audit activity recorded for your role yet.
 			</div>
 		);

@@ -434,7 +434,7 @@ export function GenericManualForm({
 						</p>
 					</div>
 					<Link
-						className={buttonVariants({ size: "sm", variant: "outline" })}
+						className={buttonVariants({ variant: "outline" })}
 						href={`${pathname}?submission=${latest.id}`}
 					>
 						Open submission
@@ -493,7 +493,6 @@ function SubmissionList({
 								{editable ? (
 									<Button
 										onClick={() => onEdit(row)}
-										size="sm"
 										type="button"
 										variant="outline"
 									>
@@ -502,7 +501,6 @@ function SubmissionList({
 								) : (
 									<Link
 										className={buttonVariants({
-											size: "sm",
 											variant: "outline",
 										})}
 										href={`${pathname}?submission=${row.id}`}

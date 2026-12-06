@@ -372,12 +372,12 @@ export function CloPloMatrixPanel() {
 					Loading...
 				</div>
 			) : plos.length === 0 ? (
-				<div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
+				<div className="text-muted-foreground rounded-xl border border-dashed p-4 text-center text-sm">
 					No PLOs yet. Create them in the PLOs tab first, then map them to CLOs
 					here.
 				</div>
 			) : clos.length === 0 ? (
-				<div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
+				<div className="text-muted-foreground rounded-xl border border-dashed p-4 text-center text-sm">
 					No CLOs yet. CLOs come from this program's courses — add them via
 					class records / the Curriculum Map first.
 				</div>
@@ -412,7 +412,7 @@ export function CloPloMatrixPanel() {
 						</span>
 					</div>
 
-					<div className="overflow-x-auto rounded-lg border">
+					<div className="overflow-x-auto rounded-xl border">
 						<table className="w-full border-collapse text-sm">
 							<thead>
 								<tr className="bg-muted/50 text-muted-foreground border-b text-left">
@@ -467,7 +467,6 @@ export function CloPloMatrixPanel() {
 															{map ? (
 																<Button
 																	variant="ghost"
-																	size="sm"
 																	className="h-8 w-full gap-1"
 																	onClick={() => openEdit(map)}
 																	aria-label={`Edit connection ${clo.code} to ${plo.code}`}
@@ -489,7 +488,6 @@ export function CloPloMatrixPanel() {
 															) : (
 																<Button
 																	variant="ghost"
-																	size="sm"
 																	className="text-muted-foreground/50 hover:text-foreground h-8 w-full"
 																	onClick={() => openCreateFromCell(clo, plo)}
 																	aria-label={`Connect ${clo.code} to ${plo.code}`}
@@ -536,7 +534,7 @@ export function CloPloMatrixPanel() {
 					<AlertDialogBody>
 						<div className="space-y-4">
 							{pairClo && pairPlo ? (
-								<div className="bg-muted/40 rounded-lg border px-3 py-2 text-sm">
+								<div className="bg-muted/40 rounded-xl border px-3 py-2 text-sm">
 									<div className="font-medium">{pairClo.code}</div>
 									<div className="text-muted-foreground text-xs">
 										{pairClo.description}

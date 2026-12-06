@@ -102,11 +102,7 @@ export function CloRawDataWorkflow() {
 						No submission for this section yet — capture the class record, then
 						start the approval workflow.
 					</span>
-					<Button
-						size="sm"
-						disabled={starting}
-						onClick={() => void handleStart()}
-					>
+					<Button disabled={starting} onClick={() => void handleStart()}>
 						{starting ? "Starting…" : "Start submission"}
 					</Button>
 				</div>

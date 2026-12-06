@@ -302,7 +302,7 @@ export function AiSuggestionsDrawer() {
 						CQI insights generated from your persisted assessment data.
 					</DrawerDescription>
 				</DrawerHeader>
-				<ScrollArea className="bg-input/40 m-4 flex-1 overflow-y-auto rounded-lg">
+				<ScrollArea className="bg-input/40 m-4 flex-1 overflow-y-auto rounded-xl">
 					<div className="typeset typeset-docs w-full items-center justify-center p-6">
 						{state.phase === "loading" ? <LoadingBlock /> : null}
 						{state.phase === "error" ? (

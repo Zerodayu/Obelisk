@@ -330,7 +330,7 @@ export function AtRiskBars({ data: override }: { data?: AtRiskDatum[] }) {
 									{student.flags.map((flag, idx) => (
 										<span
 											key={`${student.studentId}-${flag.cloCode}-${idx}`}
-											className="border-destructive/20 bg-destructive/10 text-destructive-foreground rounded-md border px-1.5 py-0.5 text-xs font-medium tabular-nums"
+											className="border-destructive/20 bg-destructive/10 text-destructive-foreground rounded-xl border px-1.5 py-0.5 text-xs font-medium tabular-nums"
 										>
 											{flag.cloCode}
 											{flag.scorePct != null

@@ -57,7 +57,7 @@ function StageTile({
 }) {
 	const meta = IPD_STAGES[stage];
 	return (
-		<div className="bg-muted/30 rounded-lg border px-3 py-2">
+		<div className="bg-muted/30 rounded-xl border px-3 py-2">
 			<p className="text-lg font-semibold tabular-nums">{count}</p>
 			<p className="text-muted-foreground flex items-center gap-1.5 text-xs">
 				<Badge radius="full" size="xs" variant="outline">
@@ -299,7 +299,7 @@ export function SubmissionJustification({
 								<StageTile count={justification.coverage.i} stage="i" />
 								<StageTile count={justification.coverage.p} stage="p" />
 								<StageTile count={justification.coverage.d} stage="d" />
-								<div className="bg-muted/30 rounded-lg border px-3 py-2">
+								<div className="bg-muted/30 rounded-xl border px-3 py-2">
 									<p className="text-lg font-semibold tabular-nums">
 										{justification.coverage.unstaged}
 									</p>

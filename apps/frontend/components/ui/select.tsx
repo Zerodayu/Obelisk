@@ -134,7 +134,7 @@ export const SelectContent = (
             "z-50",
             "relative",
             "max-h-96 min-w-(--reference-width)",
-            "p-1",
+            "p-1.5",
             "bg-popover",
             "text-popover-foreground",
             "rounded-2xl border shadow-lg/5",

@@ -376,10 +376,10 @@ export function FormWorkflow({
 		<section
 			className={
 				isCompactPage
-					? "bg-card space-y-3 rounded-2xl border border-border px-4 py-3 shadow-xs"
+					? "bg-card border-border space-y-3 rounded-2xl border px-4 py-3 shadow-xs"
 					: isPage
-						? "bg-card space-y-4 rounded-2xl border border-border p-5 shadow-xs sm:p-6"
-						: "bg-card space-y-3 rounded-2xl border border-border p-4 shadow-xs"
+						? "bg-card border-border space-y-4 rounded-2xl border p-5 shadow-xs sm:p-6"
+						: "bg-card border-border space-y-3 rounded-2xl border p-4 shadow-xs"
 			}
 		>
 			<div className="flex flex-wrap items-center justify-between gap-3">
@@ -418,7 +418,6 @@ export function FormWorkflow({
 						<Button
 							type="button"
 							variant="ghost"
-							size="sm"
 							className="text-muted-foreground hover:text-foreground"
 							onClick={() => setDetailsOpen((prev) => !prev)}
 						>

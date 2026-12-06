@@ -143,7 +143,7 @@ export const LoginForm = ({
 			</Button>
 
 			{showDevQuickLogin && (
-				<div className="border-border/70 bg-background/70 mt-6 rounded-lg border p-3">
+				<div className="border-border/70 bg-background/70 mt-6 rounded-xl border p-3">
 					<p className="text-muted-foreground mb-2 text-xs font-medium">
 						Quick Demo Sign-In (Dev Only · password:{" "}
 						<code>{DEV_ACCOUNT_PASSWORD}</code>)
@@ -155,9 +155,8 @@ export const LoginForm = ({
 								<Button
 									key={account.id}
 									type="button"
-									size="sm"
 									variant="outline"
-									className="h-auto justify-start rounded-lg px-2.5 py-1.5 text-left text-xs"
+									className="h-auto justify-start rounded-xl px-2.5 py-1.5 text-left text-xs"
 									disabled={submitting}
 									title={email}
 									onClick={() =>

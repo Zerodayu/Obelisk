@@ -128,7 +128,7 @@ function F01Group({
 	children: ReactNode;
 }) {
 	return (
-		<div className="bg-background/70 space-y-1 rounded-lg border p-2">
+		<div className="bg-background/70 space-y-1 rounded-xl border p-2">
 			<p className="font-medium">
 				{title}{" "}
 				<span className="text-muted-foreground font-normal">({count})</span>
@@ -138,7 +138,7 @@ function F01Group({
 	);
 }
 
-const F01_CHIP = "bg-background rounded-md border px-1.5 py-0.5 font-medium";
+const F01_CHIP = "bg-background rounded-xl border px-1.5 py-0.5 font-medium";
 
 /** Non-blocking amber banner — same Student ID, minor name variation across sheets. */
 function IdentityWarningsBanner({
@@ -308,7 +308,7 @@ function F01VariancesBanner({
 			) : null}
 
 			{hasNewClos ? (
-				<div className="bg-background/70 space-y-1 rounded-lg border p-2">
+				<div className="bg-background/70 space-y-1 rounded-xl border p-2">
 					<p className={hasVariances ? "font-medium" : "font-semibold"}>
 						New CLO codes in workbook{" "}
 						<span className="text-muted-foreground font-normal">
@@ -1005,7 +1005,6 @@ export function ClassRecordUpload({
 						<div className="flex items-center gap-2">
 							<Button
 								type="button"
-								size="sm"
 								variant="outline"
 								disabled={
 									!classSectionId.trim() || downloadingTemplate || isWorking
@@ -1021,7 +1020,7 @@ export function ClassRecordUpload({
 								type="button"
 								onClick={() => setWizardStep(wizardStep === 1 ? 2 : 1)}
 								aria-label="Toggle template details"
-								className="text-muted-foreground hover:bg-muted rounded-md p-1.5 transition-colors"
+								className="text-muted-foreground hover:bg-muted rounded-xl p-1.5 transition-colors"
 							>
 								<ChevronDown
 									className={`size-4 transition-transform duration-150 ${
@@ -1075,7 +1074,7 @@ export function ClassRecordUpload({
 
 							<div className="bg-card border-border flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4">
 								<div className="flex items-start gap-3">
-									<div className="bg-info/10 text-info flex size-9 shrink-0 items-center justify-center rounded-lg">
+									<div className="bg-info/10 text-info flex size-9 shrink-0 items-center justify-center rounded-xl">
 										<FileSpreadsheet className="size-4" />
 									</div>
 									<div className="space-y-0.5">
@@ -1095,7 +1094,6 @@ export function ClassRecordUpload({
 								</div>
 								<Button
 									type="button"
-									size="sm"
 									variant="outline"
 									onClick={() => setWizardStep(2)}
 								>
@@ -1198,7 +1196,7 @@ export function ClassRecordUpload({
 									</div>
 
 									{matchedElsewhere && autoPreviewData.matchedSection ? (
-										<div className="border-destructive/30 bg-destructive/10 dark:bg-destructive/20 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+										<div className="border-destructive/30 bg-destructive/10 dark:bg-destructive/20 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
 											<div className="flex items-start gap-2">
 												<AlertTriangle className="text-destructive mt-0.5 size-4 shrink-0" />
 												<div className="space-y-0.5">
@@ -1214,7 +1212,6 @@ export function ClassRecordUpload({
 												</div>
 											</div>
 											<Button
-												size="sm"
 												variant="outline"
 												onClick={() => {
 													if (!autoPreviewData.matchedSection) return;
@@ -1234,7 +1231,7 @@ export function ClassRecordUpload({
 											</Button>
 										</div>
 									) : !autoPreviewData.matchedSection ? (
-										<div className="border-info/30 bg-info/10 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+										<div className="border-info/30 bg-info/10 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
 											<div className="flex items-start gap-2">
 												<Info className="text-info mt-0.5 size-4 shrink-0" />
 												<div className="space-y-0.5">
@@ -1248,7 +1245,6 @@ export function ClassRecordUpload({
 												</div>
 											</div>
 											<Button
-												size="sm"
 												variant="outline"
 												onClick={() => setAddSectionOpen(true)}
 											>
@@ -1428,7 +1424,6 @@ export function ClassRecordUpload({
 										</div>
 										<Button
 											variant="outline"
-											size="sm"
 											onClick={handleResetFile}
 											className="shrink-0 text-xs"
 										>
@@ -1459,7 +1454,6 @@ export function ClassRecordUpload({
 										<Button
 											type="button"
 											variant="outline"
-											size="sm"
 											onClick={() => void handleAutoDetect()}
 											isLoading={autoDetecting}
 											disabled={autoDetecting}
@@ -1806,7 +1800,6 @@ export function ClassRecordUpload({
 									<Button
 										type="button"
 										variant="outline"
-										size="sm"
 										onClick={() => setWizardStep(2)}
 									>
 										Go to Upload Step

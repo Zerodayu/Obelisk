@@ -53,7 +53,7 @@ function PrimitiveValue({ value }: { value: unknown }) {
 function ObjectArrayTable({ rows }: { rows: Record<string, unknown>[] }) {
 	const columns = Array.from(new Set(rows.flatMap((row) => Object.keys(row))));
 	return (
-		<div className="overflow-x-auto rounded-lg border">
+		<div className="overflow-x-auto rounded-xl border">
 			<table className="w-full text-sm">
 				<thead>
 					<tr className="text-muted-foreground border-b text-left">
@@ -105,7 +105,7 @@ export function SubmissionValue({ value }: { value: unknown }) {
 		return (
 			<div className="space-y-2">
 				{value.map((item, index) => (
-					<div className="bg-muted/30 rounded-lg border p-3" key={index}>
+					<div className="bg-muted/30 rounded-xl border p-3" key={index}>
 						<p className="text-muted-foreground mb-1 text-xs font-medium">
 							Item {index + 1}
 						</p>

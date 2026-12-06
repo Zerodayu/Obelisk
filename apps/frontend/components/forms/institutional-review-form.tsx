@@ -565,7 +565,6 @@ export default function InstitutionalReviewForm() {
 									<div className="flex flex-wrap items-center gap-2">
 										<Button
 											onClick={() => setNeedsAttentionOnly(false)}
-											size="sm"
 											type="button"
 											variant={!needsAttentionOnly ? "default" : "outline"}
 										>
@@ -573,7 +572,6 @@ export default function InstitutionalReviewForm() {
 										</Button>
 										<Button
 											onClick={() => setNeedsAttentionOnly(true)}
-											size="sm"
 											type="button"
 											variant={needsAttentionOnly ? "default" : "outline"}
 										>
@@ -869,7 +867,6 @@ export default function InstitutionalReviewForm() {
 									{editable && capaPlans.length === 0 ? (
 										<Button
 											onClick={openCapaEditor}
-											size="sm"
 											type="button"
 											variant="outline"
 										>

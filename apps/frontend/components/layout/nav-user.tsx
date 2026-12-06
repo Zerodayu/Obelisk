@@ -50,9 +50,9 @@ export function NavUser({ user }: { user: ApiUser }) {
 							<SidebarMenuButton size="lg" className="aria-expanded:bg-muted" />
 						}
 					>
-						<Avatar className="size-8 rounded-lg grayscale">
+						<Avatar className="size-8 rounded-xl grayscale">
 							<AvatarImage src={user.image ?? undefined} alt={displayName} />
-							<AvatarFallback className="rounded-lg">
+							<AvatarFallback className="rounded-xl">
 								{initials(displayName)}
 							</AvatarFallback>
 						</Avatar>
@@ -78,7 +78,7 @@ export function NavUser({ user }: { user: ApiUser }) {
 											src={user.image ?? undefined}
 											alt={displayName}
 										/>
-										<AvatarFallback className="rounded-lg">
+										<AvatarFallback className="rounded-xl">
 											{initials(displayName)}
 										</AvatarFallback>
 									</Avatar>

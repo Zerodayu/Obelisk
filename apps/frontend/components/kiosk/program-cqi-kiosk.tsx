@@ -392,7 +392,6 @@ export function ProgramCqiKiosk() {
 				<Button
 					type="button"
 					variant="outline"
-					size="sm"
 					disabled={checking}
 					onClick={() => void checkPrerequisites(true)}
 				>
@@ -426,7 +425,6 @@ export function ProgramCqiKiosk() {
 							</div>
 							<Button
 								type="button"
-								size="sm"
 								variant="outline"
 								onClick={() => setBreakdownOpen(true)}
 							>
@@ -649,12 +647,12 @@ export function ProgramCqiKiosk() {
 									Step 6 — Annual Program Assessment Report (APAR)
 								</h3>
 								{isCohortApproved ? (
-									<Badge variant="success-light" size="sm">
+									<Badge variant="success-light">
 										<CheckCircle2Icon className="mr-1 size-3" />
 										Cohort Tracking Auto-Attached
 									</Badge>
 								) : (
-									<Badge variant="warning-light" size="sm">
+									<Badge variant="warning-light">
 										<ClockIcon className="mr-1 size-3" />
 										Needs approved Cohort Tracking from Step 2
 									</Badge>
@@ -668,7 +666,7 @@ export function ProgramCqiKiosk() {
 					</div>
 
 					{!isCohortApproved ? (
-						<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+						<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
 							<div>
 								<p className="font-semibold">
 									Prerequisite Notice for Annual Program Report
@@ -681,7 +679,6 @@ export function ProgramCqiKiosk() {
 							</div>
 							<Button
 								type="button"
-								size="sm"
 								variant="outline"
 								onClick={() => setActiveStepId("cohort-tracking")}
 							>

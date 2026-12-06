@@ -121,7 +121,7 @@ function FindingList({
 					{findings.map((finding) => (
 						<li
 							key={finding.outcomeKey}
-							className="border-border rounded-lg border p-3 text-sm"
+							className="border-border rounded-xl border p-3 text-sm"
 						>
 							<div className="flex flex-wrap items-center gap-2">
 								<span className="font-medium">{finding.outcomeCode}</span>
@@ -195,7 +195,7 @@ function ProposedPending({
 	recommendation: CqiRecommendation;
 }) {
 	return (
-		<div className="border-info/30 bg-info/5 mt-1 ml-4 space-y-1 rounded-lg border p-3 text-xs">
+		<div className="border-info/30 bg-info/5 mt-1 ml-4 space-y-1 rounded-xl border p-3 text-xs">
 			<Badge variant="info-light">{PROPOSED_PENDING_REVIEW_LABEL}</Badge>
 			<p className="text-muted-foreground">{recommendation.problem}</p>
 			<div className="grid gap-2 sm:grid-cols-2">
@@ -342,7 +342,7 @@ function AuditTraceability({
 					: "");
 
 	return (
-		<div className="border-border rounded-lg border p-3">
+		<div className="border-border rounded-xl border p-3">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div>
 					<h3 className="font-semibold">
@@ -353,7 +353,6 @@ function AuditTraceability({
 				<Button
 					type="button"
 					variant="outline"
-					size="sm"
 					aria-expanded={open}
 					onClick={() => setOpen((v) => !v)}
 				>
@@ -851,7 +850,6 @@ export function CqiInstitutionalReportView() {
 											<div className="flex flex-wrap items-center gap-2">
 												<Button
 													onClick={() => setNeedsAttentionOnly(false)}
-													size="sm"
 													type="button"
 													variant={!needsAttentionOnly ? "default" : "outline"}
 												>
@@ -859,7 +857,6 @@ export function CqiInstitutionalReportView() {
 												</Button>
 												<Button
 													onClick={() => setNeedsAttentionOnly(true)}
-													size="sm"
 													type="button"
 													variant={needsAttentionOnly ? "default" : "outline"}
 												>
@@ -871,7 +868,7 @@ export function CqiInstitutionalReportView() {
 									</FrameHeader>
 									<FramePanel>
 										{visibleComplianceRows.length === 0 ? (
-											<div className="border-success/15 bg-success/10 text-success-foreground flex items-center gap-2 rounded-lg border p-4 text-sm">
+											<div className="border-success/15 bg-success/10 text-success-foreground flex items-center gap-2 rounded-xl border p-4 text-sm">
 												<CheckCircle2Icon className="text-success size-4" />
 												<span>
 													All programs meet compliance and ≥70% attainment
@@ -879,7 +876,7 @@ export function CqiInstitutionalReportView() {
 												</span>
 											</div>
 										) : (
-											<div className="overflow-x-auto rounded-lg border">
+											<div className="overflow-x-auto rounded-xl border">
 												<table className="w-full text-sm">
 													<thead>
 														<tr className="text-muted-foreground bg-background border-b text-left text-xs uppercase">
@@ -1136,7 +1133,7 @@ export function CqiInstitutionalReportView() {
 													</table>
 												</div>
 												{report.completeness.missingSections.length > 0 ? (
-													<div className="border-border rounded-lg border border-dashed p-3 text-sm">
+													<div className="border-border rounded-xl border border-dashed p-3 text-sm">
 														<p className="font-medium">
 															Missing / insufficient data
 														</p>
@@ -1150,7 +1147,7 @@ export function CqiInstitutionalReportView() {
 													</div>
 												) : null}
 												{narrative?.dataLimitations.length ? (
-													<div className="border-border rounded-lg border border-dashed p-3 text-sm">
+													<div className="border-border rounded-xl border border-dashed p-3 text-sm">
 														<p className="font-medium">Data limitations</p>
 														<ul className="text-muted-foreground mt-1 list-disc pl-5 text-xs">
 															{narrative.dataLimitations.map((item) => (
@@ -1493,7 +1490,7 @@ export function CqiInstitutionalReportView() {
 									</FrameHeader>
 									<FramePanel>
 										{report.nextCycle.escalatedOutcomes.length === 0 ? (
-											<div className="border-success/15 bg-success/10 text-success-foreground flex items-center gap-2 rounded-lg border p-4 text-sm">
+											<div className="border-success/15 bg-success/10 text-success-foreground flex items-center gap-2 rounded-xl border p-4 text-sm">
 												<CheckCircle2Icon className="text-success size-4 shrink-0" />
 												<span>
 													No active systemic CAPA plans — 0 escalated outcomes
@@ -1567,7 +1564,7 @@ export function CqiInstitutionalReportView() {
 													{report.findings.hypotheses.map((hypothesis) => (
 														<li
 															key={hypothesis.hypothesis}
-															className="border-border rounded-lg border p-3 text-sm"
+															className="border-border rounded-xl border p-3 text-sm"
 														>
 															<div className="flex flex-wrap items-center gap-2">
 																<Badge variant="warning-light">
@@ -1600,7 +1597,7 @@ export function CqiInstitutionalReportView() {
 									</FrameHeader>
 									<FramePanel className="space-y-4">
 										{narrative ? (
-											<div className="border-border flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
+											<div className="border-border flex flex-wrap items-center gap-2 rounded-xl border p-3 text-sm">
 												<span className="font-medium">AI narrative:</span>
 												{statusBadge(narrative.status)}
 												{narrative.status === "pending_review" ? (
@@ -1613,7 +1610,6 @@ export function CqiInstitutionalReportView() {
 												</span>
 												<div className="ml-auto flex gap-2">
 													<Button
-														size="sm"
 														variant="outline"
 														onClick={() => void review("acknowledged")}
 														disabled={narrative.status === "acknowledged"}
@@ -1621,7 +1617,6 @@ export function CqiInstitutionalReportView() {
 														Approve
 													</Button>
 													<Button
-														size="sm"
 														variant="outline"
 														onClick={() => void review("dismissed")}
 														disabled={narrative.status === "dismissed"}
@@ -1635,7 +1630,7 @@ export function CqiInstitutionalReportView() {
 											narrative.recommendations.map((recommendation, index) => (
 												<div
 													key={`${recommendation.problem}-${index}`}
-													className="border-border rounded-lg border p-3 text-sm"
+													className="border-border rounded-xl border p-3 text-sm"
 												>
 													<div className="flex flex-wrap items-center gap-2">
 														<Badge variant="info-light">
@@ -1886,7 +1881,7 @@ export function CqiInstitutionalReportView() {
 											F41.
 										</p>
 										<Link
-											className={buttonVariants({ size: "sm" })}
+											className={buttonVariants()}
 											href="/forms/periodic/institutional-review"
 										>
 											Open Institutional Review (F41) Sign-Off

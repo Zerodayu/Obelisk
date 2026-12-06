@@ -16,7 +16,7 @@ const Register = async ({
 	return (
 		<div className="flex h-screen items-center justify-center">
 			<div className="border-border/70 sm:bg-card mx-auto w-full border pb-0 max-sm:border-t-0 sm:max-w-md sm:rounded-xl sm:p-1 sm:shadow-lg/3">
-				<div className="border-border/70 bg-muted/60 border px-10 py-14 max-sm:border-x-0 sm:rounded-lg sm:shadow-sm/2">
+				<div className="border-border/70 bg-muted/60 border px-10 py-14 max-sm:border-x-0 sm:rounded-xl sm:shadow-sm/2">
 					<ObeliskLogo className="mx-auto size-9" />
 					<h1 className="mt-3 text-center text-2xl font-medium tracking-tight">
 						Create an account

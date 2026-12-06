@@ -196,7 +196,6 @@ export function EscalationKiosk() {
 				<Button
 					type="button"
 					variant="outline"
-					size="sm"
 					onClick={() => {
 						refreshVisible();
 						refreshMine();
@@ -246,7 +245,6 @@ export function EscalationKiosk() {
 						</div>
 						<Badge
 							variant={cycleThresholdMet ? "success-light" : "warning-light"}
-							size="sm"
 						>
 							{cycleThresholdMet ? (
 								<CheckCircle2Icon className="mr-1 size-3" />
@@ -257,7 +255,7 @@ export function EscalationKiosk() {
 						</Badge>
 					</div>
 
-					<div className="flex items-start gap-3 rounded-lg border bg-background p-3.5 text-xs text-slate-700">
+					<div className="bg-background flex items-start gap-3 rounded-xl border p-3.5 text-xs text-slate-700">
 						<ShieldAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
 						<div className="space-y-0.5">
 							<p className="font-semibold text-slate-900">
@@ -297,7 +295,7 @@ export function EscalationKiosk() {
 									reviews linked to the approved Systemic Gap Report.
 								</p>
 							</div>
-							<Badge variant="success-light" size="sm">
+							<Badge variant="success-light">
 								<CheckCircle2Icon className="mr-1 size-3" />
 								Systemic Gap Approved
 							</Badge>

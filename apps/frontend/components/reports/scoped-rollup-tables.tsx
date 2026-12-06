@@ -61,8 +61,8 @@ export function ScopedRollupTables({
 
 	if (!summary && !loading && !rateLimited) return null;
 
-	const courseEntries = Object.entries(summary?.by_course ?? {}).sort(([a], [b]) =>
-		a.localeCompare(b),
+	const courseEntries = Object.entries(summary?.by_course ?? {}).sort(
+		([a], [b]) => a.localeCompare(b),
 	);
 	const instructorEntries = Object.entries(summary?.by_instructor ?? {}).sort(
 		([a], [b]) => a.localeCompare(b),
@@ -84,7 +84,6 @@ export function ScopedRollupTables({
 				<div className="flex items-center gap-2">
 					<Button
 						type="button"
-						size="sm"
 						variant={tab === "course" ? "default" : "outline"}
 						className="rounded-full"
 						onClick={() => setTab("course")}
@@ -93,7 +92,6 @@ export function ScopedRollupTables({
 					</Button>
 					<Button
 						type="button"
-						size="sm"
 						variant={tab === "instructor" ? "default" : "outline"}
 						className="rounded-full"
 						onClick={() => setTab("instructor")}
@@ -104,7 +102,7 @@ export function ScopedRollupTables({
 			</div>
 
 			{rateLimited ? (
-				<p className="border-warning/30 bg-warning/10 text-muted-foreground rounded-lg border px-3 py-2 text-xs">
+				<p className="border-warning/30 bg-warning/10 text-muted-foreground rounded-xl border px-3 py-2 text-xs">
 					Scoped breakdown temporarily rate-limited; retry in a moment.
 				</p>
 			) : null}

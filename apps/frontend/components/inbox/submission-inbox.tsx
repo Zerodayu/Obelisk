@@ -271,7 +271,6 @@ export function SubmissionInbox({
 								className={active ? undefined : "text-muted-foreground"}
 								key={filter ?? "all"}
 								onClick={() => setStatusFilter(filter)}
-								size="sm"
 								type="button"
 								variant={active ? "default" : "ghost"}
 							>
@@ -332,10 +331,7 @@ export function SubmissionInbox({
 								</div>
 
 								<Badge className={STATUS_BADGE_CLASS[submission.status]}>
-									<Status
-										className={STATUS_DOT_CLASS[submission.status]}
-										size="sm"
-									/>
+									<Status className={STATUS_DOT_CLASS[submission.status]} />
 									{FORM_STATUS_LABELS[submission.status]}
 								</Badge>
 
@@ -354,7 +350,6 @@ export function SubmissionInbox({
 										<AlertDialogTrigger asChild>
 											<Button
 												disabled={archivingId != null}
-												size="sm"
 												type="button"
 												variant="outline"
 											>
@@ -391,7 +386,7 @@ export function SubmissionInbox({
 								) : null}
 
 								{formPath ? (
-									<Button asChild size="sm" variant="ghost">
+									<Button asChild variant="ghost">
 										<Link href={`${formPath}?submission=${submission.id}`}>
 											Open <ArrowRightIcon />
 										</Link>

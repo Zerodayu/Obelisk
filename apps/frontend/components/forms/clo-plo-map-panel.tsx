@@ -339,16 +339,12 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 										)}
 									</td>
 									<td className="px-3 py-2 text-right">
-										<Button
-											variant="ghost"
-											className="h-7 px-2"
-											onClick={() => openEditDialog(map)}
-										>
+										<Button variant="ghost" onClick={() => openEditDialog(map)}>
 											Edit
 										</Button>
 										<Button
 											variant="ghost"
-											className="text-destructive h-7 px-2"
+											className="text-destructive"
 											onClick={() => setDeleteConfirmId(map.id)}
 										>
 											Delete

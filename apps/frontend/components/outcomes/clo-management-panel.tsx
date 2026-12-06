@@ -271,7 +271,7 @@ export function CloManagementPanel() {
 					Loading...
 				</div>
 			) : clos.length === 0 ? (
-				<div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
+				<div className="text-muted-foreground rounded-xl border border-dashed p-4 text-center text-sm">
 					No CLOs yet. Click "Add CLO" to create the first one.
 				</div>
 			) : (
@@ -286,7 +286,7 @@ export function CloManagementPanel() {
 									<h4 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 										{course.code} — {course.title}
 									</h4>
-									<div className="overflow-x-auto rounded-lg border">
+									<div className="overflow-x-auto rounded-xl border">
 										<table className="w-full text-sm">
 											<thead>
 												<tr className="bg-muted/50 text-muted-foreground border-b text-left">
@@ -307,7 +307,7 @@ export function CloManagementPanel() {
 															<div className="flex items-center gap-2">
 																{record.code}
 																{record.bloomsLevel && (
-																	<Badge variant="info-light" size="sm">
+																	<Badge variant="info-light">
 																		{record.bloomsLevel}
 																	</Badge>
 																)}
@@ -319,14 +319,13 @@ export function CloManagementPanel() {
 														<td className="px-3 py-2 text-right">
 															<Button
 																variant="ghost"
-																className="h-7 px-2"
 																onClick={() => openEditDialog(record)}
 															>
 																Edit
 															</Button>
 															<Button
 																variant="ghost"
-																className="text-destructive h-7 px-2"
+																className="text-destructive"
 																onClick={() => setDeleteId(record.id)}
 															>
 																Delete
@@ -387,7 +386,7 @@ export function CloManagementPanel() {
 									<select
 										value={courseId}
 										onChange={(e) => setCourseId(e.target.value)}
-										className="border-input bg-background focus:ring-ring w-full rounded-md border px-3 py-2 text-sm"
+										className="border-input bg-background focus:ring-ring w-full rounded-xl border px-3 py-2 text-sm"
 									>
 										<option value="" disabled>
 											Select a course

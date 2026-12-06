@@ -616,7 +616,6 @@ export function CourseAttainmentKiosk() {
 							<Button
 								type="button"
 								variant="outline"
-								size="sm"
 								onClick={() => setAddSectionOpen(true)}
 							>
 								<PlusIcon className="mr-1.5 size-3.5" />
@@ -653,7 +652,7 @@ export function CourseAttainmentKiosk() {
 								>
 									<div className="space-y-2.5">
 										<div className="flex flex-wrap items-center justify-between gap-2">
-											<span className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-950 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-100">
+											<span className="rounded-xl border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-950 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-100">
 												{section.course.code}
 											</span>
 											<span
@@ -709,7 +708,7 @@ export function CourseAttainmentKiosk() {
 	const activeClassStrip = selectedSection ? (
 		<div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 shadow-xs">
 			<div className="flex flex-wrap items-center gap-2.5">
-				<span className="bg-primary text-primary-foreground rounded-md px-2.5 py-1 text-xs font-semibold">
+				<span className="bg-primary text-primary-foreground rounded-xl px-2.5 py-1 text-xs font-semibold">
 					{selectedSection.course.code}
 				</span>
 				<div>
@@ -744,7 +743,6 @@ export function CourseAttainmentKiosk() {
 				<Button
 					type="button"
 					variant="ghost"
-					size="sm"
 					disabled={checking}
 					onClick={() => void checkPrerequisites(true)}
 				>
@@ -753,12 +751,7 @@ export function CourseAttainmentKiosk() {
 					/>
 					Refresh
 				</Button>
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					onClick={handleSwitchClass}
-				>
+				<Button type="button" variant="outline" onClick={handleSwitchClass}>
 					<ArrowLeftIcon className="mr-1.5 size-3.5" />
 					Switch Class
 				</Button>
@@ -914,7 +907,7 @@ export function CourseAttainmentKiosk() {
 										<h3 className="text-base font-semibold">
 											Attainment &amp; CAR
 										</h3>
-										<Badge variant="success-light" size="sm">
+										<Badge variant="success-light">
 											Computation Run Active
 										</Badge>
 									</div>
@@ -926,7 +919,7 @@ export function CourseAttainmentKiosk() {
 							</div>
 
 							<div className="flex flex-wrap items-center gap-2">
-								<div className="bg-card/90 inline-flex items-center rounded-lg border p-0.5">
+								<div className="bg-card/90 inline-flex items-center rounded-xl border p-0.5">
 									<button
 										type="button"
 										onClick={() => {
@@ -935,7 +928,7 @@ export function CourseAttainmentKiosk() {
 												(prev) => new Set([...prev, "summary"]),
 											);
 										}}
-										className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+										className={`rounded-xl px-2.5 py-1 text-xs font-medium transition-colors ${
 											step3Tab === "summary"
 												? "bg-blue-50 text-blue-950 shadow-xs dark:bg-blue-900/50 dark:text-blue-100"
 												: "text-muted-foreground hover:text-foreground"
@@ -949,7 +942,7 @@ export function CourseAttainmentKiosk() {
 											setStep3Tab("car");
 											setStep3VisitedMap((prev) => new Set([...prev, "car"]));
 										}}
-										className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+										className={`rounded-xl px-2.5 py-1 text-xs font-medium transition-colors ${
 											step3Tab === "car"
 												? "bg-blue-50 text-blue-950 shadow-xs dark:bg-blue-900/50 dark:text-blue-100"
 												: "text-muted-foreground hover:text-foreground"
@@ -960,7 +953,6 @@ export function CourseAttainmentKiosk() {
 								</div>
 								<Button
 									type="button"
-									size="sm"
 									variant="outline"
 									disabled={exportingPdf}
 									onClick={() => void handleExportMiniReport()}
@@ -1027,14 +1019,14 @@ export function CourseAttainmentKiosk() {
 											At-Risk Remediation
 										</h3>
 										{totalAtRiskFlags > 0 ? (
-											<Badge variant="warning-light" size="sm">
+											<Badge variant="warning-light">
 												{uniqueAtRiskStudents}{" "}
 												{uniqueAtRiskStudents === 1 ? "student" : "students"} ·{" "}
 												{totalAtRiskFlags} CLO{" "}
 												{totalAtRiskFlags === 1 ? "flag" : "flags"}
 											</Badge>
 										) : (
-											<Badge variant="success-light" size="sm">
+											<Badge variant="success-light">
 												No active at-risk flags
 											</Badge>
 										)}
@@ -1047,7 +1039,7 @@ export function CourseAttainmentKiosk() {
 							</div>
 							<Link
 								href="/forms/cqi/action-taken"
-								className={buttonVariants({ size: "sm", variant: "outline" })}
+								className={buttonVariants({ variant: "outline" })}
 							>
 								Open Dedicated Screen
 								<ExternalLinkIcon className="ml-1.5 size-3.5" />

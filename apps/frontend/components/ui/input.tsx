@@ -9,7 +9,7 @@ export const inputVariants = tv({
   base: [
     "peer",
     "w-full min-w-0",
-    "px-3",
+    "px-3.5",
     "bg-background dark:bg-input/30",
     "text-foreground text-sm",
     "rounded-2xl border border-input shadow-xs",

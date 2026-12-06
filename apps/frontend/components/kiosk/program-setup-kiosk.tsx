@@ -177,7 +177,7 @@ export function ProgramSetupKiosk() {
 						</Fragment>
 
 						<Collapsible.Root defaultOpen={false}>
-							<Collapsible.Trigger className="hover:bg-muted/50 group/matrices flex w-full items-center justify-between gap-4 rounded-lg border px-4 py-3 text-left transition-colors">
+							<Collapsible.Trigger className="hover:bg-muted/50 group/matrices flex w-full items-center justify-between gap-4 rounded-xl border px-4 py-3 text-left transition-colors">
 								<div className="flex items-start gap-3">
 									<FileTextIcon className="text-muted-foreground mt-0.5 size-4 shrink-0" />
 									<div>
@@ -197,7 +197,7 @@ export function ProgramSetupKiosk() {
 							</Collapsible.Trigger>
 							<Collapsible.Panel>
 								<div className="mt-3 grid gap-3 sm:grid-cols-2">
-									<div className="bg-background space-y-2 rounded-lg border p-4">
+									<div className="bg-background space-y-2 rounded-xl border p-4">
 										<p className="text-sm font-semibold">
 											VMG-to-GAs, PEOs, PLOs Mapping Matrix
 										</p>
@@ -208,7 +208,6 @@ export function ProgramSetupKiosk() {
 										<Link
 											href="/forms/manual/program_outcomes_matrix"
 											className={buttonVariants({
-												size: "sm",
 												variant: "outline",
 											})}
 										>
@@ -216,7 +215,7 @@ export function ProgramSetupKiosk() {
 											<ExternalLinkIcon className="ml-1.5 size-3.5" />
 										</Link>
 									</div>
-									<div className="bg-background space-y-2 rounded-lg border p-4">
+									<div className="bg-background space-y-2 rounded-xl border p-4">
 										<p className="text-sm font-semibold">
 											PLO-to-PEO Mapping Matrix
 										</p>
@@ -227,7 +226,6 @@ export function ProgramSetupKiosk() {
 										<Link
 											href="/forms/manual/plo_peo_matrix"
 											className={buttonVariants({
-												size: "sm",
 												variant: "outline",
 											})}
 										>
@@ -279,14 +277,14 @@ export function ProgramSetupKiosk() {
 						<div className="flex flex-wrap items-center gap-2">
 							<Link
 								href="/forms/manual/rubric_test_bank_registry"
-								className={buttonVariants({ size: "sm", variant: "outline" })}
+								className={buttonVariants({ variant: "outline" })}
 							>
 								Rubric &amp; Test Bank Registry
 								<ExternalLinkIcon className="ml-1.5 size-3.5" />
 							</Link>
 							<Link
 								href="/forms/manual/portfolio_roadmap"
-								className={buttonVariants({ size: "sm", variant: "outline" })}
+								className={buttonVariants({ variant: "outline" })}
 							>
 								Portfolio Roadmap
 								<ExternalLinkIcon className="ml-1.5 size-3.5" />

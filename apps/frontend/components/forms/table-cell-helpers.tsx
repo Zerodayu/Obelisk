@@ -167,12 +167,12 @@ export function TruncatedCellText({
 	return (
 		<>
 			<div className="flex max-w-xs items-center gap-1.5">
-				<span className="line-clamp-1 text-foreground" title={clean}>
+				<span className="text-foreground line-clamp-1" title={clean}>
 					{clean}
 				</span>
 				<Button
 					aria-label={`Expand ${title}`}
-					className="text-muted-foreground hover:text-foreground h-6 shrink-0 px-1.5 text-xs"
+					className="text-muted-foreground hover:text-foreground shrink-0"
 					onClick={() => setOpen(true)}
 					size="xs"
 					type="button"
@@ -187,7 +187,7 @@ export function TruncatedCellText({
 						<SheetTitle>{title}</SheetTitle>
 						<SheetDescription>Full cell narrative content</SheetDescription>
 					</SheetHeader>
-					<div className="p-4 text-sm whitespace-pre-wrap text-foreground">
+					<div className="text-foreground p-4 text-sm whitespace-pre-wrap">
 						{clean}
 					</div>
 				</SheetContent>

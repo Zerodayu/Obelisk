@@ -231,7 +231,7 @@ export function KioskShell({
 											onClick={() => onStepChange(step.id)}
 											aria-current={isActive ? "step" : undefined}
 											title={step.subtitle}
-											className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-left transition-colors ${pillClasses}`}
+											className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-left transition-colors ${pillClasses}`}
 										>
 											<span
 												className={`inline-flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${circleClasses}`}
@@ -280,7 +280,7 @@ export function KioskShell({
 									<h3 className="text-foreground text-base font-semibold">
 										{activeStep.title} is locked
 									</h3>
-									<Badge variant="secondary" size="sm">
+									<Badge variant="secondary">
 										{activeStep.statusLabel ?? "Prerequisite required"}
 									</Badge>
 								</div>
@@ -436,7 +436,7 @@ export function SpecializedEvidenceDrawer({
 										return (
 											<div
 												key={item.href}
-												className="bg-background flex flex-col justify-between gap-3 rounded-lg border p-3.5"
+												className="bg-background flex flex-col justify-between gap-3 rounded-xl border p-3.5"
 											>
 												<div className="space-y-1.5">
 													<div className="flex flex-wrap items-center justify-between gap-2">
@@ -445,7 +445,6 @@ export function SpecializedEvidenceDrawer({
 														</p>
 														{latest ? (
 															<Badge
-																size="sm"
 																variant={submissionBadgeVariant(latest.status)}
 															>
 																{FORM_STATUS_LABELS[latest.status]}
@@ -465,7 +464,6 @@ export function SpecializedEvidenceDrawer({
 													<Link
 														href={item.href}
 														className={buttonVariants({
-															size: "sm",
 															variant: "outline",
 														})}
 													>

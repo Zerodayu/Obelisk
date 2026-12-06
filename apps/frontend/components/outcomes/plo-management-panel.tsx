@@ -358,11 +358,11 @@ export function PloManagementPanel() {
 						Loading...
 					</div>
 				) : activePlos.length === 0 ? (
-					<div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
+					<div className="text-muted-foreground rounded-xl border border-dashed p-4 text-center text-sm">
 						No active PLOs yet.
 					</div>
 				) : (
-					<div className="overflow-x-auto rounded-lg border">
+					<div className="overflow-x-auto rounded-xl border">
 						<table className="w-full text-sm">
 							<thead>
 								<tr className="bg-muted/50 text-muted-foreground border-b text-left">
@@ -393,14 +393,13 @@ export function PloManagementPanel() {
 											<td className="px-3 py-2 text-right">
 												<Button
 													variant="ghost"
-													className="h-7 px-2"
 													onClick={() => openEditDialog(record)}
 												>
 													Edit
 												</Button>
 												<Button
 													variant="ghost"
-													className="text-destructive h-7 px-2"
+													className="text-destructive"
 													onClick={() => setDeleteId(record.id)}
 												>
 													Delete
@@ -429,13 +428,13 @@ export function PloManagementPanel() {
 				{!programId ? (
 					<ContextRequired scope="program" />
 				) : proposals.length === 0 ? (
-					<div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
+					<div className="text-muted-foreground rounded-xl border border-dashed p-4 text-center text-sm">
 						{isChair
 							? 'No proposals yet. Click "Propose PLO" to draft one, then submit it to the dean.'
 							: "No proposals awaiting review."}
 					</div>
 				) : (
-					<div className="overflow-x-auto rounded-lg border">
+					<div className="overflow-x-auto rounded-xl border">
 						<table className="w-full text-sm">
 							<thead>
 								<tr className="bg-muted/50 text-muted-foreground border-b text-left">
@@ -469,14 +468,12 @@ export function PloManagementPanel() {
 													<>
 														<Button
 															variant="ghost"
-															className="h-7 px-2"
 															onClick={() => openEditProposalDialog(proposal)}
 														>
 															Edit
 														</Button>
 														<Button
 															variant="ghost"
-															className="h-7 px-2"
 															onClick={() => handleSubmit(proposal)}
 														>
 															Submit to Dean
@@ -487,14 +484,13 @@ export function PloManagementPanel() {
 												<>
 													<Button
 														variant="ghost"
-														className="h-7 px-2"
 														onClick={() => handleApprove(proposal)}
 													>
 														Approve
 													</Button>
 													<Button
 														variant="ghost"
-														className="text-destructive h-7 px-2"
+														className="text-destructive"
 														onClick={() => setRejecting(proposal)}
 													>
 														Reject

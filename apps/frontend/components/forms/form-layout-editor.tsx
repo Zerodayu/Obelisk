@@ -241,7 +241,6 @@ function MatrixEditor({
 													rows.filter((_, rowIndex) => rowIndex !== index),
 												)
 											}
-											size="sm"
 											type="button"
 											variant="ghost"
 										>
@@ -258,7 +257,6 @@ function MatrixEditor({
 				onClick={() =>
 					onChange([...rows, { ploCode: "", stage: null, cloCodes: "" }])
 				}
-				size="sm"
 				type="button"
 				variant="outline"
 			>
@@ -382,7 +380,7 @@ function SignatureEditor({
 								value={String(getPath(data, slot.designationKey) ?? "")}
 							/>
 						) : null}
-						<div className="bg-background border-border flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs">
+						<div className="bg-background border-border flex items-start gap-2 rounded-xl border px-2.5 py-2 text-xs">
 							<Checkbox
 								aria-label={`${slot.role} digital sign-off`}
 								checked={sigStatus.signed}
@@ -594,7 +592,7 @@ function FieldEditor({
 	return (
 		<div
 			className={`flex flex-col gap-1.5 py-3 sm:flex-row sm:items-start sm:gap-6 ${
-				error ? "bg-destructive/10 rounded-md px-2" : ""
+				error ? "bg-destructive/10 rounded-xl px-2" : ""
 			}`}
 			data-error-key={field.key}
 		>
@@ -1011,7 +1009,6 @@ function EditorTable({
 			{spec.addable ? (
 				<Button
 					disabled={spec.maxRows !== undefined && rows.length >= spec.maxRows}
-					size="sm"
 					type="button"
 					variant="outline"
 					onClick={() => onChange(path, [...rows, blankRow(spec, rows[0])])}

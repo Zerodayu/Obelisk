@@ -75,7 +75,7 @@ function DutyRow({ step, state }: { step: DutyStep; state: DutyState }) {
 					>
 						{step.title}
 					</Link>
-					<Badge variant={badge.variant} size="sm" radius="full">
+					<Badge variant={badge.variant} radius="full">
 						{badge.label}
 					</Badge>
 				</div>
