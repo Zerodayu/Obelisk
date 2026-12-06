@@ -64,6 +64,7 @@ const YEAR_LEVELS = ["Y1", "Y2", "Y3", "Y4"] as const;
  */
 export const {
 	dataAtom: budgetLinesDataAtom,
+	stateAtom: budgetLinesStateAtom,
 	refreshAtom: refreshBudgetLinesAtom,
 } = atomWithAsyncData<BudgetLineDatum[]>([], (_get, signal) =>
 	fetchLatestPayload<AssessmentBudgetPayload>(
@@ -94,6 +95,7 @@ export const {
  */
 export const {
 	dataAtom: curriculumCoverageDataAtom,
+	stateAtom: curriculumCoverageStateAtom,
 	refreshAtom: refreshCurriculumCoverageAtom,
 } = atomWithAsyncData<CurriculumCoverageDatum[]>([], async (get, signal) => {
 	const programId = get(userAtom)?.programId;
@@ -120,6 +122,7 @@ export const {
  */
 export const {
 	dataAtom: targetSettingsDataAtom,
+	stateAtom: targetSettingsStateAtom,
 	refreshAtom: refreshTargetSettingsAtom,
 } = atomWithAsyncData<TargetSettingDatum[]>([], (_get, signal) =>
 	fetchLatestPayload<TargetSettingMatrixPayload>(
@@ -151,6 +154,7 @@ export const refreshScheduleAtom = atom(null, () => {});
  */
 export const {
 	dataAtom: ploToPeoCoverageDataAtom,
+	stateAtom: ploToPeoCoverageStateAtom,
 	refreshAtom: refreshPloToPeoCoverageAtom,
 } = atomWithAsyncData<PloToPeoCoverageDatum[]>([], async (get, signal) => {
 	const programId = get(userAtom)?.programId;
@@ -170,6 +174,7 @@ export const {
 /** Assessment items per type (`GET /academic/assessment-types`). */
 export const {
 	dataAtom: assessmentTypesDataAtom,
+	stateAtom: assessmentTypesStateAtom,
 	refreshAtom: refreshAssessmentTypesAtom,
 } = atomWithAsyncData<AssessmentTypeDatum[]>([], (_get, signal) =>
 	api
@@ -183,6 +188,7 @@ export const {
 /** Students per year level (`GET /academic/students/year-levels`). */
 export const {
 	dataAtom: studentYearLevelsDataAtom,
+	stateAtom: studentYearLevelsStateAtom,
 	refreshAtom: refreshStudentYearLevelsAtom,
 } = atomWithAsyncData<StudentYearLevelDatum[]>([], (_get, signal) =>
 	api

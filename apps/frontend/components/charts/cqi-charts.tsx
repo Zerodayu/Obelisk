@@ -2,7 +2,10 @@
 
 import { useAtomValue } from "jotai";
 
-import { ChartEmptyState } from "@/components/charts/chart-empty-state";
+import {
+	ChartEmptyState,
+	ChartLoadingState,
+} from "@/components/charts/chart-empty-state";
 import type {
 	CqiActionDatum,
 	LoopStatusDatum,
@@ -16,8 +19,11 @@ import {
 } from "@/components/evilcharts/charts/echarts-bar-chart";
 import {
 	cqiActionsDataAtom,
+	cqiActionsStateAtom,
 	loopStatusesDataAtom,
+	loopStatusesStateAtom,
 	ploGapsDataAtom,
+	ploGapsStateAtom,
 	rootCausesDataAtom,
 } from "@/lib/store/atoms/cqi";
 
@@ -88,6 +94,8 @@ const loopConfig = {
 /** Attained vs target bars with the gap shown (ACT phase gap analysis). */
 export function GapAnalysisBars({ data: override }: { data?: PloGapDatum[] }) {
 	const atomData = useAtomValue(ploGapsDataAtom);
+	const state = useAtomValue(ploGapsStateAtom);
+	if (!override && state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	const rows = data.map((g) => ({
 		ploCode: g.ploCode,
@@ -123,6 +131,8 @@ export function RootCauseDonut({
 	data?: RootCauseDatum[];
 }) {
 	const atomData = useAtomValue(rootCausesDataAtom);
+	const state = useAtomValue(ploGapsStateAtom);
+	if (!override && state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	const rows = data.map((r) => ({
 		category: r.category,
@@ -146,6 +156,8 @@ export function CqiActionsBars({
 	data?: CqiActionDatum[];
 }) {
 	const atomData = useAtomValue(cqiActionsDataAtom);
+	const state = useAtomValue(cqiActionsStateAtom);
+	if (!override && state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	const rows = data.map((a) => ({
 		rootCause: a.rootCause.split(" ")[0],
@@ -186,6 +198,8 @@ function LoopStatusDonutChart({ data }: { data: LoopStatusDatum[] }) {
 
 function LoopStatusDonutFromAtom() {
 	const atomData = useAtomValue(loopStatusesDataAtom);
+	const state = useAtomValue(loopStatusesStateAtom);
+	if (state.status === "loading") return <ChartLoadingState />;
 	return <LoopStatusDonutChart data={atomData} />;
 }
 

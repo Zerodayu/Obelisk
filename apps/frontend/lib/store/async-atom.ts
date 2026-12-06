@@ -23,7 +23,7 @@ export type AsyncState<T> =
 export interface AsyncDataAtoms<T> {
 	/**
 	 * Current data. Falls back to `initial` while the first fetch is pending
-	 * and on error; keeps the last good value during a refresh.
+	 * and on error; a refresh keeps the previous value until it resolves.
 	 */
 	dataAtom: Atom<T>;
 	/** Full async state — `status` ("loading" | "ready" | "error") plus data/error. */

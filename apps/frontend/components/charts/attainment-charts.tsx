@@ -24,9 +24,13 @@ import {
 import {
 	cloAttainmentsStateAtom,
 	cohortTrendsDataAtom,
+	cohortTrendsStateAtom,
 	peoAttainmentsDataAtom,
+	peoAttainmentsStateAtom,
 	ploAttainmentsDataAtom,
+	ploAttainmentsStateAtom,
 	scoreBandsDataAtom,
+	scoreBandsStateAtom,
 } from "@/lib/store/atoms/attainments";
 
 const FLOOR_NOTE =
@@ -215,6 +219,8 @@ function PloAttainmentBarsChart({ data }: { data: PloAttainmentDatum[] }) {
 
 function PloAttainmentBarsFromAtom() {
 	const atomData = useAtomValue(ploAttainmentsDataAtom);
+	const state = useAtomValue(ploAttainmentsStateAtom);
+	if (state.status === "loading") return <ChartLoadingState />;
 	return <PloAttainmentBarsChart data={atomData} />;
 }
 
@@ -235,6 +241,8 @@ export function PeoAttainmentBars({
 	data?: PeoAttainmentDatum[];
 }) {
 	const atomData = useAtomValue(peoAttainmentsDataAtom);
+	const state = useAtomValue(peoAttainmentsStateAtom);
+	if (!override && state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	const rows = data.map((p) => ({
 		peoCode: p.peoCode,
@@ -325,6 +333,8 @@ export function CohortTrendLines({
 	data?: CohortTrendDatum[];
 }) {
 	const atomData = useAtomValue(cohortTrendsDataAtom);
+	const state = useAtomValue(cohortTrendsStateAtom);
+	if (!override && state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	const terms = [...new Set(data.map((d) => d.term))];
 	const rows = terms.map((term) => {
@@ -386,6 +396,8 @@ function ScoreBandBarsChart({ data }: { data: ScoreBandDatum[] }) {
 
 function ScoreBandBarsFromAtom() {
 	const atomData = useAtomValue(scoreBandsDataAtom);
+	const state = useAtomValue(scoreBandsStateAtom);
+	if (state.status === "loading") return <ChartLoadingState />;
 	return <ScoreBandBarsChart data={atomData} />;
 }
 

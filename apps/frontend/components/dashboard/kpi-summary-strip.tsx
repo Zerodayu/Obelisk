@@ -7,7 +7,10 @@ import {
 	ploAttainmentsStateAtom,
 	scoreBandsDataAtom,
 } from "@/lib/store/atoms/attainments";
-import { studentsVsAtRiskAtom } from "@/lib/store/atoms/governance";
+import {
+	atRiskStateAtom,
+	studentsVsAtRiskAtom,
+} from "@/lib/store/atoms/governance";
 
 export type KpiTone = "default" | "ok" | "warn" | "danger";
 
@@ -48,9 +51,13 @@ export function KpiMetricCard({
 	);
 }
 
-function meanOf(values: number[]): number | null {
-	if (values.length === 0) return null;
-	return values.reduce((sum, v) => sum + v, 0) / values.length;
+function meanOf(values: (number | null | undefined)[]): number | null {
+	// NOTE: a null row must not be averaged as 0.
+	const present = values.filter(
+		(v): v is number => v != null && Number.isFinite(v),
+	);
+	if (present.length === 0) return null;
+	return present.reduce((sum, v) => sum + v, 0) / present.length;
 }
 
 function formatPct(value: number | null): string {
@@ -62,6 +69,7 @@ export function SectionKpiSummaryStrip() {
 	const cloState = useAtomValue(cloAttainmentsStateAtom);
 	const scoreBands = useAtomValue(scoreBandsDataAtom);
 	const studentsVsAtRisk = useAtomValue(studentsVsAtRiskAtom);
+	const atRiskState = useAtomValue(atRiskStateAtom);
 
 	const rows = cloState.data;
 	const meanComposite = meanOf(rows.map((r) => r.compositeScorePct));
@@ -83,6 +91,9 @@ export function SectionKpiSummaryStrip() {
 		.reduce((sum, band) => sum + band.studentCount, 0);
 
 	const hasBands = totalBandStudents > 0;
+	// NOTE: the flags list folds into the atom as [] on error, so a failed fetch
+	// must not read as "0 at-risk students".
+	const atRiskUnavailable = !hasBands && atRiskState.status === "error";
 	const atRiskCount = hasBands ? bandAtRisk : studentsVsAtRisk.atRisk;
 
 	return (
@@ -117,15 +128,25 @@ export function SectionKpiSummaryStrip() {
 			/>
 			<KpiMetricCard
 				label="At-Risk Students"
-				value={String(atRiskCount)}
+				value={atRiskUnavailable ? "—" : String(atRiskCount)}
 				subtitle={
-					hasBands
-						? atRiskCount === 0
-							? `All ${totalBandStudents} students meeting ≥70% floor`
-							: `${atRiskCount} of ${totalBandStudents} students below 70% floor`
-						: "Distinct flagged students (<70%)"
+					atRiskUnavailable
+						? "At-risk watchlist unavailable"
+						: hasBands
+							? atRiskCount === 0
+								? `All ${totalBandStudents} students meeting ≥70% floor`
+								: `${atRiskCount} of ${totalBandStudents} students below 70% floor`
+							: "Distinct flagged students (<70%)"
 				}
-				tone={atRiskCount > 0 ? "warn" : hasBands ? "ok" : "default"}
+				tone={
+					atRiskUnavailable
+						? "default"
+						: atRiskCount > 0
+							? "warn"
+							: hasBands
+								? "ok"
+								: "default"
+				}
 			/>
 		</div>
 	);

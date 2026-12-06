@@ -487,7 +487,8 @@ const ReadyBlock = ({
 									<td>{row.bloomsLevel ?? "—"}</td>
 									<td>{ipdLabel(row.ipdStage)}</td>
 									<td>
-										{row.assessmentTypes.length
+										{/* NOTE: older stored rows predate assessmentTypes. */}
+										{row.assessmentTypes?.length
 											? row.assessmentTypes.join(", ")
 											: "—"}
 									</td>

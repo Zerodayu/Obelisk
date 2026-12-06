@@ -118,14 +118,27 @@ const recommendationConfig = {
 	},
 } satisfies ChartConfig;
 
+// NOTE: covers every StudentStatus the archive snapshot can store.
 const clusterConfig = {
-	graduated: {
-		label: "Graduated",
-		colors: { light: ["var(--success)"] },
+	active: {
+		label: "Active",
+		colors: { light: ["var(--info)"] },
+	},
+	irregular: {
+		label: "Irregular",
+		colors: { light: ["var(--chart-3)"] },
 	},
 	transferee: {
 		label: "Transferee",
 		colors: { light: ["var(--warning)"] },
+	},
+	graduated: {
+		label: "Graduated",
+		colors: { light: ["var(--success)"] },
+	},
+	transferred_out: {
+		label: "Transferred out",
+		colors: { light: ["var(--muted-foreground)"] },
 	},
 	withdrawn: {
 		label: "Withdrawn",
@@ -137,11 +150,10 @@ const exportConfig = {
 	count: { label: "Exports", colors: { light: ["var(--primary)"] } },
 } satisfies ChartConfig;
 
+// NOTE: the series is `count` (the stage sits on the category axis), so the
+// config must key it by that name to get a label and color.
 const formTypeStageConfig = {
-	PLAN: { label: "PLAN", colors: { light: ["var(--info)"] } },
-	DO: { label: "DO", colors: { light: ["var(--warning)"] } },
-	CHECK: { label: "CHECK", colors: { light: ["var(--chart-3)"] } },
-	ACT: { label: "ACT", colors: { light: ["var(--success)"] } },
+	count: { label: "Form types", colors: { light: ["var(--info)"] } },
 } satisfies ChartConfig;
 
 const userRoleConfig = {
@@ -183,7 +195,7 @@ export function ApprovalFlowBars({
 	const atomData = useAtomValue(approvalFlowDataAtom);
 	const data = override ?? atomData;
 	const rows = data.map((a) => ({
-		approverRole: a.approverRole.replace("_", " "),
+		approverRole: a.approverRole.replaceAll("_", " "),
 		approved: a.approved,
 		pending: a.pending,
 		returned: a.returned,
@@ -228,8 +240,9 @@ export function AuditActivityBars({
 			className="h-full w-full"
 		>
 			<EChartsBarChart.Grid />
-			<EChartsBarChart.XAxis dataKey="module" />
-			<EChartsBarChart.YAxis dataKey="count" label="Events" />
+			{/* NOTE: horizontal layout puts the category on Y and the value on X. */}
+			<EChartsBarChart.XAxis label="Events" />
+			<EChartsBarChart.YAxis dataKey="module" />
 			<EChartsBarChart.Tooltip />
 			<EChartsBarChart.Bar dataKey="count" variant="expandable" />
 		</EChartsBarChart>
@@ -268,10 +281,25 @@ export function AtRiskBars({ data: override }: { data?: AtRiskDatum[] }) {
 		<div className="flex w-full flex-col">
 			<div className="mb-1 flex flex-wrap items-center justify-between gap-2">
 				<p className="text-muted-foreground text-xs">
-					<span className="text-foreground font-semibold">{studentCount}</span>{" "}
-					at-risk {studentCount === 1 ? "student" : "students"} (
-					<span className="text-foreground font-semibold">{totalFlags}</span>{" "}
-					below-70% CLO {totalFlags === 1 ? "flag" : "flags"})
+					{override ? (
+						<>
+							<span className="text-foreground font-semibold">
+								{totalFlags}
+							</span>{" "}
+							below-70% CLO {totalFlags === 1 ? "flag" : "flags"}
+						</>
+					) : (
+						<>
+							<span className="text-foreground font-semibold">
+								{studentCount}
+							</span>{" "}
+							at-risk {studentCount === 1 ? "student" : "students"} (
+							<span className="text-foreground font-semibold">
+								{totalFlags}
+							</span>{" "}
+							below-70% CLO {totalFlags === 1 ? "flag" : "flags"})
+						</>
+					)}
 				</p>
 				{showBreakdown ? (
 					<button
@@ -356,7 +384,23 @@ export function StudentsAtRiskDonut({
 }) {
 	const atomData = useAtomValue(studentsVsAtRiskAtom);
 	const state = useAtomValue(studentsVsAtRiskStateAtom);
-	if (state.status === "loading") return <ChartLoadingState />;
+	// NOTE: the flags list folds into this atom as `[]` on error, which would
+	// render a misleading all-green "0 at risk" ring.
+	const flagsState = useAtomValue(atRiskStateAtom);
+	if (!override && flagsState.status === "error") {
+		return (
+			<ChartEmptyState
+				title="At-risk list unavailable"
+				description="The at-risk watchlist could not be loaded for this view."
+			/>
+		);
+	}
+	if (
+		state.status === "loading" ||
+		(!override && flagsState.status === "loading")
+	) {
+		return <ChartLoadingState />;
+	}
 	const { total, atRisk } = override ?? atomData;
 	const rows = [
 		{ status: "at_risk", count: atRisk },
@@ -471,7 +515,7 @@ export function UserRoleBars({ data: override }: { data?: UserRoleDatum[] }) {
 	const atomData = useAtomValue(userRolesDataAtom);
 	const data = override ?? atomData;
 	const rows = data.map((r) => ({
-		role: r.role.replace("_", " "),
+		role: r.role.replaceAll("_", " "),
 		count: r.userCount,
 	}));
 	if (rows.length === 0) return <ChartEmptyState />;
@@ -484,8 +528,9 @@ export function UserRoleBars({ data: override }: { data?: UserRoleDatum[] }) {
 			className="h-full w-full"
 		>
 			<EChartsBarChart.Grid />
-			<EChartsBarChart.XAxis dataKey="role" />
-			<EChartsBarChart.YAxis dataKey="count" label="Users" />
+			{/* NOTE: horizontal layout puts the category on Y and the value on X. */}
+			<EChartsBarChart.XAxis label="Users" />
+			<EChartsBarChart.YAxis dataKey="role" />
 			<EChartsBarChart.Tooltip />
 			<EChartsBarChart.Bar dataKey="count" variant="expandable" />
 		</EChartsBarChart>

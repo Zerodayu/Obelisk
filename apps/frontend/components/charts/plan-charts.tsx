@@ -2,7 +2,10 @@
 
 import { useAtomValue } from "jotai";
 
-import { ChartEmptyState } from "@/components/charts/chart-empty-state";
+import {
+	ChartEmptyState,
+	ChartLoadingState,
+} from "@/components/charts/chart-empty-state";
 import type {
 	AssessmentTypeDatum,
 	BudgetLineDatum,
@@ -19,12 +22,18 @@ import {
 } from "@/components/evilcharts/charts/echarts-bar-chart";
 import {
 	assessmentTypesDataAtom,
+	assessmentTypesStateAtom,
 	budgetLinesDataAtom,
+	budgetLinesStateAtom,
 	curriculumCoverageDataAtom,
+	curriculumCoverageStateAtom,
 	ploToPeoCoverageDataAtom,
+	ploToPeoCoverageStateAtom,
 	scheduleDataAtom,
 	studentYearLevelsDataAtom,
+	studentYearLevelsStateAtom,
 	targetSettingsDataAtom,
+	targetSettingsStateAtom,
 } from "@/lib/store/atoms/plan";
 
 const scheduleConfig = {
@@ -103,6 +112,8 @@ export function BudgetVsActualBars({
 	data?: BudgetLineDatum[];
 }) {
 	const atomData = useAtomValue(budgetLinesDataAtom);
+	const state = useAtomValue(budgetLinesStateAtom);
+	if (!override && state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	const rows = data.map((b) => ({
 		lineItem: b.lineItem.split(" ")[0],
@@ -138,6 +149,8 @@ export function BudgetPhaseDonut({
 	data?: BudgetLineDatum[];
 }) {
 	const atomData = useAtomValue(budgetLinesDataAtom);
+	const state = useAtomValue(budgetLinesStateAtom);
+	if (!override && state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	const byPhase = data.reduce<Record<string, number>>((acc, line) => {
 		acc[line.phase] = (acc[line.phase] ?? 0) + line.planned;
@@ -165,6 +178,8 @@ export function TargetSettingBars({
 	data?: TargetSettingDatum[];
 }) {
 	const atomData = useAtomValue(targetSettingsDataAtom);
+	const state = useAtomValue(targetSettingsStateAtom);
+	if (!override && state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	const rows = data.map((t) => ({
 		yearLevel: t.yearLevel,
@@ -203,6 +218,8 @@ export function CurriculumCoverageBars({
 	data?: CurriculumCoverageDatum[];
 }) {
 	const atomData = useAtomValue(curriculumCoverageDataAtom);
+	const state = useAtomValue(curriculumCoverageStateAtom);
+	if (!override && state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	const byPlo = data.reduce<Record<string, number>>((acc, m) => {
 		acc[m.ploCode] = (acc[m.ploCode] ?? 0) + 1;
@@ -269,6 +286,8 @@ export function PloToPeoCoverageBars({
 	data?: PloToPeoCoverageDatum[];
 }) {
 	const atomData = useAtomValue(ploToPeoCoverageDataAtom);
+	const state = useAtomValue(ploToPeoCoverageStateAtom);
+	if (!override && state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	const byPlo = data.reduce<Record<string, number>>((acc, m) => {
 		acc[m.ploCode] = (acc[m.ploCode] ?? 0) + (m.mapped ? 1 : 0);
@@ -302,6 +321,8 @@ export function AssessmentTypeDonut({
 	data?: AssessmentTypeDatum[];
 }) {
 	const atomData = useAtomValue(assessmentTypesDataAtom);
+	const state = useAtomValue(assessmentTypesStateAtom);
+	if (!override && state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	const rows = data.map((a) => ({ type: a.type, count: a.itemCount }));
 	return (
@@ -322,6 +343,8 @@ export function StudentYearLevelBars({
 	data?: StudentYearLevelDatum[];
 }) {
 	const atomData = useAtomValue(studentYearLevelsDataAtom);
+	const state = useAtomValue(studentYearLevelsStateAtom);
+	if (!override && state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	const rows = data.map((s) => ({
 		yearLevel: `Y${s.yearLevel}`,
