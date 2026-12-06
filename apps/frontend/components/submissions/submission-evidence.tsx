@@ -28,6 +28,7 @@ export interface SubmissionEvidenceRecord {
 		computationRunId: string | null;
 		runAt: string | null;
 	} | null;
+	studentsCovered: { id: string; name: string; studentNumber: string }[] | null;
 }
 
 export function SubmissionEvidence({ submissionId }: { submissionId: string }) {
@@ -58,6 +59,9 @@ export function SubmissionEvidence({ submissionId }: { submissionId: string }) {
 	}, [load]);
 
 	// NOTE: same strict renderer as the manual forms; raw ids never enter the view.
+	const filedData = { ...(evidence?.formData ?? {}) };
+	// NOTE: action_taken stores student UUIDs — show resolved names, never raw ids.
+	delete filedData.studentIds;
 	const view: Record<string, unknown> = {
 		...(evidence?.classSection
 			? {
@@ -75,7 +79,14 @@ export function SubmissionEvidence({ submissionId }: { submissionId: string }) {
 					"Latest computation": evidence.capture.runAt ?? "",
 				}
 			: {}),
-		...evidence?.formData,
+		...(evidence?.studentsCovered?.length
+			? {
+					"Students covered": evidence.studentsCovered.map(
+						(s) => `${s.name} (${s.studentNumber})`,
+					),
+				}
+			: {}),
+		...filedData,
 	};
 
 	return (

@@ -244,6 +244,11 @@ export interface SubmissionEvidence {
 		computationRunId: string | null;
 		runAt: string | null;
 	} | null;
+	/**
+	 * Students named by an `action_taken` payload (`formData.studentIds`), resolved
+	 * to display names so approvers never see raw UUIDs. Null on every other code.
+	 */
+	studentsCovered: { id: string; name: string; studentNumber: string }[] | null;
 }
 
 /**
@@ -508,6 +513,36 @@ export class SubmissionService {
 			};
 		}
 
+		// NOTE: action_taken stores student UUIDs — resolve to names for the approval screen.
+		let studentsCovered: SubmissionEvidence["studentsCovered"] = null;
+		const coveredIds = Array.isArray(formData.studentIds)
+			? formData.studentIds.filter((v): v is string => typeof v === "string")
+			: [];
+		if (coveredIds.length > 0) {
+			const rows = await prisma.student.findMany({
+				where: { id: { in: coveredIds } },
+				select: {
+					id: true,
+					firstName: true,
+					lastName: true,
+					studentNumber: true,
+				},
+			});
+			const byId = new Map(rows.map((row) => [row.id, row]));
+			studentsCovered = coveredIds.flatMap((id) => {
+				const s = byId.get(id);
+				return s
+					? [
+							{
+								id,
+								name: `${s.lastName}, ${s.firstName}`,
+								studentNumber: s.studentNumber,
+							},
+						]
+					: [];
+			});
+		}
+
 		return {
 			code: submission.formType.code,
 			classSectionId,
@@ -515,6 +550,7 @@ export class SubmissionService {
 			justification: await justificationPromise,
 			classSection,
 			capture,
+			studentsCovered,
 		};
 	}
 
@@ -750,12 +786,7 @@ export class SubmissionService {
 
 		const stampedFormData =
 			decision === "returned"
-				? markSignatureReturned(
-						existing.formData,
-						approverRole,
-						actor,
-						comment,
-					)
+				? markSignatureReturned(existing.formData, approverRole, actor, comment)
 				: stampApproverSignature(existing.formData, approverRole, actor, {
 						isFinalStep: !next,
 					});
