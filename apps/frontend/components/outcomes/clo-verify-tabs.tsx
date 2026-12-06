@@ -76,11 +76,15 @@ export function CloVerifyTabs({
 			</div>
 
 			<StepPanel active={tab === "clos"} visited={visited.has("clos")}>
-				<CloManagementPanel />
+				<CloManagementPanel active={tab === "clos"} />
 			</StepPanel>
 			<StepPanel active={tab === "map"} visited={visited.has("map")}>
 				{programId.trim() && termId.trim() ? (
-					<CloPloMapPanel programId={programId} termId={termId} />
+					<CloPloMapPanel
+						programId={programId}
+						termId={termId}
+						active={tab === "map"}
+					/>
 				) : (
 					<ContextRequired scope="program-term" />
 				)}
