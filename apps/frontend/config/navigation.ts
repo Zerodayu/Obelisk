@@ -468,8 +468,8 @@ export function itemVisible(item: NavItem, role: UserRole): boolean {
  * Filter the registry down to the forms the role **prepares**, preserving the
  * grouping structure. Any item the role neither prepares — nor can reach
  * through an accessible child — is dropped, so empty groups disappear and a
- * role with no preparer forms (e.g. `vpaa`, `aqau`) gets no forms catalog at
- * all.
+ * role with no matching items gets no catalog at all. Tools are filtered too,
+ * so a reviewer role can still get a catalog through its tool items.
  */
 export function navSectionsFor(
 	role: UserRole,
