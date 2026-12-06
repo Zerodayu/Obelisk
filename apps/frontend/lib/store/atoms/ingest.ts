@@ -81,6 +81,15 @@ export interface SetupCloDefinition {
 	target_pct?: number | null;
 }
 
+/** Approved F01 row mirrored for the SETUP diff view. */
+export interface SetupBaselineClo {
+	cloCode: string;
+	statement: string;
+	bloomsLevel: string | null;
+	targetPct: number | null;
+	mappedPlos: string[];
+}
+
 export interface SetupAutomationSummary {
 	detected_course_code?: string | null;
 	detected_course_title?: string | null;
@@ -150,6 +159,7 @@ export interface AutoPreviewResponse {
 	setup_automation_summary: SetupAutomationSummary | null;
 	identity_warnings?: IdentityWarning[];
 	f01Variances?: F01Variance[];
+	baselineClos?: SetupBaselineClo[];
 	matchedSection: {
 		id: string;
 		sectionCode: string;
@@ -180,6 +190,7 @@ export interface UploadPreview {
 	clo_plo_mapping?: SetupCloMappingEntry[];
 	identity_warnings?: IdentityWarning[];
 	f01Variances?: F01Variance[];
+	baselineClos?: SetupBaselineClo[];
 }
 
 /** Mirrors the backend `UploadRecord` JSON contract from `GET /ingest/history`. */

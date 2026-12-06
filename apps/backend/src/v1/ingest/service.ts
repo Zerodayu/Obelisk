@@ -128,6 +128,15 @@ export type PersistenceSummary = {
 	cloPloMapsUpserted?: number;
 };
 
+/** Stored F01 rows for the SETUP diff view (approved baseline vs upload). */
+export type SetupBaselineClo = {
+	cloCode: string;
+	statement: string;
+	bloomsLevel: string | null;
+	targetPct: number | null;
+	mappedPlos: string[];
+};
+
 /**
  * Read-only summary of a finished ETL job shown before the user saves —
  * nothing is written to the attainment tables until `saveJob` runs.
@@ -151,6 +160,8 @@ export interface UploadPreview {
 	identity_warnings?: IdentityWarning[];
 	/** Soft F01 variances vs stored baseline — for Program Chair review/approval. */
 	f01Variances?: F01Variance[];
+	/** Approved F01 rows, mirrored for the diff view against `setup_clos`. */
+	baselineClos?: SetupBaselineClo[];
 }
 
 export type AttainmentRosterRow = {
@@ -740,7 +751,13 @@ export class AttainmentService {
 
 		const dbClos = await prisma.clo.findMany({
 			where: { courseId },
-			select: { code: true, targetAttainmentPct: true },
+			select: {
+				code: true,
+				description: true,
+				bloomsLevel: true,
+				targetAttainmentPct: true,
+				cloToPloMaps: { select: { plo: { select: { code: true } } } },
+			},
 		});
 		const knownClos = new Set(dbClos.map((clo) => clo.code.toUpperCase()));
 		const cloTargets = buildCloTargetMap(
@@ -801,6 +818,16 @@ export class AttainmentService {
 				: {}),
 			identity_warnings: etlLoadedData.identity_warnings ?? [],
 			f01Variances,
+			baselineClos: dbClos.map((clo) => ({
+				cloCode: clo.code,
+				statement: clo.description,
+				bloomsLevel: clo.bloomsLevel,
+				targetPct:
+					clo.targetAttainmentPct == null
+						? null
+						: Number(clo.targetAttainmentPct),
+				mappedPlos: clo.cloToPloMaps.map((map) => map.plo.code),
+			})),
 		};
 	}
 
@@ -1606,6 +1633,7 @@ export class IngestService {
 		let f01Variances: F01Variance[] = [];
 		let baselineClos: { code: string; targetAttainmentPct: number | null }[] =
 			[];
+		let baselineForDiff: SetupBaselineClo[] = [];
 		if (matchedSection) {
 			const [variances, dbClos] = await Promise.all([
 				attainmentService.checkF01(
@@ -1616,7 +1644,13 @@ export class IngestService {
 				),
 				prisma.clo.findMany({
 					where: { courseId: matchedSection.course.id },
-					select: { code: true, targetAttainmentPct: true },
+					select: {
+						code: true,
+						description: true,
+						bloomsLevel: true,
+						targetAttainmentPct: true,
+						cloToPloMaps: { select: { plo: { select: { code: true } } } },
+					},
 				}),
 			]);
 			f01Variances = variances;
@@ -1626,6 +1660,16 @@ export class IngestService {
 					clo.targetAttainmentPct == null
 						? null
 						: Number(clo.targetAttainmentPct),
+			}));
+			baselineForDiff = dbClos.map((clo) => ({
+				cloCode: clo.code,
+				statement: clo.description,
+				bloomsLevel: clo.bloomsLevel,
+				targetPct:
+					clo.targetAttainmentPct == null
+						? null
+						: Number(clo.targetAttainmentPct),
+				mappedPlos: clo.cloToPloMaps.map((map) => map.plo.code),
 			}));
 		}
 
@@ -1656,6 +1700,7 @@ export class IngestService {
 			setup_automation_summary: preview.setup_automation_summary ?? null,
 			identity_warnings: preview.identity_warnings ?? [],
 			f01Variances,
+			baselineClos: baselineForDiff,
 			matchedSection,
 		};
 	}

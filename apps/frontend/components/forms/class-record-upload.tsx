@@ -15,11 +15,19 @@ import {
 	Sparkles,
 	X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 
 import { AddClassSectionDialog } from "@/components/dashboard/add-class-section-dialog";
 import { ContextRequired } from "@/components/forms/context-required";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Progress, ProgressValue } from "@/components/ui/progress";
 import { toast, toastError } from "@/components/ui/toast";
@@ -28,6 +36,7 @@ import {
 	type FileUploadItem,
 } from "@/components/upload/file-upload";
 import { api, isApiError } from "@/lib/api-client";
+import { buildSetupDiff } from "@/lib/ingest/setup-diff";
 import {
 	selectedClassSectionAtom,
 	setClassSectionContextAtom,
@@ -51,6 +60,8 @@ import {
 	markSavingAtom,
 	persistenceSummaryAtom,
 	type PersistenceSummary,
+	type SetupBaselineClo,
+	type SetupCloDefinition,
 	refreshComputationRunsAtom,
 	refreshUploadHistoryAtom,
 	resetIngestAtom,
@@ -87,21 +98,47 @@ interface StatusResponse {
 	error?: IngestJobError;
 }
 
-/** Human-readable label for one soft F01 variance. */
-function describeF01Variance(v: F01Variance): string {
-	switch (v.kind) {
-		case "clo_added":
-			return `${v.cloCode} added (not in approved F01)`;
-		case "clo_removed":
-			return `${v.cloCode} removed (in approved F01)`;
-		case "clo_changed":
-			return `${v.cloCode} ${v.field} changed: ${v.baseline ?? "—"} → ${v.uploaded ?? "—"}`;
-		case "mapping_added":
-			return `${v.cloCode} → ${v.ploCode} mapping added`;
-		case "mapping_removed":
-			return `${v.cloCode} → ${v.ploCode} mapping removed`;
-	}
+const F01_FIELD_LABELS: Record<
+	"clo_statement" | "blooms_level" | "target_pct",
+	string
+> = {
+	clo_statement: "Statement",
+	blooms_level: "Bloom's level",
+	target_pct: "Target %",
+};
+
+/** Narrows a variance list to one kind so each group renders typed items. */
+function f01VariancesOfKind<K extends F01Variance["kind"]>(
+	variances: F01Variance[],
+	kind: K,
+): Extract<F01Variance, { kind: K }>[] {
+	return variances.filter(
+		(v): v is Extract<F01Variance, { kind: K }> => v.kind === kind,
+	);
 }
+
+/** One titled block inside the F01 banner. */
+function F01Group({
+	title,
+	count,
+	children,
+}: {
+	title: string;
+	count: number;
+	children: ReactNode;
+}) {
+	return (
+		<div className="bg-background/70 space-y-1 rounded-lg border p-2">
+			<p className="font-medium">
+				{title}{" "}
+				<span className="text-muted-foreground font-normal">({count})</span>
+			</p>
+			{children}
+		</div>
+	);
+}
+
+const F01_CHIP = "bg-background rounded-md border px-1.5 py-0.5 font-medium";
 
 /** Non-blocking amber banner — same Student ID, minor name variation across sheets. */
 function IdentityWarningsBanner({
@@ -136,31 +173,214 @@ function F01VariancesBanner({
 	variances?: F01Variance[];
 	newClos?: { cloCode: string; rows: number }[];
 }) {
-	const hasVariances = Boolean(variances && variances.length > 0);
+	const list = variances ?? [];
+	const added = f01VariancesOfKind(list, "clo_added");
+	const removed = f01VariancesOfKind(list, "clo_removed");
+	const changed = f01VariancesOfKind(list, "clo_changed");
+	const mappingAdded = f01VariancesOfKind(list, "mapping_added");
+	const mappingRemoved = f01VariancesOfKind(list, "mapping_removed");
+	const hasVariances = list.length > 0;
 	const hasNewClos = Boolean(newClos && newClos.length > 0);
 	if (!hasVariances && !hasNewClos) return null;
+
+	const f01Value = (
+		field: "clo_statement" | "blooms_level" | "target_pct",
+		value: string | number | null,
+	) =>
+		value == null
+			? "not set"
+			: field === "target_pct"
+				? `${value}%`
+				: String(value);
+
 	return (
-		<div className="border-warning/30 bg-warning/10 dark:bg-warning/20 rounded-2xl border p-3 text-xs">
+		<div
+			className={`space-y-3 rounded-2xl border p-3 text-xs ${
+				hasVariances
+					? "border-warning/30 bg-warning/10 dark:bg-warning/20"
+					: "border-info/30 bg-info/10 dark:bg-info/20"
+			}`}
+		>
 			{hasVariances ? (
 				<>
-					<p className="font-semibold">
-						F01 variance ({variances!.length}) — flagged for Program Chair
-						review/approval
-					</p>
-					<ul className="mt-1 list-disc space-y-0.5 pl-4">
-						{variances!.map((v, idx) => (
-							<li key={idx}>{describeF01Variance(v)}</li>
-						))}
-					</ul>
+					<div className="space-y-0.5">
+						<p className="text-foreground flex items-center gap-1.5 font-semibold">
+							<AlertTriangle className="text-warning size-4 shrink-0" />
+							Workbook SETUP differs from the approved F01 ({list.length})
+						</p>
+						<p className="text-muted-foreground">
+							F01 is the course&apos;s approved CLO list and CLO–PLO map. These
+							differences are flagged for Program Chair review/approval and do
+							not replace it until approved.
+						</p>
+					</div>
+
+					<div className="grid gap-2 sm:grid-cols-2">
+						{added.length > 0 ? (
+							<F01Group title="CLOs only in workbook" count={added.length}>
+								<div className="flex flex-wrap gap-1">
+									{added.map((v) => (
+										<span key={v.cloCode} className={F01_CHIP}>
+											{v.cloCode}
+										</span>
+									))}
+								</div>
+							</F01Group>
+						) : null}
+						{removed.length > 0 ? (
+							<F01Group
+								title="CLOs only in approved F01"
+								count={removed.length}
+							>
+								<div className="flex flex-wrap gap-1">
+									{removed.map((v) => (
+										<span key={v.cloCode} className={F01_CHIP}>
+											{v.cloCode}
+										</span>
+									))}
+								</div>
+							</F01Group>
+						) : null}
+						{changed.length > 0 ? (
+							<F01Group title="Changed CLO details" count={changed.length}>
+								<ul className="space-y-0.5">
+									{changed.map((v, idx) => (
+										<li
+											key={`${v.cloCode}-${v.field}-${idx}`}
+											className="flex flex-wrap items-center gap-1"
+										>
+											<span className="font-medium">{v.cloCode}</span>
+											<span className="text-muted-foreground">
+												{F01_FIELD_LABELS[v.field]}:
+											</span>
+											<span className="text-muted-foreground line-through">
+												{f01Value(v.field, v.baseline)}
+											</span>
+											<span aria-hidden>→</span>
+											<span className="font-medium">
+												{f01Value(v.field, v.uploaded)}
+											</span>
+										</li>
+									))}
+								</ul>
+							</F01Group>
+						) : null}
+						{mappingAdded.length > 0 || mappingRemoved.length > 0 ? (
+							<div className="space-y-2">
+								{mappingAdded.length > 0 ? (
+									<F01Group
+										title="New CLO–PLO mappings"
+										count={mappingAdded.length}
+									>
+										<div className="flex flex-wrap gap-1">
+											{mappingAdded.map((v) => (
+												<span
+													key={`${v.cloCode}-${v.ploCode}`}
+													className={F01_CHIP}
+												>
+													{v.cloCode} → {v.ploCode}
+												</span>
+											))}
+										</div>
+									</F01Group>
+								) : null}
+								{mappingRemoved.length > 0 ? (
+									<F01Group
+										title="Removed CLO–PLO mappings"
+										count={mappingRemoved.length}
+									>
+										<div className="flex flex-wrap gap-1">
+											{mappingRemoved.map((v) => (
+												<span
+													key={`${v.cloCode}-${v.ploCode}`}
+													className={F01_CHIP}
+												>
+													{v.cloCode} → {v.ploCode}
+												</span>
+											))}
+										</div>
+									</F01Group>
+								) : null}
+							</div>
+						) : null}
+					</div>
 				</>
 			) : null}
+
 			{hasNewClos ? (
-				<p className={hasVariances ? "mt-2" : "font-medium"}>
-					Unmatched / new CLO codes (created on save):{" "}
-					{newClos!.map((c) => `${c.cloCode} (${c.rows})`).join(", ")}
-				</p>
+				<div className="bg-background/70 space-y-1 rounded-lg border p-2">
+					<p className={hasVariances ? "font-medium" : "font-semibold"}>
+						New CLO codes in workbook{" "}
+						<span className="text-muted-foreground font-normal">
+							({newClos!.length})
+						</span>
+					</p>
+					<div className="flex flex-wrap gap-1">
+						{newClos!.map((c) => (
+							<span key={c.cloCode} className={F01_CHIP}>
+								{c.cloCode}
+								<span className="text-muted-foreground"> · {c.rows} rows</span>
+							</span>
+						))}
+					</div>
+					<p className="text-muted-foreground">
+						Created for the course on save.
+					</p>
+				</div>
 			) : null}
 		</div>
+	);
+}
+
+/** Git-style diff of the approved F01 against the uploaded SETUP CLO list. */
+function SetupDiffSection({
+	baselineClos,
+	uploadedClos,
+}: {
+	baselineClos?: SetupBaselineClo[];
+	uploadedClos?: SetupCloDefinition[] | null;
+}) {
+	const diff = useMemo(
+		() => buildSetupDiff(baselineClos ?? [], uploadedClos ?? []),
+		[baselineClos, uploadedClos],
+	);
+	// NOTE: no uploaded CLO list means the workbook carried no SETUP master list.
+	if (
+		!baselineClos ||
+		!Array.isArray(uploadedClos) ||
+		diff.hunks.length === 0
+	) {
+		return null;
+	}
+
+	return (
+		<details className="border-border bg-background/60 rounded-xl border text-xs">
+			<summary className="text-foreground cursor-pointer px-3 py-2 font-medium">
+				SETUP diff — approved F01 → uploaded ({diff.hunks.length} changed
+				{diff.unchanged > 0 ? `, ${diff.unchanged} unchanged` : ""})
+			</summary>
+			<div className="space-y-2 border-t px-3 py-2 font-mono">
+				{diff.hunks.map((hunk) => (
+					<div key={hunk.cloCode} className="space-y-0.5">
+						<p className="text-muted-foreground font-semibold">
+							{hunk.cloCode}
+						</p>
+						{hunk.lines.map((line, idx) => (
+							<p
+								key={`${line.type}-${idx}`}
+								className={`rounded px-1.5 py-0.5 ${
+									line.type === "add"
+										? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+										: "bg-destructive/10 text-destructive"
+								}`}
+							>
+								{line.type === "add" ? "+" : "-"} {line.text}
+							</p>
+						))}
+					</div>
+				))}
+			</div>
+		</details>
 	);
 }
 
@@ -214,6 +434,8 @@ export function ClassRecordUpload({
 	const [autoPreviewData, setAutoPreviewData] =
 		useState<AutoPreviewResponse | null>(null);
 	const [addSectionOpen, setAddSectionOpen] = useState(false);
+	// NOTE: default on — the SETUP import is additive; off uses the course's stored CLOs.
+	const [importSetup, setImportSetup] = useState(true);
 
 	const status = useAtomValue(ingestStatusAtom);
 	const jobId = useAtomValue(ingestJobIdAtom);
@@ -654,11 +876,9 @@ export function ClassRecordUpload({
 	}
 
 	function handleUpload() {
-		return startUploadTo("/ingest/upload");
-	}
-
-	function handleUploadAuto() {
-		return startUploadTo("/ingest/upload-auto");
+		return startUploadTo(
+			importSetup ? "/ingest/upload-auto" : "/ingest/upload",
+		);
 	}
 
 	// Saves the reviewed job — the backend writes the DB rows exactly once.
@@ -1165,6 +1385,10 @@ export function ClassRecordUpload({
 										</div>
 									) : null}
 
+									<SetupDiffSection
+										baselineClos={autoPreviewData.baselineClos}
+										uploadedClos={autoPreviewData.setup_clos}
+									/>
 									<IdentityWarningsBanner
 										warnings={autoPreviewData.identity_warnings}
 									/>
@@ -1255,15 +1479,16 @@ export function ClassRecordUpload({
 											</Button>
 										) : (
 											<>
-												<Button
-													type="button"
-													variant="outline"
-													onClick={handleUploadAuto}
-													disabled={isUploadDisabled || autoDetecting}
-												>
-													<Sparkles className="mr-1.5 size-4" />
-													Upload via SETUP Auto-Map
-												</Button>
+												<label className="text-muted-foreground flex items-center gap-2 text-xs">
+													<Checkbox
+														checked={importSetup}
+														disabled={autoDetecting}
+														onCheckedChange={(checked) =>
+															setImportSetup(checked === true)
+														}
+													/>
+													Import CLOs &amp; mappings from SETUP sheet
+												</label>
 												<Button
 													type="button"
 													onClick={handleUpload}
@@ -1348,12 +1573,9 @@ export function ClassRecordUpload({
 												<p className="text-xs text-emerald-700 dark:text-emerald-300">
 													{persistenceSummary.studentsProcessed} students
 													processed · {persistenceSummary.cloAttainmentsCreated}{" "}
-													CLO attainment records saved ·{" "}
-													{persistenceSummary.atRiskFlagsCreated} at-risk CLO
-													flags
-													{persistenceSummary.atRiskStudentsCount != null
-														? ` (${persistenceSummary.atRiskStudentsCount} students)`
-														: ""}
+													CLO records saved ·{" "}
+													{persistenceSummary.atRiskFlagsCreated} at-risk
+													students flagged
 												</p>
 											) : (
 												<p className="text-xs text-emerald-700 dark:text-emerald-300">
@@ -1512,6 +1734,10 @@ export function ClassRecordUpload({
 									<F01VariancesBanner
 										variances={preview.f01Variances}
 										newClos={preview.newClos}
+									/>
+									<SetupDiffSection
+										baselineClos={preview.baselineClos}
+										uploadedClos={preview.setup_clos}
 									/>
 
 									<div className="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-4">
