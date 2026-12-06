@@ -479,8 +479,6 @@ export class AttainmentService {
 		const sectionYearLevel = etlLoadedData.section?.year_level ?? null;
 
 		for (const record of etlLoadedData.attainments) {
-			summary.studentsProcessed++;
-
 			const cacheKey = `${record.student_name}|${record.student_id ?? ""}`;
 			let student = studentCache.get(cacheKey);
 
@@ -595,6 +593,8 @@ export class AttainmentService {
 			}
 		}
 
+		// NOTE: distinct students, not attainment rows (a student has one row per CLO).
+		summary.studentsProcessed = studentCache.size;
 		summary.atRiskStudentsCount = atRiskStudentIds.size;
 		summary.atRiskFlagsCount = summary.atRiskFlagsCreated;
 		// NOTE: effectiveCloPloMapping is snapshotted per ComputationRun above;

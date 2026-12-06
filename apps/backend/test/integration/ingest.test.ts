@@ -147,7 +147,8 @@ describe.skipIf(!db)("ingest attainment persistence (integration)", () => {
 				IDS.classSection,
 			);
 
-			expect(summary.studentsProcessed).toBe(4);
+			// NOTE: 4 attainment rows belong to 2 distinct students (Doe ×2, Reyes ×2).
+			expect(summary.studentsProcessed).toBe(2);
 			expect(summary.studentsCreated).toBe(1);
 			expect(summary.cloAttainmentsCreated).toBe(4);
 			expect(summary.atRiskFlagsCreated).toBe(1);

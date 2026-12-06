@@ -1570,13 +1570,27 @@ export function ClassRecordUpload({
 												Attainment Records Saved
 											</p>
 											{persistenceSummary ? (
-												<p className="text-xs text-emerald-700 dark:text-emerald-300">
-													{persistenceSummary.studentsProcessed} students
-													processed · {persistenceSummary.cloAttainmentsCreated}{" "}
-													CLO records saved ·{" "}
-													{persistenceSummary.atRiskFlagsCreated} at-risk
-													students flagged
-												</p>
+												<ul className="space-y-0.5 text-xs text-emerald-700 dark:text-emerald-300">
+													<li>
+														<span className="font-medium">Students:</span>{" "}
+														{persistenceSummary.studentsProcessed}
+													</li>
+													<li>
+														<span className="font-medium">
+															CLO attainment records:
+														</span>{" "}
+														{persistenceSummary.cloAttainmentsCreated} (one per
+														student per CLO)
+													</li>
+													<li>
+														<span className="font-medium">At-risk:</span>{" "}
+														{persistenceSummary.atRiskFlagsCreated} CLO scores
+														below target
+														{persistenceSummary.atRiskStudentsCount != null
+															? ` across ${persistenceSummary.atRiskStudentsCount} students`
+															: ""}
+													</li>
+												</ul>
 											) : (
 												<p className="text-xs text-emerald-700 dark:text-emerald-300">
 													Class record attainments are persisted and available
