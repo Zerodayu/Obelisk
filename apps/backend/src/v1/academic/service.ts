@@ -233,6 +233,7 @@ export async function listClos(
 			id: true,
 			code: true,
 			description: true,
+			bloomsLevel: true,
 			course: {
 				select: {
 					id: true,
@@ -296,8 +297,16 @@ export async function createClo(
 			courseId: input.courseId,
 			code,
 			description: input.description,
+			// NOTE: blank means unset — the class-record template writes null to Column C.
+			bloomsLevel: input.bloomsLevel?.trim() || null,
 		},
-		select: { id: true, code: true, description: true, courseId: true },
+		select: {
+			id: true,
+			code: true,
+			description: true,
+			bloomsLevel: true,
+			courseId: true,
+		},
 	});
 }
 
@@ -309,7 +318,11 @@ export async function updateClo(
 ) {
 	const clo = await resolveCloInScope(unit, role, cloId);
 
-	const data: { code?: string; description?: string } = {};
+	const data: {
+		code?: string;
+		description?: string;
+		bloomsLevel?: string | null;
+	} = {};
 	if (input.code !== undefined) {
 		const code = input.code.trim();
 		if (!code) throw new ReferenceDataError("CLO code is required.", 400);
@@ -326,11 +339,20 @@ export async function updateClo(
 		data.code = code;
 	}
 	if (input.description !== undefined) data.description = input.description;
+	if (input.bloomsLevel !== undefined) {
+		data.bloomsLevel = input.bloomsLevel?.trim() || null;
+	}
 
 	return prisma.clo.update({
 		where: { id: cloId },
 		data,
-		select: { id: true, code: true, description: true, courseId: true },
+		select: {
+			id: true,
+			code: true,
+			description: true,
+			bloomsLevel: true,
+			courseId: true,
+		},
 	});
 }
 

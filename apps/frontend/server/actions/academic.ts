@@ -257,6 +257,7 @@ export interface CloRecord {
 	id: string;
 	code: string;
 	description: string;
+	bloomsLevel: string | null;
 	courseId: string;
 	course: {
 		id: string;
@@ -271,6 +272,7 @@ export type CloMutationResult = {
 	id: string;
 	code: string;
 	description: string;
+	bloomsLevel: string | null;
 	courseId: string;
 };
 
@@ -291,6 +293,7 @@ export async function createClo(input: {
 	courseId: string;
 	code: string;
 	description: string;
+	bloomsLevel?: string | null;
 }): Promise<ActionResult<CloMutationResult>> {
 	try {
 		const data = await actionApi.post<CloMutationResult>(
@@ -305,7 +308,7 @@ export async function createClo(input: {
 
 export async function updateClo(
 	id: string,
-	input: { code?: string; description?: string },
+	input: { code?: string; description?: string; bloomsLevel?: string | null },
 ): Promise<ActionResult<CloMutationResult>> {
 	try {
 		const data = await actionApi.put<CloMutationResult>(

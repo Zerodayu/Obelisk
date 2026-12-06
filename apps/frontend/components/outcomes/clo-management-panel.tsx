@@ -3,6 +3,7 @@
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { Badge } from "@/components/reui/badge";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -16,9 +17,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FormSelect } from "@/components/ui/form-select";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast, toastError } from "@/components/ui/toast";
+import { BLOOMS_LEVELS } from "@/lib/constants/obe";
 import {
 	selectedClassSectionIdAtom,
 	selectedProgramIdAtom,
@@ -35,12 +38,20 @@ import {
 	type CourseRecord,
 } from "@/server/actions/academic";
 
+// NOTE: Ark Select has no empty item value, so "none" is the sentinel for unset.
+const NO_BLOOMS = "none";
+const BLOOMS_OPTIONS = [
+	{ value: NO_BLOOMS, label: "Not set" },
+	...BLOOMS_LEVELS.map((level) => ({ value: level, label: level })),
+];
+
 /**
  * Capture-role CLO management. The backend scopes `listCourses`/`listClos` to
  * the caller — a faculty sees only the courses of its own sections, a chair
  * its program — so no program selector is needed here. CLOs are listed grouped
- * by program and course; add/edit sets code + statement, delete is blocked
- * server-side when the CLO is mapped to a PLO or has attainment history.
+ * by program and course; add/edit sets code, statement and Bloom's level;
+ * delete is blocked server-side when the CLO is mapped to a PLO or has
+ * attainment history.
  */
 export function CloManagementPanel() {
 	const selectedSectionId = useAtomValue(selectedClassSectionIdAtom);
@@ -57,6 +68,7 @@ export function CloManagementPanel() {
 	const [courseId, setCourseId] = useState("");
 	const [code, setCode] = useState("");
 	const [description, setDescription] = useState("");
+	const [bloomsLevel, setBloomsLevel] = useState(NO_BLOOMS);
 
 	// The selected section's course — when set, CLO management follows it.
 	const [activeCourse, setActiveCourse] = useState<CourseRecord | null>(null);
@@ -117,6 +129,7 @@ export function CloManagementPanel() {
 		setCourseId(activeCourse?.id ?? courses[0]?.id ?? "");
 		setCode("");
 		setDescription("");
+		setBloomsLevel(NO_BLOOMS);
 		setDialogOpen(true);
 	};
 
@@ -125,12 +138,14 @@ export function CloManagementPanel() {
 		setCourseId(record.courseId);
 		setCode(record.code);
 		setDescription(record.description);
+		setBloomsLevel(record.bloomsLevel ?? NO_BLOOMS);
 		setDialogOpen(true);
 	};
 
 	const handleSave = async () => {
 		const trimmedCode = code.trim();
 		const trimmedDescription = description.trim();
+		const blooms = bloomsLevel === NO_BLOOMS ? null : bloomsLevel;
 
 		if (!trimmedCode) {
 			toast.create({ title: "CLO code is required", type: "error" });
@@ -145,6 +160,7 @@ export function CloManagementPanel() {
 			const result = await updateClo(editing.id, {
 				code: trimmedCode,
 				description: trimmedDescription,
+				bloomsLevel: blooms,
 			});
 			if (result.ok) {
 				toast.create({ title: "CLO updated", type: "success" });
@@ -166,6 +182,7 @@ export function CloManagementPanel() {
 				courseId,
 				code: trimmedCode,
 				description: trimmedDescription,
+				bloomsLevel: blooms,
 			});
 			if (result.ok) {
 				toast.create({ title: "CLO created", type: "success" });
@@ -287,7 +304,14 @@ export function CloManagementPanel() {
 														className="hover:bg-muted/30 border-b last:border-0"
 													>
 														<td className="px-3 py-2 font-medium">
-															{record.code}
+															<div className="flex items-center gap-2">
+																{record.code}
+																{record.bloomsLevel && (
+																	<Badge variant="info-light" size="sm">
+																		{record.bloomsLevel}
+																	</Badge>
+																)}
+															</div>
 														</td>
 														<td className="text-muted-foreground px-3 py-2">
 															{record.description}
@@ -386,6 +410,19 @@ export function CloManagementPanel() {
 									value={code}
 									onChange={(e) => setCode(e.target.value)}
 									placeholder="CLO1"
+								/>
+							</Field>
+
+							<Field>
+								<FieldLabel>Bloom's Level</FieldLabel>
+								<FieldDescription>
+									Optional cognitive level this CLO targets.
+								</FieldDescription>
+								<FormSelect
+									value={bloomsLevel}
+									onValueChange={setBloomsLevel}
+									options={BLOOMS_OPTIONS}
+									placeholder="Not set"
 								/>
 							</Field>
 

@@ -359,7 +359,7 @@ export const academicPlugin = new Elysia({
 			body: UpdateCloSchema,
 			detail: {
 				summary: "Update a CLO",
-				description: "Change a CLO's code and/or description.",
+				description: "Change a CLO's code, description and/or Bloom's level.",
 				...SECURITY,
 				responses: {
 					200: { description: "Updated CLO" },
