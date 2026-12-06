@@ -13,7 +13,7 @@ import {
 	RefreshCwIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import { AddClassSectionDialog } from "@/components/dashboard/add-class-section-dialog";
 import { ActionTakenForm } from "@/components/forms/action-taken-form";
@@ -181,6 +181,29 @@ interface CloSummaryMiniPayload {
 	}[];
 }
 
+/**
+ * First workflow step a section still needs input on. Unknown counts
+ * (`null`) fall back to CLO verification, which shows their status.
+ */
+function firstNeededStep(input: {
+	hasRun: boolean;
+	atRiskFlags: number;
+	cloCount: number | null;
+	mapCount: number | null;
+}): string {
+	if (!input.hasRun) return "upload-record";
+	if (
+		input.cloCount == null ||
+		input.mapCount == null ||
+		input.cloCount === 0 ||
+		input.mapCount === 0
+	) {
+		return "verify-clos";
+	}
+	if (input.atRiskFlags > 0) return "at-risk";
+	return "section-car";
+}
+
 export function CourseAttainmentKiosk() {
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
@@ -205,6 +228,10 @@ export function CourseAttainmentKiosk() {
 	const [addSectionOpen, setAddSectionOpen] = useState(false);
 
 	const [activeStepId, setActiveStepId] = useState("upload-record");
+	// NOTE: context whose step was already auto-picked, so a status refresh
+	// never yanks the user off the step they are working on.
+	const autoStepRef = useRef<string | null>(null);
+	const [statusReadyKey, setStatusReadyKey] = useState("");
 	const [step3Tab, setStep3Tab] = useState<"summary" | "car">("summary");
 	const [step3VisitedMap, setStep3VisitedMap] = useState<Set<string>>(
 		() => new Set(["summary"]),
@@ -326,14 +353,17 @@ export function CourseAttainmentKiosk() {
 			}
 			setSectionContext(section);
 			// NOTE: land on the first step the section still needs — a saved upload
-			// skips straight to CLO verification (or remediation when flagged).
+			// skips straight ahead; mark it applied so the load-time redirect below
+			// does not move the user again.
+			autoStepRef.current = `${section.course.programId}|${section.term.id}|${section.id}`;
 			const cardStatus = sectionStatuses[section.id];
 			setActiveStepId(
-				!cardStatus?.hasRun
-					? "upload-record"
-					: cardStatus.atRiskFlags > 0
-						? "at-risk"
-						: "verify-clos",
+				firstNeededStep({
+					hasRun: cardStatus?.hasRun ?? false,
+					atRiskFlags: cardStatus?.atRiskFlags ?? 0,
+					cloCount: null,
+					mapCount: null,
+				}),
 			);
 		},
 		[resetIngest, sectionAtUpload, sectionStatuses, setSectionContext],
@@ -403,8 +433,38 @@ export function CourseAttainmentKiosk() {
 	);
 
 	useEffect(() => {
-		void checkPrerequisites(false);
-	}, [checkPrerequisites]);
+		let cancelled = false;
+		void checkPrerequisites(false).then(() => {
+			if (!cancelled) setStatusReadyKey(contextKey);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [checkPrerequisites, contextKey]);
+
+	// NOTE: one-shot redirect on open — the sidebar should land on the step that
+	// still needs input, not always the first one (an upload may already be saved).
+	useEffect(() => {
+		if (!hasSection || statusReadyKey !== contextKey) return;
+		if (autoStepRef.current === contextKey) return;
+		autoStepRef.current = contextKey;
+		setActiveStepId(
+			firstNeededStep({
+				hasRun: hasComputationRun,
+				atRiskFlags: atRiskFlags.length,
+				cloCount,
+				mapCount,
+			}),
+		);
+	}, [
+		hasSection,
+		statusReadyKey,
+		contextKey,
+		hasComputationRun,
+		atRiskFlags,
+		cloCount,
+		mapCount,
+	]);
 
 	useEffect(() => {
 		if (ingestStatus === "completed") {
@@ -769,7 +829,11 @@ export function CourseAttainmentKiosk() {
 			}
 			steps={steps}
 			activeStepId={activeStepId}
-			onStepChange={setActiveStepId}
+			onStepChange={(id) => {
+				// NOTE: an explicit step pick wins over the one-shot redirect.
+				autoStepRef.current = contextKey;
+				setActiveStepId(id);
+			}}
 			contextHeader={hasSection ? activeClassStrip : entryGate}
 			hideProgressTrack={!hasSection}
 			hideFooterNav
