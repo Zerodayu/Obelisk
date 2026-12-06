@@ -1,6 +1,6 @@
 "use client";
 
-import { useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
 	CheckCircle2Icon,
 	ChevronDownIcon,
@@ -9,7 +9,7 @@ import {
 	FilterIcon,
 	PlusIcon,
 } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ExecutiveKpiStrip } from "@/components/dashboard/executive-kpi-strip";
 import {
@@ -41,6 +41,7 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "@/components/ui/sheet";
+import { TermSelect } from "@/components/ui/term-select";
 import { Textarea } from "@/components/ui/textarea";
 import { toast, toastError } from "@/components/ui/toast";
 import { computeExecutiveStripFromReview } from "@/lib/dashboard/executive-kpis";
@@ -52,9 +53,15 @@ import {
 import { type FormLayout, layoutForCode } from "@/lib/forms/layouts";
 import { withEditableFormData } from "@/lib/forms/manual-data";
 import { saveWithManualData } from "@/lib/forms/manual-persistence";
+import {
+	type FormValidationSummaryItem,
+	parseBackendValidationError,
+	validateFormLayout,
+} from "@/lib/forms/validation";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import type { PeriodicFormCode } from "@/lib/periodic-slugs";
 import {
+	refreshTerms,
 	selectedProgramIdAtom,
 	selectedTermIdAtom,
 } from "@/lib/store/atoms/academic";
@@ -154,7 +161,8 @@ function sliceLayout(
 export default function InstitutionalReviewForm() {
 	const [payload, setPayload] = useState<Payload | null>(null);
 	const programId = useAtomValue(selectedProgramIdAtom);
-	const termId = useAtomValue(selectedTermIdAtom);
+	const [termId, setTermId] = useAtom(selectedTermIdAtom);
+	const refreshTermList = useSetAtom(refreshTerms);
 	const [loading, setLoading] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [pulling, setPulling] = useState(false);
@@ -162,6 +170,13 @@ export default function InstitutionalReviewForm() {
 	const [needsAttentionOnly, setNeedsAttentionOnly] = useState(false);
 	const [detailsOpen, setDetailsOpen] = useState(false);
 	const [previewOpen, setPreviewOpen] = useState(false);
+	const [validationErrors, setValidationErrors] = useState<
+		Record<string, string>
+	>({});
+	const [validationSummary, setValidationSummary] = useState<
+		FormValidationSummaryItem[]
+	>([]);
+	const [errorTriggerCount, setErrorTriggerCount] = useState(0);
 	const [noteDrawer, setNoteDrawer] = useState<{
 		kind: "review" | "cqi";
 		programCode: string;
@@ -169,6 +184,12 @@ export default function InstitutionalReviewForm() {
 		title: string;
 		value: string;
 	} | null>(null);
+
+	useEffect(() => {
+		if (!termId.trim()) {
+			void refreshTermList();
+		}
+	}, [refreshTermList, termId]);
 
 	const handleInit = useCallback(async () => {
 		if (!termId.trim()) return;
@@ -230,8 +251,41 @@ export default function InstitutionalReviewForm() {
 		}
 	}, [payload]);
 
-	const handleSave = useCallback(async () => {
-		if (!payload) return;
+	const layout = layoutForCode(FORM_CODE);
+
+	const clearValidation = useCallback(() => {
+		setValidationErrors({});
+		setValidationSummary([]);
+	}, []);
+
+	const handlePayloadChange = useCallback(
+		(next: Payload) => {
+			setPayload(next);
+			if (validationSummary.length > 0 && layout) {
+				const rechecked = validateFormLayout(layout, next, "save");
+				setValidationErrors(rechecked.errors);
+				setValidationSummary(rechecked.summary);
+			}
+		},
+		[layout, validationSummary.length],
+	);
+
+	const handleSave = useCallback(async (): Promise<boolean> => {
+		if (!payload) return false;
+		if (layout) {
+			const localCheck = validateFormLayout(layout, payload, "save");
+			if (localCheck.summary.length > 0) {
+				setValidationErrors(localCheck.errors);
+				setValidationSummary(localCheck.summary);
+				setErrorTriggerCount((c) => c + 1);
+				toastError({
+					title: "Check highlighted fields",
+					description: `${localCheck.summary[0].section} → ${localCheck.summary[0].label}: ${localCheck.summary[0].message}`,
+					scope: "periodic:save",
+				});
+				return false;
+			}
+		}
 		setSaving(true);
 		try {
 			const qaDirectorName = readSignatureName(payload.signatures?.qaDirector);
@@ -268,19 +322,57 @@ export default function InstitutionalReviewForm() {
 					}),
 			);
 			if (result.ok) {
+				clearValidation();
 				setPayload(withEditableFormData(FORM_CODE, result.data, payload));
 				toast.create({ title: "Saved successfully", type: "success" });
-			} else {
-				toastError({
-					title: "Save failed",
-					description: result.error,
-					scope: "periodic:save",
-				});
+				return true;
 			}
+			if (layout) {
+				const parsed = parseBackendValidationError(result.error, layout);
+				setValidationErrors(parsed.errors);
+				setValidationSummary(parsed.summary);
+				setErrorTriggerCount((c) => c + 1);
+			}
+			toastError({
+				title: "Save failed",
+				description: result.error,
+				scope: "periodic:save",
+			});
+			return false;
 		} finally {
 			setSaving(false);
 		}
-	}, [payload]);
+	}, [clearValidation, layout, payload]);
+
+	const handleBeforeSubmit = useCallback(async () => {
+		if (!payload || !layout) return true;
+		const submitCheck = validateFormLayout(layout, payload, "submit");
+		if (submitCheck.summary.length > 0) {
+			setValidationErrors(submitCheck.errors);
+			setValidationSummary(submitCheck.summary);
+			setErrorTriggerCount((c) => c + 1);
+			toastError({
+				title: "Complete highlighted required fields before submitting",
+				description: `${submitCheck.summary[0].section} → ${submitCheck.summary[0].label}: ${submitCheck.summary[0].message}`,
+				scope: "periodic:submit",
+			});
+			return false;
+		}
+		return handleSave();
+	}, [handleSave, layout, payload]);
+
+	const handleSubmitError = useCallback(
+		(message: string) => {
+			if (!layout) return;
+			const parsed = parseBackendValidationError(message, layout);
+			if (parsed.summary.length > 0) {
+				setValidationErrors(parsed.errors);
+				setValidationSummary(parsed.summary);
+				setErrorTriggerCount((c) => c + 1);
+			}
+		},
+		[layout],
+	);
 
 	const sortedReviews = useMemo(() => {
 		const list = [...(payload?.programReviews ?? [])];
@@ -307,7 +399,20 @@ export default function InstitutionalReviewForm() {
 				</FrameHeader>
 				<FramePanel>
 					{!termId ? (
-						<ContextRequired scope="term" />
+						<div className="space-y-4">
+							<ContextRequired scope="term" />
+							<div className="bg-background border-border max-w-sm space-y-1.5 rounded-xl border p-4">
+								<label className="text-foreground block text-xs font-semibold">
+									Select Academic Term to Load Review
+								</label>
+								<TermSelect
+									className="w-full"
+									onValueChange={setTermId}
+									placeholder="Choose academic term…"
+									value={termId}
+								/>
+							</div>
+						</div>
 					) : (
 						<GeneratingState busy={loading || auto.busy} retry={auto.retry} />
 					)}
@@ -317,7 +422,6 @@ export default function InstitutionalReviewForm() {
 	}
 
 	const editable = payload.status === "draft" || payload.status === "returned";
-	const layout = layoutForCode(FORM_CODE);
 	const secondarySetupLayout = sliceLayout(
 		layout,
 		(title) =>
@@ -407,7 +511,12 @@ export default function InstitutionalReviewForm() {
 		<div className="space-y-6">
 			<ExecutiveKpiStrip override={stripMetrics} />
 
-			<SubmissionStatusCard onChanged={auto.retry} submissionId={payload.id} />
+			<SubmissionStatusCard
+				onBeforeSubmit={handleBeforeSubmit}
+				onChanged={auto.retry}
+				onSubmitError={handleSubmitError}
+				submissionId={payload.id}
+			/>
 
 			<div className="mt-6">
 				<ExecutiveTabNav
@@ -436,7 +545,7 @@ export default function InstitutionalReviewForm() {
 					]}
 				/>
 
-				<div className="rounded-b-2xl border border-border bg-card p-5 shadow-xs">
+				<div className="border-border bg-card rounded-b-2xl border p-5 shadow-xs">
 					{/* Tab 1: Program Compliance & Attainment (CSS kept-mounted) */}
 					<div
 						className={
@@ -476,8 +585,8 @@ export default function InstitutionalReviewForm() {
 							</FrameHeader>
 							<FramePanel>
 								{visibleReviews.length === 0 ? (
-									<div className="flex items-center gap-2 rounded-2xl border border-success/30 bg-success/10 p-4 text-sm text-success">
-										<CheckCircle2Icon className="size-4 text-success" />
+									<div className="border-success/30 bg-success/10 text-success flex items-center gap-2 rounded-2xl border p-4 text-sm">
+										<CheckCircle2Icon className="text-success size-4" />
 										<span>
 											{sortedReviews.length === 0
 												? "No program reviews consolidated yet. Click Pull Program Reviews under Tab 3 or Re-generate."
@@ -488,7 +597,7 @@ export default function InstitutionalReviewForm() {
 									<div className="overflow-x-auto rounded-2xl border">
 										<table className="w-full text-sm">
 											<thead>
-												<tr className="text-muted-foreground border-b bg-background text-left text-xs uppercase">
+												<tr className="text-muted-foreground bg-background border-b text-left text-xs uppercase">
 													<th className="px-3 py-2">Program</th>
 													<th className="px-3 py-2 text-right">
 														Overall PLO %
@@ -500,7 +609,17 @@ export default function InstitutionalReviewForm() {
 												</tr>
 											</thead>
 											<tbody>
-												{visibleReviews.map((row) => {
+												{visibleReviews.map((row, idx) => {
+													const displayCode =
+														row.programCode?.trim() ||
+														row.programName?.trim() ||
+														row.college?.trim() ||
+														`Program ${idx + 1}`;
+													const displaySub =
+														row.programName?.trim() &&
+														row.programName.trim() !== displayCode
+															? row.programName.trim()
+															: null;
 													const plo = row.overallPloAttainmentPct;
 													const ploStatus =
 														typeof plo !== "number"
@@ -510,16 +629,16 @@ export default function InstitutionalReviewForm() {
 																: "NOT MET";
 													return (
 														<tr
-															className="border-b last:border-0 hover:bg-background"
-															key={row.programCode}
+															className="hover:bg-background border-b last:border-0"
+															key={`${displayCode}-${idx}`}
 														>
 															<td className="px-3 py-2 whitespace-nowrap">
 																<span className="font-semibold">
-																	{row.programCode}
+																	{displayCode}
 																</span>
-																{row.programName ? (
+																{displaySub ? (
 																	<span className="text-muted-foreground ml-1.5 text-xs">
-																		{row.programName}
+																		{displaySub}
 																	</span>
 																) : null}
 															</td>
@@ -594,9 +713,9 @@ export default function InstitutionalReviewForm() {
 						</Frame>
 
 						{secondarySetupLayout ? (
-							<div className="rounded-2xl border border-border bg-background">
+							<div className="border-border bg-background rounded-2xl border">
 								<button
-									className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-muted"
+									className="text-foreground hover:bg-muted flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium"
 									onClick={() => setDetailsOpen((prev) => !prev)}
 									type="button"
 								>
@@ -611,13 +730,16 @@ export default function InstitutionalReviewForm() {
 									/>
 								</button>
 								{detailsOpen ? (
-									<div className="border-t border-border bg-card p-4">
+									<div className="border-border bg-card border-t p-4">
 										<FormLayoutEditor
 											data={payload}
 											editable={editable}
+											errorTriggerCount={errorTriggerCount}
+											errors={validationErrors}
 											hideWizardStepper
 											layout={secondarySetupLayout}
-											onChange={(next) => setPayload(next as Payload)}
+											onChange={(next) => handlePayloadChange(next as Payload)}
+											validationSummary={validationSummary}
 										/>
 									</div>
 								) : null}
@@ -644,7 +766,7 @@ export default function InstitutionalReviewForm() {
 									<div className="overflow-x-auto rounded-2xl border">
 										<table className="w-full text-sm">
 											<thead>
-												<tr className="text-muted-foreground border-b bg-background text-left text-xs uppercase">
+												<tr className="text-muted-foreground bg-background border-b text-left text-xs uppercase">
 													<th className="px-3 py-2">Program</th>
 													<th className="px-3 py-2 text-right">Planned</th>
 													<th className="px-3 py-2 text-right">Completed</th>
@@ -667,7 +789,7 @@ export default function InstitutionalReviewForm() {
 																: "NOT MET";
 													return (
 														<tr
-															className="border-b last:border-0 hover:bg-background"
+															className="hover:bg-background border-b last:border-0"
 															key={row.programCode}
 														>
 															<td className="px-3 py-2 font-semibold whitespace-nowrap">
@@ -758,8 +880,8 @@ export default function InstitutionalReviewForm() {
 							</FrameHeader>
 							<FramePanel>
 								{capaPlans.length === 0 ? (
-									<div className="flex items-center gap-2 rounded-2xl border border-success/30 bg-success/10 p-4 text-sm text-success">
-										<CheckCircle2Icon className="size-4 shrink-0 text-success" />
+									<div className="border-success/30 bg-success/10 text-success flex items-center gap-2 rounded-2xl border p-4 text-sm">
+										<CheckCircle2Icon className="text-success size-4 shrink-0" />
 										<span>
 											No active systemic CAPA plans — all programs are clear of
 											open systemic escalations.
@@ -769,9 +891,12 @@ export default function InstitutionalReviewForm() {
 									<FormLayoutEditor
 										data={payload}
 										editable={editable}
+										errorTriggerCount={errorTriggerCount}
+										errors={validationErrors}
 										hideWizardStepper
 										layout={capaLayout}
-										onChange={(next) => setPayload(next as Payload)}
+										onChange={(next) => handlePayloadChange(next as Payload)}
+										validationSummary={validationSummary}
 									/>
 								) : null}
 							</FramePanel>
@@ -786,31 +911,34 @@ export default function InstitutionalReviewForm() {
 							<FormLayoutEditor
 								data={payload}
 								editable={editable}
+								errorTriggerCount={errorTriggerCount}
+								errors={validationErrors}
 								hideWizardStepper
 								layout={decisionsLayout}
-								onChange={(next) => setPayload(next as Payload)}
+								onChange={(next) => handlePayloadChange(next as Payload)}
+								validationSummary={validationSummary}
 							/>
 						) : null}
 
 						{layout ? (
-							<div className="rounded-2xl border border-border bg-background">
+							<div className="border-border bg-background rounded-2xl border">
 								<button
-									className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-muted"
+									className="text-foreground hover:bg-muted flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium"
 									onClick={() => setPreviewOpen((prev) => !prev)}
 									type="button"
 								>
 									<span className="inline-flex items-center gap-2">
-										<FileTextIcon className="size-4 text-muted-foreground" />
+										<FileTextIcon className="text-muted-foreground size-4" />
 										Preview Official Form Document
 									</span>
 									<ChevronDownIcon
-										className={`size-4 text-muted-foreground transition-transform duration-150 ${
+										className={`text-muted-foreground size-4 transition-transform duration-150 ${
 											previewOpen ? "rotate-180" : ""
 										}`}
 									/>
 								</button>
 								{previewOpen ? (
-									<div className="border-t border-border bg-card p-4">
+									<div className="border-border bg-card border-t p-4">
 										<FormLayoutView data={payload} layout={layout} strict />
 									</div>
 								) : null}
@@ -820,7 +948,7 @@ export default function InstitutionalReviewForm() {
 				</div>
 			</div>
 
-			<div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+			<div className="border-border flex flex-wrap items-center gap-3 border-t pt-4">
 				<Button
 					variant="outline"
 					onClick={handlePullUpstream}

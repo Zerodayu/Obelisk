@@ -178,3 +178,14 @@ Each verification scenario below tests **behavioral resilience and edge-case saf
   - **Scenario & Edge-Case Input:** Inspect `College Validation & Escalation` (`dean@jmcfi.edu.ph`), `Institutional Review` `F41` (`aqau@jmcfi.edu.ph`), and `CQI Institutional Report` (`vpaa@jmcfi.edu.ph`), testing upstream consolidation pulls (`F38` / `F41`) and AI narrative permissions.
   - **Safe System Accommodation (Expected Behavior):** Executive dashboards and oversight pages lead with the 4-card exception KPI strip (`Submission Compliance`, `Attainment Benchmark Status`, `CQI Loop Status`, `Escalation & CAPA Alerts`) and the 3-tab segmented workspace (`Program Compliance & Attainment`, `CQI Loops & CAPA Monitoring`, `Executive Decisions & Sign-Off`) sorting flagged programs first with `Needs Attention Only` filtering; `Pull Upstream Data` aggregates submitted records cleanly; non-VPAA roles can filter deterministic rollups (`Academic Term`, `Program`, `Subject / Course`, `Instructor`) while only `vpaa@jmcfi.edu.ph` sees and triggers AI institutional narrative generation alongside PDF export.
   - **Audit Evidence:** `Pull Program Reviews` / `Pull Upstream Data` consolidation results (`F38`, `F41`), role-gated `Generate AI narrative` visibility check (`AQAU`/`Dean` hidden vs. `VPAA` enabled), and `executive-oversight.test.tsx`.
+
+---
+
+## 7. Playwright Visual QA & Rollup `500` Hardening Pass (Verified 2026-12-06)
+
+- [x] **Playwright Visual QA (`node -e`, `1440x900`) Across All 5 Seeded Roles (`faculty1`, `program_chair`, `dean`, `aqau`, `vpaa`):**
+  - [x] Verified progressive "Slow Unravel" Class-First workflow on `/workflow/course-attainment`, unclipped wrapping progress rails across `KioskShell`, single primary Navy CTAs (`#1e3a8a`) with nested `InsideKioskContext` stepper suppression, and `hasProgramTerm` step gating on `/workflow/program-setup`.
+  - [x] Eliminated SSR/CSR hydration mismatches in `ProgramSelect` / `TermSelect` and converted `CloAttainmentBars`, `PloAttainmentBars`, `GapAnalysisBars`, and `CqiActionsBars` from stacked (180%–300%) to **grouped `0–100%` bar charts**.
+  - [x] Fixed `GET /api/v1/rollup/plo-attainment-summary/:id` unhandled `500` (`ECONNREFUSED` when `python-server` is offline / empty summary) in `PloSummaryService.generateFromSubmission` (`apps/backend/src/v1/rollup/service.ts`) with stored/persisted/empty `200 OK` fallback, and guarded `LiveExecutiveKpiStrip` (`apps/frontend/components/dashboard/executive-kpi-strip.tsx`) to degrade cleanly to `"No summary generated yet"`.
+  - [x] **Verification Summary:** **`53/53`** frontend unit tests pass, **`308/308`** backend unit tests pass (`305/305` baseline + 3 additions), **`0`** oxlint errors/warnings on modified files, **`54/54`** Next.js production routes compiled (`bun run build`), and **zero hydration / console / HTTP `500` errors** across all 5 roles on `/dashboard` and oversight screens.
+

@@ -66,7 +66,18 @@ export function slotSignatureInfo(
 	let expectedRole = role;
 	let candidates: string[] = [];
 
-	if (label.includes("vpaa") || key.includes("vpaa")) {
+	if (label.includes("president") || key.includes("president")) {
+		expectedRole = "School President";
+		candidates = ["president", "schoolPresident", "approvedBy"];
+	} else if (
+		label.includes("aqau") ||
+		label.includes("qa director") ||
+		key.includes("aqau") ||
+		key.includes("qadirector")
+	) {
+		expectedRole = label.includes("vpaa") ? "AQAU / VPAA" : "AQAU";
+		candidates = ["aqau", "qaDirector", "aqauDirector", "verifiedBy"];
+	} else if (label.includes("vpaa") || key.includes("vpaa")) {
 		expectedRole = "VPAA";
 		candidates = [
 			"vpaa",
@@ -75,13 +86,6 @@ export function slotSignatureInfo(
 			"endorsedBy",
 			"approvedBy",
 		];
-	} else if (
-		label.includes("aqau") ||
-		key.includes("aqau") ||
-		key.includes("qadirector")
-	) {
-		expectedRole = "AQAU";
-		candidates = ["aqau", "qaDirector", "aqauDirector", "verifiedBy"];
 	} else if (label.includes("dean") || key.includes("dean")) {
 		expectedRole = "Dean";
 		candidates = isPreparer

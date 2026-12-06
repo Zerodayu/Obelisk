@@ -1,10 +1,21 @@
 "use client";
 
-import { useAtomValue } from "jotai";
-import { DownloadIcon, ExternalLinkIcon, RefreshCwIcon } from "lucide-react";
+import { useAtomValue, useSetAtom } from "jotai";
+import {
+	ArrowLeftIcon,
+	ArrowRightIcon,
+	BookOpenIcon,
+	ChevronLeftIcon,
+	ChevronRightIcon,
+	DownloadIcon,
+	ExternalLinkIcon,
+	PlusIcon,
+	RefreshCwIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useState } from "react";
 
+import { AddClassSectionDialog } from "@/components/dashboard/add-class-section-dialog";
 import { ActionTakenForm } from "@/components/forms/action-taken-form";
 import { CarForm } from "@/components/forms/car-form";
 import { ClassRecordUpload } from "@/components/forms/class-record-upload";
@@ -27,18 +38,48 @@ import { Badge } from "@/components/reui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { toast, toastError } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api-client";
+import { isDevMode } from "@/lib/dev-mode";
+import { canAccess } from "@/lib/role-access";
 import {
+	type ClassSection,
+	SAMPLE_CLASS_SECTIONS,
 	selectedClassSectionAtom,
 	selectedClassSectionIdAtom,
 	selectedProgramIdAtom,
 	selectedTermIdAtom,
+	setClassSectionContextAtom,
 } from "@/lib/store/atoms/academic";
-import { ingestStatusAtom } from "@/lib/store/atoms/ingest";
+import {
+	ingestStatusAtom,
+	resetIngestAtom,
+	sectionAtUploadAtom,
+	type UploadHistoryRecord,
+} from "@/lib/store/atoms/ingest";
 import { userAtom } from "@/lib/store/atoms/user";
-import { listClos } from "@/server/actions/academic";
+import { listClassSections, listClos } from "@/server/actions/academic";
 import { type AtRiskFlagRow, listAtRiskFlags } from "@/server/actions/at-risk";
 import { listCloPloMaps } from "@/server/actions/plan";
 import { generateCloSummary } from "@/server/actions/rollup";
+
+interface SectionCardStatus {
+	hasRun: boolean;
+	atRiskStudents: number;
+	atRiskFlags: number;
+}
+
+function formatSemesterLabel(semester: string): string {
+	const clean = semester.trim();
+	if (clean === "1") return "1st Sem";
+	if (clean === "2") return "2nd Sem";
+	if (clean === "3" || clean.toLowerCase().includes("sum")) return "Summer";
+	return clean;
+}
+
+function sectionYearHint(sectionCode: string): string {
+	const trimmed = sectionCode.trim();
+	if (!trimmed) return "Section —";
+	return /^y\d/i.test(trimmed) ? trimmed : `Section ${trimmed}`;
+}
 
 const COURSE_EVIDENCE_GROUPS: EvidenceGroupDef[] = [
 	{
@@ -150,7 +191,22 @@ export function CourseAttainmentKiosk() {
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
 	const selectedSection = useAtomValue(selectedClassSectionAtom);
 	const ingestStatus = useAtomValue(ingestStatusAtom);
+	const sectionAtUpload = useAtomValue(sectionAtUploadAtom);
 	const user = useAtomValue(userAtom);
+	const setSectionContext = useSetAtom(setClassSectionContextAtom);
+	const resetIngest = useSetAtom(resetIngestAtom);
+
+	const [isMounted, setIsMounted] = useState(false);
+	useEffect(() => {
+		setIsMounted(true);
+	}, []);
+
+	const [sections, setSections] = useState<ClassSection[]>([]);
+	const [loadingSections, setLoadingSections] = useState(false);
+	const [sectionStatuses, setSectionStatuses] = useState<
+		Record<string, SectionCardStatus>
+	>({});
+	const [addSectionOpen, setAddSectionOpen] = useState(false);
 
 	const [activeStepId, setActiveStepId] = useState("verify-clos");
 	const [step1Tab, setStep1Tab] = useState<"clos" | "map">("clos");
@@ -169,6 +225,7 @@ export function CourseAttainmentKiosk() {
 	const [atRiskFlags, setAtRiskFlags] = useState<AtRiskFlagRow[]>([]);
 	const [exportingPdf, setExportingPdf] = useState(false);
 
+	const hasSection = isMounted && Boolean(classSectionId.trim());
 	const contextKey = `${programId}|${termId}|${classSectionId}`;
 	const visitedSteps = useVisitedSteps(activeStepId, contextKey);
 
@@ -176,6 +233,125 @@ export function CourseAttainmentKiosk() {
 		setStep1VisitedMap(new Set(["clos"]));
 		setStep3VisitedMap(new Set(["summary"]));
 	}, [contextKey]);
+
+	const loadSectionCards = useCallback(async () => {
+		setLoadingSections(true);
+		try {
+			let loadedSections: ClassSection[] = [];
+			if (isDevMode) {
+				loadedSections = SAMPLE_CLASS_SECTIONS;
+			} else {
+				const res = await listClassSections();
+				if (res.ok && res.data.length > 0) {
+					loadedSections = res.data;
+				} else {
+					loadedSections = await api
+						.get<ClassSection[]>("/academic/class-sections")
+						.catch(() => []);
+				}
+			}
+			setSections(loadedSections);
+
+			if (loadedSections.length === 0) {
+				setSectionStatuses({});
+				return;
+			}
+
+			const [flagsRes, historyRes] = await Promise.all([
+				listAtRiskFlags().catch(() => null),
+				isDevMode
+					? Promise.resolve<UploadHistoryRecord[]>([])
+					: api.get<UploadHistoryRecord[]>("/ingest/history").catch(() => []),
+			]);
+
+			const completedFromHistory = new Set(
+				(historyRes ?? [])
+					.filter((h) => h.status === "completed" && h.computationRunId)
+					.map((h) => h.classSectionId),
+			);
+
+			const flagsBySection = new Map<
+				string,
+				{ flags: number; students: Set<string> }
+			>();
+			if (flagsRes?.ok) {
+				for (const flag of flagsRes.data) {
+					const sid = flag.cloAttainment?.classSectionId;
+					if (!sid) continue;
+					const entry = flagsBySection.get(sid) ?? {
+						flags: 0,
+						students: new Set<string>(),
+					};
+					entry.flags += 1;
+					entry.students.add(flag.studentId);
+					flagsBySection.set(sid, entry);
+				}
+			}
+
+			// Verify rollup presence for sections without an explicit completed upload row
+			const unverifiedSections = isDevMode
+				? []
+				: loadedSections.filter(
+						(s) => !completedFromHistory.has(s.id) && !flagsBySection.has(s.id),
+					);
+			const rollupChecks = await Promise.all(
+				unverifiedSections.slice(0, 20).map(async (s) => {
+					const runCheck = await api
+						.get<{ rows?: unknown[] }>("/rollup/clo-attainment", {
+							query: { classSectionId: s.id },
+						})
+						.catch(() => null);
+					return [
+						s.id,
+						Boolean(runCheck?.rows && runCheck.rows.length > 0),
+					] as const;
+				}),
+			);
+			const rollupReadySet = new Set(
+				rollupChecks.filter(([, ok]) => ok).map(([id]) => id),
+			);
+
+			const nextStatuses: Record<string, SectionCardStatus> = {};
+			for (const s of loadedSections) {
+				const flagEntry = flagsBySection.get(s.id);
+				const atRiskCount = flagEntry?.flags ?? 0;
+				const hasRun =
+					completedFromHistory.has(s.id) ||
+					rollupReadySet.has(s.id) ||
+					atRiskCount > 0;
+				nextStatuses[s.id] = {
+					hasRun,
+					atRiskFlags: atRiskCount,
+					atRiskStudents: flagEntry?.students.size ?? 0,
+				};
+			}
+			setSectionStatuses(nextStatuses);
+		} finally {
+			setLoadingSections(false);
+		}
+	}, []);
+
+	useEffect(() => {
+		if (!isMounted || hasSection) return;
+		void loadSectionCards();
+	}, [isMounted, hasSection, loadSectionCards]);
+
+	const handleSelectSection = useCallback(
+		(section: ClassSection) => {
+			if (sectionAtUpload && sectionAtUpload !== section.id) {
+				resetIngest();
+			}
+			setSectionContext(section);
+			setActiveStepId("verify-clos");
+			setStep1Tab("clos");
+		},
+		[resetIngest, sectionAtUpload, setSectionContext],
+	);
+
+	const handleSwitchClass = useCallback(() => {
+		setSectionContext(null);
+		setActiveStepId("verify-clos");
+	}, [setSectionContext]);
 
 	const cacheKey = `${classSectionId.trim()}|${selectedSection?.course.id ?? ""}|${
 		selectedSection?.course.programId || programId.trim()
@@ -339,43 +515,43 @@ export function CourseAttainmentKiosk() {
 	const uniqueAtRiskStudents = new Set(atRiskFlags.map((f) => f.studentId))
 		.size;
 	const totalAtRiskFlags = atRiskFlags.length;
-	const hasSection = Boolean(classSectionId.trim());
+	const canAddSection =
+		canAccess(user?.role, "manageClassSections") &&
+		(user?.role === "system_admin" || !!user?.programId);
 
 	const steps: KioskStepDef[] = [
 		{
 			id: "verify-clos",
-			title: "Verify CLOs & PLO Map",
-			subtitle: "Confirm course outcomes & connections",
+			title: "Verify CLOs & Map",
+			subtitle: "Confirm course outcomes & CLO–PLO connections",
 			status:
 				hasSection && (cloCount ?? 0) > 0 && (mapCount ?? 0) > 0
 					? "completed"
 					: "ready",
 			statusLabel: hasSection
 				? `${cloCount ?? 0} CLOs · ${mapCount ?? 0} maps`
-				: "Select section",
+				: "Select class",
 		},
 		{
 			id: "upload-record",
-			title: "Upload Class Record",
-			subtitle: "Download class record template or upload scores",
+			title: "Download & Upload Record",
+			subtitle: "Download F01 template, upload workbook & save",
 			status: hasComputationRun ? "completed" : "ready",
-			statusLabel: hasComputationRun ? "Uploaded" : "Ready",
+			statusLabel: hasComputationRun ? "Saved" : "Ready",
 		},
 		{
 			id: "section-car",
-			title: "Section Attainment & CAR",
+			title: "Attainment & CAR",
 			subtitle: "CLO Attainment Summary & Course Report",
 			status: !hasSection
 				? "locked"
 				: hasComputationRun
 					? "completed"
 					: "locked",
-			statusLabel: hasComputationRun
-				? "Unlocked"
-				: "Upload a class record in Step 2 to unlock",
+			statusLabel: hasComputationRun ? "Unlocked" : "Needs Upload",
 			lockReason: !hasSection
-				? "Select a class section in Academic Context above, then upload a class record in Step 2."
-				: "This section does not have a saved computation run yet. Upload and save a class record in Step 2 to unlock Section Attainment Summary and Course Assessment Report.",
+				? "Select a class section first, then upload and save your class record in Step 2."
+				: "Upload and save a class record workbook in Step 2 to unlock Section Attainment Summary and Course Assessment Report.",
 			unlockStepId: "upload-record",
 		},
 		{
@@ -388,9 +564,9 @@ export function CourseAttainmentKiosk() {
 					? "attention"
 					: "completed",
 			statusLabel: !hasComputationRun
-				? "Upload in Step 2 first"
+				? "Needs Upload"
 				: totalAtRiskFlags > 0
-					? `${uniqueAtRiskStudents} students / ${totalAtRiskFlags} CLO flags`
+					? `${uniqueAtRiskStudents} students · ${totalAtRiskFlags} flags`
 					: "All clear",
 			lockReason:
 				"Upload and save a class record in Step 2 first so at-risk student flags can be computed.",
@@ -398,29 +574,224 @@ export function CourseAttainmentKiosk() {
 		},
 	];
 
-	return (
-		<KioskShell
-			title="Course Attainment & Reporting"
-			description="Follow steps 1 to 4 for your active class section: verify outcomes, upload your class record, file section attainment and Course Assessment Report, and document at-risk interventions."
-			steps={steps}
-			activeStepId={activeStepId}
-			onStepChange={setActiveStepId}
-			headerAction={
+	const entryGate = (
+		<div className="space-y-4">
+			<div className="bg-card space-y-5 rounded-xl border p-6 shadow-xs">
+				<div className="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
+					<div className="min-w-0 flex-1 space-y-1">
+						<h3 className="text-foreground text-lg font-semibold">
+							Select a Class Section
+						</h3>
+						<p className="text-muted-foreground text-sm">
+							Choose one of your assigned classes below to begin verifying CLOs,
+							uploading scores, and filing your Course Assessment Report.
+						</p>
+					</div>
+					{canAddSection ? (
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => setAddSectionOpen(true)}
+						>
+							<PlusIcon className="mr-1.5 size-4" />
+							Add Class Section
+						</Button>
+					) : null}
+				</div>
+
+				{!isMounted || loadingSections ? (
+					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+						{[1, 2, 3].map((slot) => (
+							<div
+								key={slot}
+								className="bg-muted/40 border-border h-36 animate-pulse rounded-xl border"
+							/>
+						))}
+					</div>
+				) : sections.length === 0 ? (
+					<div className="border-border bg-muted/20 flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-12 text-center">
+						<BookOpenIcon className="text-muted-foreground size-8" />
+						<div className="space-y-1">
+							<p className="text-foreground text-sm font-semibold">
+								No Assigned Class Sections Found
+							</p>
+							<p className="text-muted-foreground text-xs">
+								Create a class section to initialize your Course Outcomes and
+								class record template.
+							</p>
+						</div>
+						{canAddSection ? (
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								onClick={() => setAddSectionOpen(true)}
+							>
+								<PlusIcon className="mr-1.5 size-3.5" />
+								Add Class Section
+							</Button>
+						) : null}
+					</div>
+				) : (
+					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+						{sections.map((section) => {
+							const cardStatus = sectionStatuses[section.id];
+							const flags = cardStatus?.atRiskFlags ?? 0;
+							const ready = cardStatus?.hasRun ?? false;
+
+							const badgeLabel =
+								flags > 0
+									? "At-Risk Action Needed"
+									: ready
+										? "Attainment Ready"
+										: "Needs Upload";
+							const badgeClasses =
+								flags > 0
+									? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+									: ready
+										? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+										: "border-blue-200 bg-blue-50/80 text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200";
+
+							return (
+								<button
+									key={section.id}
+									type="button"
+									onClick={() => handleSelectSection(section)}
+									className="bg-background hover:border-primary/50 hover:bg-card group flex h-full flex-col justify-between gap-4 rounded-xl border p-4 text-left shadow-xs transition-all hover:shadow-md"
+								>
+									<div className="space-y-2.5">
+										<div className="flex flex-wrap items-center justify-between gap-2">
+											<span className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-950 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-100">
+												{section.course.code}
+											</span>
+											<span
+												className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${badgeClasses}`}
+											>
+												{badgeLabel}
+											</span>
+										</div>
+										<p className="text-foreground line-clamp-2 text-sm font-semibold">
+											{section.course.title}
+										</p>
+										<p className="text-muted-foreground text-xs">
+											{sectionYearHint(section.sectionCode)} ·{" "}
+											{section.term.schoolYear}{" "}
+											{formatSemesterLabel(section.term.semester)}
+										</p>
+									</div>
+
+									<div className="flex items-center justify-between border-t pt-2.5 text-xs">
+										<span className="text-muted-foreground">
+											{flags > 0
+												? `${cardStatus.atRiskStudents} flagged student${cardStatus.atRiskStudents === 1 ? "" : "s"}`
+												: ready
+													? "CAR & CLO ready"
+													: "Pending workbook"}
+										</span>
+										<span className="text-primary inline-flex items-center gap-1 font-semibold group-hover:underline">
+											Open
+											<ArrowRightIcon className="size-3.5" />
+										</span>
+									</div>
+								</button>
+							);
+						})}
+					</div>
+				)}
+			</div>
+
+			<AddClassSectionDialog
+				open={addSectionOpen}
+				onOpenChange={setAddSectionOpen}
+				onCreated={(created) => {
+					setSections((prev) => [
+						created,
+						...prev.filter((item) => item.id !== created.id),
+					]);
+					handleSelectSection(created);
+				}}
+			/>
+		</div>
+	);
+
+	const activeClassStrip = selectedSection ? (
+		<div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 shadow-xs">
+			<div className="flex flex-wrap items-center gap-2.5">
+				<span className="bg-primary text-primary-foreground rounded-md px-2.5 py-1 text-xs font-semibold">
+					{selectedSection.course.code}
+				</span>
+				<div>
+					<p className="text-foreground text-sm font-semibold">
+						{selectedSection.course.title}
+					</p>
+					<p className="text-muted-foreground text-xs">
+						{sectionYearHint(selectedSection.sectionCode)} ·{" "}
+						{selectedSection.term.schoolYear}{" "}
+						{formatSemesterLabel(selectedSection.term.semester)}
+						{selectedSection.faculty?.name
+							? ` · ${selectedSection.faculty.name}`
+							: ""}
+					</p>
+				</div>
+				{totalAtRiskFlags > 0 ? (
+					<span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+						At-Risk Action Needed ({uniqueAtRiskStudents})
+					</span>
+				) : hasComputationRun ? (
+					<span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+						Attainment Ready
+					</span>
+				) : (
+					<span className="rounded-full border border-blue-200 bg-blue-50/80 px-2.5 py-0.5 text-xs font-medium text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200">
+						Needs Upload
+					</span>
+				)}
+			</div>
+
+			<div className="flex items-center gap-2">
 				<Button
 					type="button"
-					variant="outline"
+					variant="ghost"
+					size="sm"
 					disabled={checking}
 					onClick={() => void checkPrerequisites(true)}
 				>
 					<RefreshCwIcon
 						className={`mr-1.5 size-3.5 ${checking ? "animate-spin" : ""}`}
 					/>
-					Refresh Status
+					Refresh
 				</Button>
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					onClick={handleSwitchClass}
+				>
+					<ArrowLeftIcon className="mr-1.5 size-3.5" />
+					Switch Class
+				</Button>
+			</div>
+		</div>
+	) : null;
+
+	return (
+		<KioskShell
+			title="Course Attainment & Reporting"
+			description={
+				hasSection
+					? "Work through each step below for your selected class section."
+					: "Select one of your assigned classes below to launch its 4-step OBE workflow."
 			}
-			evidenceTitle="Specialized Course Evidence"
-			evidenceDescription="Optional mid-cycle, perception, peer observation, OJT, portfolio, and capstone compliance forms."
-			evidenceGroups={COURSE_EVIDENCE_GROUPS}
+			steps={steps}
+			activeStepId={activeStepId}
+			onStepChange={setActiveStepId}
+			contextHeader={hasSection ? activeClassStrip : entryGate}
+			hideProgressTrack={!hasSection}
+			hideFooterNav
+			evidenceCompact
+			evidenceTitle="Need to file Mid-Cycle, Perception Survey, OJT, or Capstone forms?"
+			evidenceDescription="Optional mid-cycle, perception survey, peer observation, OJT, portfolio, and capstone compliance forms."
+			evidenceGroups={hasSection ? COURSE_EVIDENCE_GROUPS : undefined}
 			programId={programId}
 			termId={termId}
 		>
@@ -428,43 +799,58 @@ export function CourseAttainmentKiosk() {
 				active={activeStepId === "verify-clos"}
 				visited={visitedSteps.has("verify-clos")}
 			>
-				<div className="bg-card space-y-5 rounded-xl border p-5 shadow-xs">
-					<div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-						<div className="space-y-1">
-							<h3 className="text-base font-semibold">
-								Step 1 — Verify Course CLOs &amp; CLO–PLO Connections
-							</h3>
-							<p className="text-muted-foreground text-xs">
-								Ensure your course CLOs have clear statements and PLO mappings
-								before generating or uploading the class record workbook.
-							</p>
+				<div className="bg-card overflow-hidden rounded-xl border shadow-xs">
+					<div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-200 bg-blue-50/70 px-5 py-4 text-blue-950 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-100">
+						<div className="flex items-start gap-3">
+							<span className="bg-primary text-primary-foreground mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+								1
+							</span>
+							<div className="space-y-0.5">
+								<h3 className="text-base font-semibold">
+									Verify CLOs &amp; Map
+								</h3>
+								<p className="text-xs text-blue-900/80 dark:text-blue-200/80">
+									Confirm Course Learning Outcomes and CLO–PLO connections
+									before downloading or uploading your class record.
+								</p>
+							</div>
 						</div>
+
 						<div className="flex flex-wrap items-center gap-2">
-							<Button
-								type="button"
-								size="sm"
-								variant={step1Tab === "clos" ? "default" : "outline"}
-								onClick={() => {
-									setStep1Tab("clos");
-									setStep1VisitedMap((prev) => new Set([...prev, "clos"]));
-								}}
-							>
-								Course CLOs{cloCount !== null ? ` (${cloCount})` : ""}
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								variant={step1Tab === "map" ? "default" : "outline"}
-								onClick={() => {
-									setStep1Tab("map");
-									setStep1VisitedMap((prev) => new Set([...prev, "map"]));
-								}}
-							>
-								CLO–PLO Connections{mapCount !== null ? ` (${mapCount})` : ""}
-							</Button>
+							<div className="bg-card/90 inline-flex items-center rounded-lg border p-0.5">
+								<button
+									type="button"
+									onClick={() => {
+										setStep1Tab("clos");
+										setStep1VisitedMap((prev) => new Set([...prev, "clos"]));
+									}}
+									className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+										step1Tab === "clos"
+											? "bg-blue-50 text-blue-950 shadow-xs dark:bg-blue-900/50 dark:text-blue-100"
+											: "text-muted-foreground hover:text-foreground"
+									}`}
+								>
+									Course CLOs{cloCount !== null ? ` (${cloCount})` : ""}
+								</button>
+								<button
+									type="button"
+									onClick={() => {
+										setStep1Tab("map");
+										setStep1VisitedMap((prev) => new Set([...prev, "map"]));
+									}}
+									className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+										step1Tab === "map"
+											? "bg-blue-50 text-blue-950 shadow-xs dark:bg-blue-900/50 dark:text-blue-100"
+											: "text-muted-foreground hover:text-foreground"
+									}`}
+								>
+									CLO–PLO Connections
+									{mapCount !== null ? ` (${mapCount})` : ""}
+								</button>
+							</div>
 							<Link
 								href="/clo-management"
-								className={buttonVariants({ size: "sm", variant: "ghost" })}
+								className={buttonVariants({ size: "sm", variant: "outline" })}
 							>
 								Full Page
 								<ExternalLinkIcon className="ml-1.5 size-3.5" />
@@ -472,24 +858,36 @@ export function CourseAttainmentKiosk() {
 						</div>
 					</div>
 
-					<Fragment key={contextKey}>
-						<StepPanel
-							active={step1Tab === "clos"}
-							visited={step1VisitedMap.has("clos")}
-						>
-							<CloManagementPanel />
-						</StepPanel>
-						<StepPanel
-							active={step1Tab === "map"}
-							visited={step1VisitedMap.has("map")}
-						>
-							{programId.trim() && termId.trim() ? (
-								<CloPloMapPanel programId={programId} termId={termId} />
-							) : (
-								<ContextRequired scope="program-term" />
-							)}
-						</StepPanel>
-					</Fragment>
+					<div className="space-y-5 p-5">
+						<Fragment key={contextKey}>
+							<StepPanel
+								active={step1Tab === "clos"}
+								visited={step1VisitedMap.has("clos")}
+							>
+								<CloManagementPanel />
+							</StepPanel>
+							<StepPanel
+								active={step1Tab === "map"}
+								visited={step1VisitedMap.has("map")}
+							>
+								{programId.trim() && termId.trim() ? (
+									<CloPloMapPanel programId={programId} termId={termId} />
+								) : (
+									<ContextRequired scope="program-term" />
+								)}
+							</StepPanel>
+						</Fragment>
+
+						<div className="flex justify-end border-t pt-4">
+							<Button
+								type="button"
+								onClick={() => setActiveStepId("upload-record")}
+							>
+								Continue to Download &amp; Upload Record
+								<ChevronRightIcon className="ml-1.5 size-4" />
+							</Button>
+						</div>
+					</div>
 				</div>
 			</StepPanel>
 
@@ -497,8 +895,58 @@ export function CourseAttainmentKiosk() {
 				active={activeStepId === "upload-record"}
 				visited={visitedSteps.has("upload-record")}
 			>
-				<div className="space-y-3">
-					<ClassRecordUpload initialStep={1} />
+				<div className="space-y-4">
+					<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 px-5 py-4 text-blue-950 shadow-xs dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-100">
+						<div className="flex items-start gap-3">
+							<span className="bg-primary text-primary-foreground mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+								2
+							</span>
+							<div className="space-y-0.5">
+								<h3 className="text-base font-semibold">
+									Download &amp; Upload Record
+								</h3>
+								<p className="text-xs text-blue-900/80 dark:text-blue-200/80">
+									Follow the 3-step checklist below to download the F01 template
+									(if needed), upload your workbook, and save attainment
+									metrics.
+								</p>
+							</div>
+						</div>
+						{hasComputationRun ? (
+							<span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+								Computation Run Saved
+							</span>
+						) : null}
+					</div>
+
+					<ClassRecordUpload
+						initialStep={2}
+						onContinueToCar={() => {
+							void checkPrerequisites(true);
+							setActiveStepId("section-car");
+						}}
+					/>
+
+					<div className="flex items-center justify-between pt-1">
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => setActiveStepId("verify-clos")}
+						>
+							<ChevronLeftIcon className="mr-1.5 size-4" />
+							Previous: Verify CLOs &amp; Map
+						</Button>
+						{hasComputationRun ? (
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setActiveStepId("section-car")}
+							>
+								Next: Attainment &amp; CAR
+								<ChevronRightIcon className="ml-1.5 size-4" />
+							</Button>
+						) : null}
+					</div>
 				</div>
 			</StepPanel>
 
@@ -507,45 +955,61 @@ export function CourseAttainmentKiosk() {
 					active={activeStepId === "section-car"}
 					visited={visitedSteps.has("section-car")}
 				>
-					<div className="bg-card space-y-5 rounded-xl border p-5 shadow-xs">
-						<div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-							<div className="space-y-1">
-								<div className="flex flex-wrap items-center gap-2">
-									<h3 className="text-base font-semibold">
-										Step 3 — Section Attainment &amp; Course Assessment Report
-									</h3>
-									<Badge variant="success-light" size="sm">
-										Computation Run Active
-									</Badge>
+					<div className="bg-card overflow-hidden rounded-xl border shadow-xs">
+						<div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-200 bg-blue-50/70 px-5 py-4 text-blue-950 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-100">
+							<div className="flex items-start gap-3">
+								<span className="bg-primary text-primary-foreground mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+									3
+								</span>
+								<div className="space-y-0.5">
+									<div className="flex flex-wrap items-center gap-2">
+										<h3 className="text-base font-semibold">
+											Attainment &amp; CAR
+										</h3>
+										<Badge variant="success-light" size="sm">
+											Computation Run Active
+										</Badge>
+									</div>
+									<p className="text-xs text-blue-900/80 dark:text-blue-200/80">
+										Review computed per-CLO attainment, export your 1-page
+										mini-report PDF, and submit your Course Assessment Report.
+									</p>
 								</div>
-								<p className="text-muted-foreground text-xs">
-									Review computed per-CLO attainment, export the 1-page
-									mini-report PDF, and submit your Course Assessment Report.
-								</p>
 							</div>
+
 							<div className="flex flex-wrap items-center gap-2">
-								<Button
-									type="button"
-									size="sm"
-									variant={step3Tab === "summary" ? "default" : "outline"}
-									onClick={() => {
-										setStep3Tab("summary");
-										setStep3VisitedMap((prev) => new Set([...prev, "summary"]));
-									}}
-								>
-									CLO Attainment Summary
-								</Button>
-								<Button
-									type="button"
-									size="sm"
-									variant={step3Tab === "car" ? "default" : "outline"}
-									onClick={() => {
-										setStep3Tab("car");
-										setStep3VisitedMap((prev) => new Set([...prev, "car"]));
-									}}
-								>
-									Course Assessment Report
-								</Button>
+								<div className="bg-card/90 inline-flex items-center rounded-lg border p-0.5">
+									<button
+										type="button"
+										onClick={() => {
+											setStep3Tab("summary");
+											setStep3VisitedMap(
+												(prev) => new Set([...prev, "summary"]),
+											);
+										}}
+										className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+											step3Tab === "summary"
+												? "bg-blue-50 text-blue-950 shadow-xs dark:bg-blue-900/50 dark:text-blue-100"
+												: "text-muted-foreground hover:text-foreground"
+										}`}
+									>
+										CLO Attainment Summary
+									</button>
+									<button
+										type="button"
+										onClick={() => {
+											setStep3Tab("car");
+											setStep3VisitedMap((prev) => new Set([...prev, "car"]));
+										}}
+										className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+											step3Tab === "car"
+												? "bg-blue-50 text-blue-950 shadow-xs dark:bg-blue-900/50 dark:text-blue-100"
+												: "text-muted-foreground hover:text-foreground"
+										}`}
+									>
+										Course Assessment Report
+									</button>
+								</div>
 								<Button
 									type="button"
 									size="sm"
@@ -559,20 +1023,41 @@ export function CourseAttainmentKiosk() {
 							</div>
 						</div>
 
-						<Fragment key={contextKey}>
-							<StepPanel
-								active={step3Tab === "summary"}
-								visited={step3VisitedMap.has("summary")}
-							>
-								<CloSummaryForm />
-							</StepPanel>
-							<StepPanel
-								active={step3Tab === "car"}
-								visited={step3VisitedMap.has("car")}
-							>
-								<CarForm />
-							</StepPanel>
-						</Fragment>
+						<div className="space-y-5 p-5">
+							<Fragment key={contextKey}>
+								<StepPanel
+									active={step3Tab === "summary"}
+									visited={step3VisitedMap.has("summary")}
+								>
+									<CloSummaryForm />
+								</StepPanel>
+								<StepPanel
+									active={step3Tab === "car"}
+									visited={step3VisitedMap.has("car")}
+								>
+									<CarForm />
+								</StepPanel>
+							</Fragment>
+
+							<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => setActiveStepId("upload-record")}
+								>
+									<ChevronLeftIcon className="mr-1.5 size-4" />
+									Previous: Download &amp; Upload Record
+								</Button>
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => setActiveStepId("at-risk")}
+								>
+									Next: At-Risk Remediation
+									<ChevronRightIcon className="ml-1.5 size-4" />
+								</Button>
+							</div>
+						</div>
 					</div>
 				</StepPanel>
 			) : null}
@@ -582,30 +1067,35 @@ export function CourseAttainmentKiosk() {
 					active={activeStepId === "at-risk"}
 					visited={visitedSteps.has("at-risk")}
 				>
-					<div className="bg-card space-y-5 rounded-xl border p-5 shadow-xs">
-						<div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-							<div className="space-y-1">
-								<div className="flex flex-wrap items-center gap-2">
-									<h3 className="text-base font-semibold">
-										Step 4 — At-Risk Student Remediation
-									</h3>
-									{totalAtRiskFlags > 0 ? (
-										<Badge variant="warning-light" size="sm">
-											{uniqueAtRiskStudents}{" "}
-											{uniqueAtRiskStudents === 1 ? "student" : "students"} /{" "}
-											{totalAtRiskFlags} CLO{" "}
-											{totalAtRiskFlags === 1 ? "flag" : "flags"}
-										</Badge>
-									) : (
-										<Badge variant="success-light" size="sm">
-											No active at-risk flags
-										</Badge>
-									)}
+					<div className="bg-card overflow-hidden rounded-xl border shadow-xs">
+						<div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-200 bg-blue-50/70 px-5 py-4 text-blue-950 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-100">
+							<div className="flex items-start gap-3">
+								<span className="bg-primary text-primary-foreground mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+									4
+								</span>
+								<div className="space-y-0.5">
+									<div className="flex flex-wrap items-center gap-2">
+										<h3 className="text-base font-semibold">
+											At-Risk Remediation
+										</h3>
+										{totalAtRiskFlags > 0 ? (
+											<Badge variant="warning-light" size="sm">
+												{uniqueAtRiskStudents}{" "}
+												{uniqueAtRiskStudents === 1 ? "student" : "students"} ·{" "}
+												{totalAtRiskFlags} CLO{" "}
+												{totalAtRiskFlags === 1 ? "flag" : "flags"}
+											</Badge>
+										) : (
+											<Badge variant="success-light" size="sm">
+												No active at-risk flags
+											</Badge>
+										)}
+									</div>
+									<p className="text-xs text-blue-900/80 dark:text-blue-200/80">
+										Select affected students and document the academic
+										intervention. Flags clear once approved.
+									</p>
 								</div>
-								<p className="text-muted-foreground text-xs">
-									Select affected students and record the academic intervention.
-									Flags clear once the submission completes approval.
-								</p>
 							</div>
 							<Link
 								href="/forms/cqi/action-taken"
@@ -616,9 +1106,22 @@ export function CourseAttainmentKiosk() {
 							</Link>
 						</div>
 
-						<Fragment key={contextKey}>
-							<ActionTakenForm />
-						</Fragment>
+						<div className="space-y-5 p-5">
+							<Fragment key={contextKey}>
+								<ActionTakenForm />
+							</Fragment>
+
+							<div className="flex justify-start border-t pt-4">
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => setActiveStepId("section-car")}
+								>
+									<ChevronLeftIcon className="mr-1.5 size-4" />
+									Previous: Attainment &amp; CAR
+								</Button>
+							</div>
+						</div>
 					</div>
 				</StepPanel>
 			) : null}

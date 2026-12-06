@@ -2,6 +2,7 @@
 
 import { useAtomValue, useSetAtom } from "jotai";
 import {
+	ArrowLeftIcon,
 	ArrowRightIcon,
 	CheckCircle2Icon,
 	ClockIcon,
@@ -386,6 +387,7 @@ export function ProgramCqiKiosk() {
 			activeStepId={activeStepId}
 			onStepChange={setActiveStepId}
 			hideSectionSelector
+			hideFooterNav
 			headerAction={
 				<Button
 					type="button"
@@ -489,7 +491,15 @@ export function ProgramCqiKiosk() {
 							<CohortTrackingForm />
 						</Fragment>
 
-						<div className="flex justify-end border-t pt-4">
+						<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setActiveStepId("plo-summary")}
+							>
+								<ArrowLeftIcon className="mr-1.5 size-4" />
+								Previous: Program PLO Summary
+							</Button>
 							<Button
 								type="button"
 								onClick={() => setActiveStepId("gap-analysis")}
@@ -522,7 +532,15 @@ export function ProgramCqiKiosk() {
 							<PloGapAnalysisForm />
 						</Fragment>
 
-						<div className="flex justify-end border-t pt-4">
+						<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setActiveStepId("cohort-tracking")}
+							>
+								<ArrowLeftIcon className="mr-1.5 size-4" />
+								Previous: Year-Level Cohort Tracking
+							</Button>
 							<Button type="button" onClick={() => setActiveStepId("cqi-plan")}>
 								Continue to CQI Action Plan &amp; AI
 								<ArrowRightIcon className="ml-1.5 size-4" />
@@ -559,7 +577,15 @@ export function ProgramCqiKiosk() {
 							</div>
 						</Fragment>
 
-						<div className="flex justify-end border-t pt-4">
+						<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setActiveStepId("gap-analysis")}
+							>
+								<ArrowLeftIcon className="mr-1.5 size-4" />
+								Previous: PLO Gap Analysis
+							</Button>
 							<Button
 								type="button"
 								onClick={() => setActiveStepId("ctl-review")}
@@ -593,7 +619,15 @@ export function ProgramCqiKiosk() {
 							<CtlForm />
 						</Fragment>
 
-						<div className="flex justify-end border-t pt-4">
+						<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setActiveStepId("cqi-plan")}
+							>
+								<ArrowLeftIcon className="mr-1.5 size-4" />
+								Previous: CQI Action Plan &amp; AI
+							</Button>
 							<Button type="button" onClick={() => setActiveStepId("apar")}>
 								Continue to Annual Program Report
 								<ArrowRightIcon className="ml-1.5 size-4" />
@@ -659,6 +693,17 @@ export function ProgramCqiKiosk() {
 					<Fragment key={contextKey}>
 						<AparForm hideWizardStepper />
 					</Fragment>
+
+					<div className="flex justify-start border-t pt-4">
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => setActiveStepId("ctl-review")}
+						>
+							<ArrowLeftIcon className="mr-1.5 size-4" />
+							Previous: Closing-the-Loop Review
+						</Button>
+					</div>
 				</div>
 			</StepPanel>
 		</KioskShell>

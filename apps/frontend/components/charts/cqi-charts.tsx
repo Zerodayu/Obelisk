@@ -102,7 +102,6 @@ export function GapAnalysisBars({ data: override }: { data?: PloGapDatum[] }) {
 			config={gapConfig}
 			xDataKey="ploCode"
 			className="h-full w-full"
-			stackType="stacked"
 		>
 			<EChartsBarChart.Grid />
 			<EChartsBarChart.XAxis dataKey="ploCode" />
@@ -160,7 +159,6 @@ export function CqiActionsBars({
 			config={actionConfig}
 			xDataKey="rootCause"
 			className="h-full w-full"
-			stackType="stacked"
 		>
 			<EChartsBarChart.Grid />
 			<EChartsBarChart.XAxis dataKey="rootCause" />
@@ -173,14 +171,7 @@ export function CqiActionsBars({
 	);
 }
 
-/** Donut of Closing-the-Loop statuses (computed server-side). */
-export function LoopStatusDonut({
-	data: override,
-}: {
-	data?: LoopStatusDatum[];
-}) {
-	const atomData = useAtomValue(loopStatusesDataAtom);
-	const data = override ?? atomData;
+function LoopStatusDonutChart({ data }: { data: LoopStatusDatum[] }) {
 	const rows = data.map((l) => ({ status: l.status, count: l.count }));
 	return (
 		<PieDonutLayout
@@ -191,4 +182,19 @@ export function LoopStatusDonut({
 			caption="Total forms"
 		/>
 	);
+}
+
+function LoopStatusDonutFromAtom() {
+	const atomData = useAtomValue(loopStatusesDataAtom);
+	return <LoopStatusDonutChart data={atomData} />;
+}
+
+/** Donut of Closing-the-Loop statuses (computed server-side). */
+export function LoopStatusDonut({
+	data: override,
+}: {
+	data?: LoopStatusDatum[];
+}) {
+	if (override) return <LoopStatusDonutChart data={override} />;
+	return <LoopStatusDonutFromAtom />;
 }

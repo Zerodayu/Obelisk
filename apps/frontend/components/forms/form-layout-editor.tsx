@@ -13,8 +13,9 @@ import {
 	PlusIcon,
 	Trash2Icon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 
+import { InsideKioskContext } from "@/components/kiosk/kiosk-context";
 import { Badge } from "@/components/reui/badge";
 import { humanizeKey } from "@/components/submissions/submission-value";
 import { Button } from "@/components/ui/button";
@@ -283,7 +284,19 @@ function SignatureEditor({
 		<div className="grid gap-3 sm:grid-cols-2">
 			{signatures.map((slot) => {
 				// NOTE: combined roles get grouped, labeled options in one dropdown.
-				const choices = roleUserOptionsFor(slot.role, roleOptions);
+				const rawChoices = roleUserOptionsFor(slot.role, roleOptions);
+				const choices =
+					slot.role.toLowerCase().includes("qa director") &&
+					roleOptions.aqau.length > 0 &&
+					!rawChoices.some((c) => c.group === "AQAU")
+						? [
+								...roleOptions.aqau.map((option) => ({
+									...option,
+									group: "AQAU",
+								})),
+								...rawChoices,
+							]
+						: rawChoices;
 				const nameValue = slot.nameKey
 					? readSignatureName(getPath(data, slot.nameKey))
 					: "";
@@ -403,8 +416,7 @@ function SignatureEditor({
 									</p>
 								) : (
 									<p className="text-muted-foreground">
-										Awaiting {sigStatus.expectedRole} review &amp; digital
-										sign-off
+										{`Awaiting ${sigStatus.expectedRole} review & digital sign-off`}
 									</p>
 								)}
 							</div>
@@ -1248,10 +1260,11 @@ export function FormLayoutEditor({
 			: []),
 	];
 
+	const inKiosk = useContext(InsideKioskContext);
 	const totalSteps = wizardSteps.length;
 	const clampedStep = Math.min(activeStep, Math.max(0, totalSteps - 1));
 	const currentStep = wizardSteps[clampedStep];
-	const useWizard = !hideWizardStepper && totalSteps > 1;
+	const useWizard = !hideWizardStepper && !inKiosk && totalSteps > 1;
 
 	const focusErrorPath = (targetPath: string) => {
 		if (useWizard && targetPath && targetPath !== "__form__") {
@@ -1354,10 +1367,7 @@ export function FormLayoutEditor({
 	};
 
 	return (
-		<section
-			className="bg-card space-y-6 p-6 shadow-xs"
-			ref={rootRef}
-		>
+		<section className="bg-card space-y-6 p-6 shadow-xs" ref={rootRef}>
 			{layout.purpose ? (
 				<p className="text-muted-foreground text-sm">{layout.purpose}</p>
 			) : null}

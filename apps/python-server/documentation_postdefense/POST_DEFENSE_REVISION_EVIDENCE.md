@@ -726,3 +726,40 @@ Building on Step 4's guided workflows, the role dashboards and multi-step flows 
 ## 3. Stakeholder & Critique-Resilient QA Verification Handoff (`QA-01`–`QA-05`)
 
 Added five behavioral, critique-resilient acceptance scenarios (**QA-01** through **QA-05**) to [`system-docs/post_defense_website_frontend_backend_checklist.md`](../../../system-docs/post_defense_website_frontend_backend_checklist.md) for teammate handoff (`Kim Ian A. Alconera`) and panel critique defense covering: `CLO6+` / extra exam flexibility (`QA-01`), `PLO99` rejection & cross-term `ComputationRun` F01 isolation (`QA-02`), red field validation & digital signature auditability (`QA-03`), `APAR` `Cohort Tracking` gate & `PLO3` weighted hand-check (`QA-04`), and `Dean` / `AQAU` / `VPAA` exception screening with VPAA-only AI generation (`QA-05`), alongside production-build verification (`bun run build && bun run start -p 3010`).
+
+---
+
+# Post-Defense Revision Evidence — Step 7: Playwright Visual QA, Progressive UX Polish & Rollup `500` Hardening (2026-12-06)
+
+## 1. Visual & Progressive UX Refinements (`apps/frontend`)
+
+1. **Unified Kiosk Progress Rail & Single Primary CTA (`kiosk-shell.tsx`, `kiosk-context.ts`, `form-layout-editor.tsx`, `course-attainment-kiosk.tsx`, `program-setup-kiosk.tsx`, `program-cqi-kiosk.tsx`):**
+   - Wrapped [`KioskShell`](../../frontend/components/kiosk/kiosk-shell.tsx) step pills (`flex-wrap`) so 4–6-step flows (`Program Outcomes & Setup`, `Program PLO & CQI Cycle`, `College Validation & Escalation`) never clip horizontally on `1440x900` viewports.
+   - Added [`InsideKioskContext`](../../frontend/components/kiosk/kiosk-context.ts) so embedded [`FormLayoutEditor`](../../frontend/components/forms/form-layout-editor.tsx) instances automatically suppress nested wizard steppers inside any Kiosk, and added `hideFooterNav` + `Previous` outline buttons in [`ProgramSetupKiosk`](../../frontend/components/kiosk/program-setup-kiosk.tsx) and [`ProgramCqiKiosk`](../../frontend/components/kiosk/program-cqi-kiosk.tsx) so each active step displays a single primary Navy CTA (`#1e3a8a`).
+   - Gated [`ProgramSetupKiosk`](../../frontend/components/kiosk/program-setup-kiosk.tsx) steps 2–4 behind `hasProgramTerm` so unselected context never shows false green completion pills, and aligned the `+ Add Class Section` button in [`CourseAttainmentKiosk`](../../frontend/components/kiosk/course-attainment-kiosk.tsx) (`min-w-0 flex-1`).
+2. **Hydration Safety, 0–100% Grouped Attainment Charts & Executive Oversight Clarity (`program-select.tsx`, `term-select.tsx`, `attainment-charts.tsx`, `cqi-charts.tsx`, `cqi-institutional-report.tsx`, `institutional-review-form.tsx`, `digital-signature.ts`):**
+   - Added client-mount hydration guards in [`ProgramSelect`](../../frontend/components/ui/program-select.tsx) and [`TermSelect`](../../frontend/components/ui/term-select.tsx) (plus `"Sem "` deduplication in `formatTermOption`) to eliminate SSR/CSR `<SelectHiddenSelect>` option hydration mismatches.
+   - Removed unintended `stackType="stacked"` from [`CloAttainmentBars`](../../frontend/components/charts/attainment-charts.tsx), [`PloAttainmentBars`](../../frontend/components/charts/attainment-charts.tsx), [`GapAnalysisBars`](../../frontend/components/charts/cqi-charts.tsx), and [`CqiActionsBars`](../../frontend/components/charts/cqi-charts.tsx) so Direct/Indirect/Composite, Attained/Target, and Planned/Completed series render as side-by-side grouped bars on a clean `0–100%` scale.
+   - Updated [`CqiInstitutionalReportView`](../../frontend/components/reports/cqi-institutional-report.tsx) (`bg-slate-50/80` canvas, wider Academic Term filter column `lg:grid-cols-9`, deduplicated `BSIT` program label, concise `Intervention completion` KPI card) and [`InstitutionalReviewForm`](../../frontend/components/forms/institutional-review-form.tsx) (inline `TermSelect` when no term is selected, fallback program labels, `validateFormLayout` + `parseBackendValidationError` field-level validation highlights, and refined `qaDirector` / `School President` sign-off text in [`digital-signature.ts`](../../frontend/lib/forms/digital-signature.ts)).
+
+---
+
+## 2. Dashboard `/rollup/plo-attainment-summary/:id` `500` Fix (`apps/backend` + `apps/frontend`)
+
+1. **Backend Resilient Read Fallback ([`PloSummaryService.generateFromSubmission`](../../backend/src/v1/rollup/service.ts)):**
+   - When `this.generate(...)` cannot reach `python-server` (`ECONNREFUSED`) or no class-record snapshots exist yet, `generateFromSubmission` now falls back cleanly to snapshotted `formData.computed.plos`, persisted `PloAttainment` rows in Prisma, or a clean empty `200 OK` `PloSummaryPayload` (`plos: []`, `summary.averagePct: null`) instead of throwing an unhandled `500`.
+2. **Frontend Context Guard ([`ExecutiveKpiStrip`](../../frontend/components/dashboard/executive-kpi-strip.tsx) & [`executive-kpis.ts`](../../frontend/lib/dashboard/executive-kpis.ts)):**
+   - Isolated `override`-driven executive views (`CqiInstitutionalReportView`, `InstitutionalReviewForm`) from live global atom subscriptions, and guarded `LiveExecutiveKpiStrip` so it only subscribes to `ploAttainmentsStateAtom` when both `programId` and `termId` are selected, degrading gracefully to `"No summary generated yet"` otherwise.
+
+---
+
+## 3. Playwright Visual QA & Automated Verification Results (2026-12-06)
+
+| Check | Scope & Target | Result |
+|---|---|---|
+| `apps/frontend`: `bun test` | All 18 frontend unit test files | **53 passed, 0 failed** (exceeding `36/36` baseline; 225 assertions) |
+| `apps/backend`: `bun run test:unit` | All 34 backend unit test files | **308 passed, 0 failed** (`305/305` baseline + 3 sync/pull additions; 7,258 assertions) |
+| `apps/frontend` & `apps/backend`: `oxlint` / `oxfmt` | All modified/added frontend & backend files | **0 errors, 0 warnings** |
+| `apps/frontend`: `bun run build` (`next build`) | Full Next.js 16 production bundle | **Compiled cleanly (54/54 routes)**; `next start -p 3010` booted in `232ms` *(note: better-auth `trustedOrigins` enforces `FRONTEND_URL` / `:3000`)* |
+| Playwright Headless Chromium (`node -e`, `1440x900`) | All 5 seeded roles (`faculty1`, `program_chair`, `dean`, `aqau`, `vpaa`) across `/dashboard`, `/workflow/*`, `/reports/cqi-institutional`, `/forms/periodic/institutional-review`, plus direct `GET /api/v1/rollup/plo-attainment-summary/:id` | **0 hydration errors, 0 HTTP 500 errors, 0 console errors**; `200 OK` on `plo-attainment-summary/:id`, grouped 0–100% charts, unclipped step rails, and clean `before-*.png` / `after-*.png` verification in `/tmp/obelisk-qa/` |
+

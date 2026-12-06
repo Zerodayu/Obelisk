@@ -100,7 +100,7 @@ export function computeExecutiveStripFromAtoms(input: {
 		subtitle:
 			ploAttainments.length > 0
 				? `${metPloCount} / ${ploAttainments.length} meeting ≥70% floor`
-				: "No PLO rollups computed yet",
+				: "No summary generated yet",
 		tone: meanPlo === null ? "default" : meanPlo >= 70 ? "ok" : "danger",
 	};
 

@@ -94,15 +94,7 @@ const cohortConfig = {
 	Y4: { label: "Year 4", colors: { light: ["var(--success)"] } },
 } satisfies LineConfig;
 
-/** Composite mean attainment per CLO (%) against the 70% threshold. */
-export function CloAttainmentBars({
-	data: override,
-}: {
-	data?: CloAttainmentDatum[];
-}) {
-	const state = useAtomValue(cloAttainmentsStateAtom);
-	if (state.status === "loading") return <ChartLoadingState />;
-	const data = override ?? state.data;
+function CloAttainmentBarsChart({ data }: { data: CloAttainmentDatum[] }) {
 	if (data.length === 0) return <ChartEmptyState />;
 
 	const hasDirect = data.some((c) => c.directScorePct != null);
@@ -121,7 +113,6 @@ export function CloAttainmentBars({
 				config={attainmentConfig}
 				xDataKey="cloCode"
 				className="h-full w-full"
-				stackType="stacked"
 				referenceLine={{ value: 70, label: "70% Floor", color: "#DC2626" }}
 			>
 				<EChartsBarChart.Grid />
@@ -175,14 +166,23 @@ export function CloAttainmentBars({
 	);
 }
 
-/** Grouped bars of PLO attainment vs the configured target (≥70% floor). */
-export function PloAttainmentBars({
+function CloAttainmentBarsFromAtom() {
+	const state = useAtomValue(cloAttainmentsStateAtom);
+	if (state.status === "loading") return <ChartLoadingState />;
+	return <CloAttainmentBarsChart data={state.data} />;
+}
+
+/** Composite mean attainment per CLO (%) against the 70% threshold. */
+export function CloAttainmentBars({
 	data: override,
 }: {
-	data?: PloAttainmentDatum[];
+	data?: CloAttainmentDatum[];
 }) {
-	const atomData = useAtomValue(ploAttainmentsDataAtom);
-	const data = override ?? atomData;
+	if (override) return <CloAttainmentBarsChart data={override} />;
+	return <CloAttainmentBarsFromAtom />;
+}
+
+function PloAttainmentBarsChart({ data }: { data: PloAttainmentDatum[] }) {
 	const rows = data.map((p) => ({
 		ploCode: p.ploCode,
 		attained: p.attainedPct,
@@ -196,7 +196,6 @@ export function PloAttainmentBars({
 			config={ploConfig}
 			xDataKey="ploCode"
 			className="h-full w-full"
-			stackType="stacked"
 		>
 			<EChartsBarChart.Grid />
 			<EChartsBarChart.XAxis dataKey="ploCode" />
@@ -204,12 +203,29 @@ export function PloAttainmentBars({
 				tickFormatter={(value) => `${Number(value).toFixed(0)}%`}
 				label="Attainment"
 			/>
-			<EChartsBarChart.Tooltip />
+			<EChartsBarChart.Tooltip
+				valueFormatter={(value) => `${value.toFixed(1)}%`}
+			/>
 			<EChartsBarChart.Legend />
 			<EChartsBarChart.Bar dataKey="attained" />
 			<EChartsBarChart.Bar dataKey="target" />
 		</EChartsBarChart>
 	);
+}
+
+function PloAttainmentBarsFromAtom() {
+	const atomData = useAtomValue(ploAttainmentsDataAtom);
+	return <PloAttainmentBarsChart data={atomData} />;
+}
+
+/** Grouped bars of PLO attainment vs the configured target (≥70% floor). */
+export function PloAttainmentBars({
+	data: override,
+}: {
+	data?: PloAttainmentDatum[];
+}) {
+	if (override) return <PloAttainmentBarsChart data={override} />;
+	return <PloAttainmentBarsFromAtom />;
 }
 
 /** Bars of PEO attainment per PEO (biennial). Targetless — see the atom. */
@@ -346,10 +362,7 @@ export function CohortTrendLines({
 	);
 }
 
-/** Distribution of student-CLO records across the 4-tier rubric bands. */
-export function ScoreBandBars({ data: override }: { data?: ScoreBandDatum[] }) {
-	const atomData = useAtomValue(scoreBandsDataAtom);
-	const data = override ?? atomData;
+function ScoreBandBarsChart({ data }: { data: ScoreBandDatum[] }) {
 	const rows = data.map((b) => ({ band: b.band, count: b.studentCount }));
 	if (rows.length === 0) return <ChartEmptyState />;
 	return (
@@ -369,6 +382,17 @@ export function ScoreBandBars({ data: override }: { data?: ScoreBandDatum[] }) {
 			<EChartsBarChart.Bar dataKey="count" variant="expandable" />
 		</EChartsBarChart>
 	);
+}
+
+function ScoreBandBarsFromAtom() {
+	const atomData = useAtomValue(scoreBandsDataAtom);
+	return <ScoreBandBarsChart data={atomData} />;
+}
+
+/** Distribution of student-CLO records across the 4-tier rubric bands. */
+export function ScoreBandBars({ data: override }: { data?: ScoreBandDatum[] }) {
+	if (override) return <ScoreBandBarsChart data={override} />;
+	return <ScoreBandBarsFromAtom />;
 }
 
 export const ATTAINMENT_FLOOR_NOTE = FLOOR_NOTE;

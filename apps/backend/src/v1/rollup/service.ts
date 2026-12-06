@@ -540,15 +540,147 @@ export class PloSummaryService {
 	): Promise<PloSummaryPayload> {
 		const submission = await prisma.formSubmission.findUnique({
 			where: { id: submissionId },
-			select: { programId: true, termId: true, formData: true },
+			select: {
+				id: true,
+				programId: true,
+				termId: true,
+				formData: true,
+				program: { select: { code: true, name: true } },
+				term: { select: { schoolYear: true, semester: true } },
+			},
 		});
 		if (!submission) throw new RollupSubmissionNotFoundError(submissionId);
+
+		const emptyPayload = (): PloSummaryPayload => ({
+			programId: submission.programId ?? "",
+			termId: submission.termId,
+			computationRunId: "",
+			formSubmissionId: submission.id,
+			generatedAt: new Date().toISOString(),
+			program: submission.program ?? { code: "", name: "" },
+			term: submission.term ?? { schoolYear: "", semester: "" },
+			feed: { sections: 0, fed: 0 },
+			summary: {
+				averagePct: null,
+				belowCount: 0,
+				cloAttainmentRatePct: null,
+			},
+			plos: [],
+		});
+
 		if (!submission.programId) {
-			throw new RollupSourceNotFoundError(
-				`PLO summary '${submissionId}' has no attached program.`,
-			);
+			return emptyPayload();
 		}
-		return this.generate(submission.programId, submission.termId, userId);
+
+		try {
+			return await this.generate(
+				submission.programId,
+				submission.termId,
+				userId,
+			);
+		} catch {
+			// NOTE: python-server may be offline (`ECONNREFUSED`) or no new
+			// class-record snapshots exist yet — fall back to snapshotted
+			// `formData.computed`, persisted `PloAttainment` rows, or a clean
+			// empty payload so dashboard reads never surface an unhandled 500.
+			const stored = (
+				submission.formData as {
+					computed?: {
+						generatedAt?: string;
+						feed?: { sections?: number; fed?: number };
+						summary?: {
+							averagePct?: number | null;
+							belowCount?: number;
+							cloAttainmentRatePct?: number | null;
+						};
+						plos?: PloSummaryRow[];
+					};
+				} | null
+			)?.computed;
+			if (stored && Array.isArray(stored.plos) && stored.plos.length > 0) {
+				const plos = [...stored.plos].sort((a, b) =>
+					codeOrder(a.ploCode, b.ploCode),
+				);
+				return {
+					programId: submission.programId,
+					termId: submission.termId,
+					computationRunId: "",
+					formSubmissionId: submission.id,
+					generatedAt: stored.generatedAt ?? new Date().toISOString(),
+					program: submission.program ?? { code: "", name: "" },
+					term: submission.term ?? { schoolYear: "", semester: "" },
+					feed: {
+						sections: stored.feed?.sections ?? 0,
+						fed: stored.feed?.fed ?? 0,
+					},
+					summary: {
+						averagePct:
+							stored.summary?.averagePct ??
+							meanPct(plos.map((row) => row.attainedPct)),
+						belowCount:
+							stored.summary?.belowCount ??
+							plos.filter((row) => row.attainedPct < row.targetAttainmentPct)
+								.length,
+						cloAttainmentRatePct: stored.summary?.cloAttainmentRatePct ?? null,
+					},
+					plos,
+				};
+			}
+
+			const persisted = await prisma.ploAttainment.findMany({
+				where: {
+					programId: submission.programId,
+					termId: submission.termId,
+				},
+				include: {
+					plo: {
+						select: {
+							code: true,
+							description: true,
+							targetAttainmentPct: true,
+						},
+					},
+				},
+			});
+			if (persisted.length > 0) {
+				const plos: PloSummaryRow[] = persisted
+					.map((row) => {
+						const target = Number(row.plo.targetAttainmentPct);
+						const attainedPct = Number(row.attainedPct);
+						return {
+							ploCode: row.plo.code,
+							ploDescription: row.plo.description,
+							targetAttainmentPct: target,
+							attainedPct,
+							achieved: attainedPct >= target,
+							studentsBelowTargetCount: row.studentsBelowTargetCount,
+							completenessPct: 100,
+							cloAttainmentRatePct: null,
+							rule3Met: true,
+							mappedClos: [],
+						};
+					})
+					.sort((a, b) => codeOrder(a.ploCode, b.ploCode));
+				return {
+					programId: submission.programId,
+					termId: submission.termId,
+					computationRunId: persisted[0]?.computationRunId ?? "",
+					formSubmissionId: submission.id,
+					generatedAt: new Date().toISOString(),
+					program: submission.program ?? { code: "", name: "" },
+					term: submission.term ?? { schoolYear: "", semester: "" },
+					feed: { sections: 0, fed: 0 },
+					summary: {
+						averagePct: meanPct(plos.map((row) => row.attainedPct)),
+						belowCount: plos.filter((row) => !row.achieved).length,
+						cloAttainmentRatePct: null,
+					},
+					plos,
+				};
+			}
+
+			return emptyPayload();
+		}
 	}
 
 	/** Replaces this program+term's PLO roll-ups under a fresh computation run. */

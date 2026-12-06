@@ -635,7 +635,7 @@ export function CqiInstitutionalReportView() {
 	});
 
 	return (
-		<div className="bg-background min-h-full space-y-6 p-6">
+		<div className="dark:bg-background min-h-full space-y-6 bg-slate-50/80 p-6">
 			<Frame>
 				<FrameHeader>
 					<div className="space-y-4">
@@ -673,8 +673,8 @@ export function CqiInstitutionalReportView() {
 							</div>
 						</div>
 
-						<div className="border-border bg-background grid gap-3 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-4">
-							<div className="space-y-1">
+						<div className="border-border bg-background grid gap-3 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-9">
+							<div className="min-w-0 space-y-1 lg:col-span-3">
 								<span className="text-muted-foreground block text-xs font-medium">
 									Academic Term
 								</span>
@@ -685,7 +685,7 @@ export function CqiInstitutionalReportView() {
 									placeholder="Select term"
 								/>
 							</div>
-							<div className="space-y-1">
+							<div className="min-w-0 space-y-1 lg:col-span-2">
 								<span className="text-muted-foreground block text-xs font-medium">
 									Program
 								</span>
@@ -702,7 +702,7 @@ export function CqiInstitutionalReportView() {
 									placeholder="All programs"
 								/>
 							</div>
-							<div className="space-y-1">
+							<div className="min-w-0 space-y-1 lg:col-span-2">
 								<span className="text-muted-foreground block text-xs font-medium">
 									Subject / Course
 								</span>
@@ -728,7 +728,7 @@ export function CqiInstitutionalReportView() {
 									</SelectContent>
 								</Select>
 							</div>
-							<div className="space-y-1">
+							<div className="min-w-0 space-y-1 lg:col-span-2">
 								<span className="text-muted-foreground block text-xs font-medium">
 									Instructor
 								</span>
@@ -904,9 +904,12 @@ export function CqiInstitutionalReportView() {
 																	<span className="font-semibold">
 																		{row.programCode}
 																	</span>
-																	<span className="text-muted-foreground ml-1.5 text-xs">
-																		{row.programName}
-																	</span>
+																	{row.programName &&
+																	row.programName !== row.programCode ? (
+																		<span className="text-muted-foreground ml-1.5 text-xs">
+																			{row.programName}
+																		</span>
+																	) : null}
 																</td>
 																<td className="px-3 py-2 text-right whitespace-nowrap">
 																	<span className="mr-2 font-medium tabular-nums">
@@ -1795,15 +1798,34 @@ export function CqiInstitutionalReportView() {
 									</FrameHeader>
 									<FramePanel className="space-y-4">
 										<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-											<Metric
-												label="Intervention completion"
-												value={
-													report.nextCycle.interventionCompletion.ratePct ===
+											<div className="min-w-0">
+												<p className="text-muted-foreground text-xs font-medium">
+													Intervention completion
+												</p>
+												<p className="mt-1 text-lg font-semibold tabular-nums">
+													{report.nextCycle.interventionCompletion.ratePct ===
 													null
 														? "—"
-														: `${pct(report.nextCycle.interventionCompletion.ratePct)} · ${report.nextCycle.interventionCompletion.completedEquivalent} of ${report.nextCycle.interventionCompletion.tracked} tracked interventions (${report.nextCycle.interventionCompletion.implemented} implemented, ${report.nextCycle.interventionCompletion.partial} partial at half credit, ${report.nextCycle.interventionCompletion.notImplemented} not implemented, ${report.nextCycle.interventionCompletion.notRecorded} not recorded)`
-												}
-											/>
+														: `${pct(report.nextCycle.interventionCompletion.ratePct)} · ${report.nextCycle.interventionCompletion.completedEquivalent} of ${report.nextCycle.interventionCompletion.tracked}`}
+												</p>
+												{report.nextCycle.interventionCompletion.ratePct !==
+												null ? (
+													<p className="text-muted-foreground mt-0.5 text-xs">
+														{
+															report.nextCycle.interventionCompletion
+																.implemented
+														}{" "}
+														implemented ·{" "}
+														{report.nextCycle.interventionCompletion.partial}{" "}
+														partial ·{" "}
+														{
+															report.nextCycle.interventionCompletion
+																.notImplemented
+														}{" "}
+														not implemented
+													</p>
+												) : null}
+											</div>
 											<Metric
 												label="Open loops"
 												value={String(

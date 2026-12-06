@@ -3,6 +3,7 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { useAtomValue } from "jotai";
 import {
+	ArrowLeftIcon,
 	ArrowRightIcon,
 	ChevronDownIcon,
 	ExternalLinkIcon,
@@ -39,11 +40,12 @@ export function ProgramSetupKiosk() {
 	const hasProgramTerm = Boolean(programId.trim() && termId.trim());
 
 	const hasApprovedOrFiled = (code: string) =>
+		hasProgramTerm &&
 		submissions.some(
 			(s) =>
 				s.formType?.code === code &&
-				(!programId || s.programId === programId) &&
-				(!termId || s.termId === termId) &&
+				s.programId === programId &&
+				s.termId === termId &&
 				(s.status === "approved" || s.status === "submitted"),
 		);
 
@@ -60,30 +62,52 @@ export function ProgramSetupKiosk() {
 			id: "curriculum-map",
 			title: "Curriculum Map & Alignment",
 			subtitle: "CLO–PLO connections & matrices",
-			status: hasApprovedOrFiled("curriculum_map") ? "completed" : "ready",
-			statusLabel: hasApprovedOrFiled("curriculum_map")
-				? "Submitted / Approved"
-				: "Map CLOs to PLOs",
+			status: !hasProgramTerm
+				? "locked"
+				: hasApprovedOrFiled("curriculum_map")
+					? "completed"
+					: "ready",
+			statusLabel: !hasProgramTerm
+				? "Pick program & term"
+				: hasApprovedOrFiled("curriculum_map")
+					? "Submitted / Approved"
+					: "Map CLOs to PLOs",
+			lockReason:
+				"Select a Program and Academic Term above to edit curriculum mappings.",
 		},
 		{
 			id: "targets-rubrics",
 			title: "Target Setting (≥70%) & Rubrics",
 			subtitle: "Annual targets & rubric standards",
-			status: hasApprovedOrFiled("target_setting_matrix")
-				? "completed"
-				: "ready",
-			statusLabel: hasApprovedOrFiled("target_setting_matrix")
-				? "Targets set"
-				: "Set targets",
+			status: !hasProgramTerm
+				? "locked"
+				: hasApprovedOrFiled("target_setting_matrix")
+					? "completed"
+					: "ready",
+			statusLabel: !hasProgramTerm
+				? "Pick program & term"
+				: hasApprovedOrFiled("target_setting_matrix")
+					? "Targets set"
+					: "Set targets",
+			lockReason:
+				"Select a Program and Academic Term above to configure targets and rubrics.",
 		},
 		{
 			id: "calendar",
 			title: "Assessment Calendar",
 			subtitle: "Schedule assessment milestones",
-			status: hasApprovedOrFiled("assessment_calendar") ? "completed" : "ready",
-			statusLabel: hasApprovedOrFiled("assessment_calendar")
-				? "Scheduled"
-				: "Plan schedule",
+			status: !hasProgramTerm
+				? "locked"
+				: hasApprovedOrFiled("assessment_calendar")
+					? "completed"
+					: "ready",
+			statusLabel: !hasProgramTerm
+				? "Pick program & term"
+				: hasApprovedOrFiled("assessment_calendar")
+					? "Scheduled"
+					: "Plan schedule",
+			lockReason:
+				"Select a Program and Academic Term above to plan the assessment calendar.",
 		},
 	];
 
@@ -95,6 +119,7 @@ export function ProgramSetupKiosk() {
 			activeStepId={activeStepId}
 			onStepChange={setActiveStepId}
 			hideSectionSelector
+			hideFooterNav
 		>
 			<StepPanel
 				active={activeStepId === "outcomes"}
@@ -214,7 +239,15 @@ export function ProgramSetupKiosk() {
 							</Collapsible.Panel>
 						</Collapsible.Root>
 
-						<div className="flex justify-end border-t pt-4">
+						<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setActiveStepId("outcomes")}
+							>
+								<ArrowLeftIcon className="mr-1.5 size-4" />
+								Previous: Program Outcomes (PLOs)
+							</Button>
 							<Button
 								type="button"
 								onClick={() => setActiveStepId("targets-rubrics")}
@@ -265,7 +298,15 @@ export function ProgramSetupKiosk() {
 						<TargetSettingMatrixForm />
 					</Fragment>
 
-					<div className="flex justify-end border-t pt-4">
+					<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => setActiveStepId("curriculum-map")}
+						>
+							<ArrowLeftIcon className="mr-1.5 size-4" />
+							Previous: Curriculum Map &amp; Alignment
+						</Button>
 						<Button type="button" onClick={() => setActiveStepId("calendar")}>
 							Continue to Assessment Calendar
 							<ArrowRightIcon className="ml-1.5 size-4" />
@@ -293,6 +334,17 @@ export function ProgramSetupKiosk() {
 					<Fragment key={contextKey}>
 						<AssessmentCalendarForm />
 					</Fragment>
+
+					<div className="flex justify-start border-t pt-4">
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => setActiveStepId("targets-rubrics")}
+						>
+							<ArrowLeftIcon className="mr-1.5 size-4" />
+							Previous: Target Setting &amp; Rubrics
+						</Button>
+					</div>
 				</div>
 			</StepPanel>
 		</KioskShell>

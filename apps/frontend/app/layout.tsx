@@ -42,7 +42,7 @@ const THEME_INIT_SCRIPT = `(function () {
       } catch (e) {}
     }
     if (!stored) {
-      stored = "system";
+      stored = "light";
     }
     var root = document.documentElement;
     var resolved =
@@ -84,7 +84,7 @@ export default function RootLayout({
 				{/* biome-ignore lint/security/noDangerouslySetInnerHtml: static theme-init script, no user input */}
 				<script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
 			</head>
-			<Theme colorMode="system" storageKey={THEME_STORAGE_KEY}>
+			<Theme colorMode="light" storageKey={THEME_STORAGE_KEY}>
 				<StoreProvider>
 					<TooltipProvider>
 						<body className="flex min-h-full flex-col">

@@ -2,6 +2,7 @@
 
 import { createListCollection } from "@ark-ui/react";
 import { useAtomValue } from "jotai";
+import { useEffect, useState } from "react";
 import {
   Select,
   SelectContent,
@@ -26,20 +27,32 @@ export function ProgramSelect({
   className,
   placeholder = "Select program",
 }: ProgramSelectProps) {
-  const programs = useAtomValue(programsAtom);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
-  const hasMatch = Boolean(value && programs.some((p) => p.id === value));
+  const programs = useAtomValue(programsAtom);
+  const visiblePrograms = mounted ? programs : [];
+  const activeValue = mounted && value ? value : undefined;
+
+  const hasMatch = Boolean(
+    activeValue && visiblePrograms.some((p) => p.id === activeValue),
+  );
 
   const collection = createListCollection({
-    items: programs,
+    items: visiblePrograms,
     itemToValue: (item) => item.id,
-    itemToString: (item) => `${item.code} — ${item.name}`,
+    itemToString: (item) =>
+      item.name && item.name !== item.code
+        ? `${item.code} — ${item.name}`
+        : item.code,
   });
 
   return (
     <Select
-      key={hasMatch ? `matched-${value}` : "unmatched"}
-      value={value ? [value] : undefined}
+      key={hasMatch ? `matched-${activeValue}` : "unmatched"}
+      value={activeValue ? [activeValue] : undefined}
       onValueChange={(details) => onValueChange?.(details.value[0] ?? "")}
       disabled={disabled}
       collection={collection}
@@ -48,9 +61,9 @@ export function ProgramSelect({
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
-        {programs.map((p) => (
+        {visiblePrograms.map((p) => (
           <SelectItem key={p.id} item={p}>
-            {p.code} — {p.name}
+            {p.name && p.name !== p.code ? `${p.code} — ${p.name}` : p.code}
           </SelectItem>
         ))}
       </SelectContent>
