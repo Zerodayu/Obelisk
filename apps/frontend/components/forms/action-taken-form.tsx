@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ContextRequired } from "@/components/forms/context-required";
 import { GeneratingState } from "@/components/forms/generating";
 import { SubmissionStatusCard } from "@/components/forms/submission-status-card";
+import { Badge } from "@/components/reui/badge";
 import {
 	Frame,
 	FrameDescription,
@@ -15,11 +16,12 @@ import {
 } from "@/components/reui/frame";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { toast, toastError } from "@/components/ui/toast";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import { selectedClassSectionIdAtom } from "@/lib/store/atoms/academic";
+import { cn } from "@/lib/utils";
 import type { ActionTakenData, AtRiskFlagRow } from "@/server/actions/at-risk";
 import {
 	getActionTaken,
@@ -48,7 +50,7 @@ interface WatchlistEntry {
 	studentId: string;
 	name: string;
 	studentNumber: string;
-	cloCodes: string[];
+	clos: { code: string; scorePct: number | null }[];
 	reasons: string[];
 }
 
@@ -59,12 +61,17 @@ function groupFlags(rows: AtRiskFlagRow[]): WatchlistEntry[] {
 			studentId: row.studentId,
 			name: `${row.student.lastName}, ${row.student.firstName}`,
 			studentNumber: row.student.studentNumber,
-			cloCodes: [],
+			clos: [],
 			reasons: [],
 		};
 		const cloCode = row.cloAttainment?.clo.code;
-		if (cloCode && !entry.cloCodes.includes(cloCode)) {
-			entry.cloCodes.push(cloCode);
+		if (cloCode && !entry.clos.some((clo) => clo.code === cloCode)) {
+			const rawScore = row.cloAttainment?.compositeScorePct;
+			const score = rawScore == null ? null : Number(rawScore);
+			entry.clos.push({
+				code: cloCode,
+				scorePct: score !== null && Number.isFinite(score) ? score : null,
+			});
 		}
 		if (!entry.reasons.includes(row.reason)) entry.reasons.push(row.reason);
 		byStudent.set(row.studentId, entry);
@@ -227,33 +234,100 @@ export function ActionTakenForm() {
 							No at-risk students recorded for this section.
 						</p>
 					) : (
-						<ul className="divide-y">
-							{watchlist.map((entry) => (
-								<li
-									key={entry.studentId}
-									className="flex items-start gap-3 py-3"
-								>
-									<Checkbox
-										checked={selectedIds.includes(entry.studentId)}
-										onCheckedChange={() => toggleStudent(entry.studentId)}
-										disabled={!editable}
-										aria-label={`Select ${entry.name}`}
-										className="mt-1"
-									/>
-									<div className="min-w-0">
-										<p className="text-sm font-medium">
-											{entry.name}
-											<span className="text-muted-foreground ml-2 font-mono text-xs">
-												{entry.studentNumber}
-											</span>
-										</p>
-										<p className="text-muted-foreground text-xs">
-											{entry.cloCodes.join(", ")} — {entry.reasons.join("; ")}
-										</p>
+						<div className="space-y-3">
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<p className="text-muted-foreground text-xs">
+									<span className="text-foreground font-medium">
+										{selectedIds.length}
+									</span>{" "}
+									of {watchlist.length} selected
+								</p>
+								{editable ? (
+									<div className="flex items-center gap-1">
+										<Button
+											variant="ghost"
+											size="sm"
+											onClick={() =>
+												setSelectedIds(
+													watchlist.map((entry) => entry.studentId),
+												)
+											}
+										>
+											Select all
+										</Button>
+										<Button
+											variant="ghost"
+											size="sm"
+											disabled={selectedIds.length === 0}
+											onClick={() => setSelectedIds([])}
+										>
+											Clear
+										</Button>
 									</div>
-								</li>
-							))}
-						</ul>
+								) : null}
+							</div>
+							<ul className="space-y-2">
+								{watchlist.map((entry) => {
+									const selected = selectedIds.includes(entry.studentId);
+									return (
+										<li key={entry.studentId}>
+											{/* NOTE: row click is a convenience target; the Checkbox stays the accessible control. */}
+											<div
+												onClick={() => {
+													if (editable) toggleStudent(entry.studentId);
+												}}
+												className={cn(
+													"flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors",
+													selected
+														? "border-primary/50 bg-primary/5"
+														: "hover:bg-muted/40",
+													editable ? "cursor-pointer" : "opacity-70",
+												)}
+											>
+												<Checkbox
+													checked={selected}
+													onCheckedChange={() => toggleStudent(entry.studentId)}
+													disabled={!editable}
+													aria-label={`Select ${entry.name}`}
+													className="mt-0.5"
+													onClick={(event) => event.stopPropagation()}
+												/>
+												<div className="flex min-w-0 flex-1 flex-col gap-1">
+													<div className="flex flex-wrap items-center gap-2">
+														<span className="text-sm font-medium">
+															{entry.name}
+														</span>
+														<span className="text-muted-foreground font-mono text-xs">
+															{entry.studentNumber}
+														</span>
+													</div>
+													<div className="flex flex-wrap gap-1">
+														{entry.clos.map((clo) => (
+															<Badge
+																key={clo.code}
+																variant="warning-light"
+																size="sm"
+															>
+																{clo.code}
+																{clo.scorePct !== null
+																	? ` · ${clo.scorePct.toFixed(1)}%`
+																	: ""}
+															</Badge>
+														))}
+													</div>
+													{/* NOTE: the reason text only adds info when a flag has no score. */}
+													{entry.clos.some((clo) => clo.scorePct === null) ? (
+														<p className="text-muted-foreground text-xs">
+															{entry.reasons.join("; ")}
+														</p>
+													) : null}
+												</div>
+											</div>
+										</li>
+									);
+								})}
+							</ul>
+						</div>
 					)}
 				</FramePanel>
 			</Frame>
@@ -268,6 +342,10 @@ export function ActionTakenForm() {
 				<FramePanel>
 					<Field>
 						<FieldLabel>Intervention</FieldLabel>
+						<FieldDescription>
+							Applies to every selected student; the flags clear only after
+							final approval.
+						</FieldDescription>
 						<Textarea
 							value={actionTaken}
 							onChange={(e) => setActionTaken(e.target.value)}
@@ -282,7 +360,7 @@ export function ActionTakenForm() {
 							onClick={auto.retry}
 							disabled={loading || auto.busy}
 						>
-							Re-generate
+							Reload
 						</Button>
 						<Button onClick={handleSave} disabled={saving || !editable}>
 							{saving ? "Saving..." : "Save Changes"}
