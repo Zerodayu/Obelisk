@@ -332,10 +332,19 @@ export function CourseAttainmentKiosk() {
 				resetIngest();
 			}
 			setSectionContext(section);
-			setActiveStepId("upload-record");
+			// NOTE: land on the first step the section still needs — a saved upload
+			// skips straight to CLO verification (or remediation when flagged).
+			const cardStatus = sectionStatuses[section.id];
+			setActiveStepId(
+				!cardStatus?.hasRun
+					? "upload-record"
+					: cardStatus.atRiskFlags > 0
+						? "at-risk"
+						: "verify-clos",
+			);
 			setStep1Tab("clos");
 		},
-		[resetIngest, sectionAtUpload, setSectionContext],
+		[resetIngest, sectionAtUpload, sectionStatuses, setSectionContext],
 	);
 
 	const handleSwitchClass = useCallback(() => {
