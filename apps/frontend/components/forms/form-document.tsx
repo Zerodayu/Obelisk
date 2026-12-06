@@ -188,6 +188,23 @@ function FiledSubmission({
 	const layout = layoutForCode(submission.formType?.code ?? code);
 	const title = layout?.title ?? submission.formType?.name ?? fallbackTitle;
 
+	// NOTE: action_taken stores student UUIDs — show resolved names, never raw ids.
+	const filedData = { ...(submission.formData ?? {}) } as Record<
+		string,
+		unknown
+	>;
+	delete filedData.studentIds;
+	const coveredRaw = filedData.studentsCovered;
+	delete filedData.studentsCovered;
+	const coveredNames = Array.isArray(coveredRaw)
+		? (coveredRaw as { name: string; studentNumber: string }[]).map(
+				(s) => `${s.name} (${s.studentNumber})`,
+			)
+		: [];
+	const genericData = coveredNames.length
+		? { ...filedData, "Students covered": coveredNames }
+		: filedData;
+
 	return (
 		<div className="mx-auto w-full max-w-5xl space-y-6 px-6 py-6">
 			<h2 className="text-foreground text-2xl font-semibold tracking-tight">
@@ -208,8 +225,8 @@ function FiledSubmission({
 			) : (
 				<>
 					<FormLayoutView
-						data={submission.formData}
-						layout={genericFiledLayout(title, submission.formData)}
+						data={genericData}
+						layout={genericFiledLayout(title, genericData)}
 						strict
 					/>
 					<SubmissionRelatedData
