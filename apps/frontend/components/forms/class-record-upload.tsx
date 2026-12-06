@@ -1348,9 +1348,12 @@ export function ClassRecordUpload({
 												<p className="text-xs text-emerald-700 dark:text-emerald-300">
 													{persistenceSummary.studentsProcessed} students
 													processed · {persistenceSummary.cloAttainmentsCreated}{" "}
-													CLO records saved ·{" "}
-													{persistenceSummary.atRiskFlagsCreated} at-risk
-													students flagged
+													CLO attainment records saved ·{" "}
+													{persistenceSummary.atRiskFlagsCreated} at-risk CLO
+													flags
+													{persistenceSummary.atRiskStudentsCount != null
+														? ` (${persistenceSummary.atRiskStudentsCount} students)`
+														: ""}
 												</p>
 											) : (
 												<p className="text-xs text-emerald-700 dark:text-emerald-300">
@@ -1436,17 +1439,25 @@ export function ClassRecordUpload({
 									</div>
 
 									<dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-										<ReviewStat label="Students" value={preview.students} />
-										<ReviewStat label="CLO rows" value={preview.rows} />
+										<ReviewStat
+											label="Students"
+											value={preview.students}
+											hint="Distinct students in this workbook"
+										/>
+										<ReviewStat
+											label="CLO scores"
+											value={preview.rows}
+											hint="Student × CLO attainment rows parsed"
+										/>
 										<ReviewStat
 											label="At-Risk Students"
 											value={preview.atRiskStudentsCount ?? preview.atRisk}
-											hint={`${preview.atRiskFlagsCount ?? preview.atRisk} CLO flags`}
+											hint={`${preview.atRiskFlagsCount ?? preview.atRisk} CLO scores below target`}
 										/>
 										<ReviewStat
 											label="CLO Attainment Rate"
 											value={`${(preview.cloAttainmentRatePct ?? 0).toFixed(1)}%`}
-											hint="% of assessed students meeting CLO target (default ≥70%)"
+											hint="Average per-CLO share of students meeting the ≥70% target"
 										/>
 									</dl>
 
