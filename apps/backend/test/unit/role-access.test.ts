@@ -138,16 +138,15 @@ describe("feature role gates (lib/role-access)", () => {
 		for (const role of ["aqau", "vpaa", "system_admin"]) {
 			expect(() => assertCanReadAtRiskFlags(role)).not.toThrow();
 		}
-		// NOTE: faculty/chair keep the action-taken watchlist picker; dean and
-		// the onboarding role stay out of both the table and the drawer.
-		for (const role of ["faculty", "program_chair"]) {
+		// NOTE: faculty/chair keep the action-taken watchlist picker and the dean
+		// approves that form, so all three read the watchlist; the onboarding
+		// role stays out.
+		for (const role of ["faculty", "program_chair", "dean"]) {
 			expect(() => assertCanReadAtRiskFlags(role)).not.toThrow();
 		}
-		for (const role of ["dean", "user"]) {
-			expect(() => assertCanReadAtRiskFlags(role)).toThrow(
-				RoleAccessForbiddenError,
-			);
-		}
+		expect(() => assertCanReadAtRiskFlags("user")).toThrow(
+			RoleAccessForbiddenError,
+		);
 		expect(() => assertCanReadAtRiskFlags(undefined)).toThrow(
 			RoleAccessForbiddenError,
 		);

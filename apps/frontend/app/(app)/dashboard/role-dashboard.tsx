@@ -12,6 +12,7 @@ import {
 	DashboardShell,
 	type StatCard,
 } from "@/components/dashboard/role-dashboard-shell";
+import { SectionContextReset } from "@/components/dashboard/section-context-reset";
 import { navSectionsFor } from "@/config/navigation";
 import type { ApiUser } from "@/lib/api-client";
 import { roleLabel } from "@/lib/roles";
@@ -99,6 +100,12 @@ export function RoleDashboard({ user }: { user: ApiUser }) {
 	const config = ROLE_DASHBOARDS[user.role] ?? ROLE_DASHBOARDS.user;
 	const Scope = config.component;
 	const stats: StatCard[] = [];
+	// Mirrors the picker's visibility: chair/dean hide the section select and
+	// AQAU/VPAA get no picker at all.
+	const showsSectionPicker =
+		navSectionsFor(user.role).length > 0 &&
+		user.role !== "program_chair" &&
+		user.role !== "dean";
 
 	return (
 		<DashboardShell
@@ -107,6 +114,9 @@ export function RoleDashboard({ user }: { user: ApiUser }) {
 			description={config.description}
 			stats={stats}
 		>
+			{/* NOTE: without a visible section picker a persisted section would
+          silently scope the dashboard charts. */}
+			<SectionContextReset enabled={!showsSectionPicker} />
 			{/* One shared context picker for every form — preparer roles only
           (pure reviewers like VPAA/AQAU have no catalog to bind it to). */}
 			{navSectionsFor(user.role).length > 0 && (

@@ -37,7 +37,6 @@ import {
 	ScrollTextIcon,
 	StarIcon,
 	TargetIcon,
-	UsersIcon,
 	WalletIcon,
 } from "lucide-react";
 
@@ -46,6 +45,7 @@ import {
 	APPROVER_ROLES,
 	ARCHIVE_ROLES,
 	ARCHIVE_VIEW_ROLES,
+	CLASS_RECORD_SCREEN_ROLES,
 	CLO_MANAGEMENT_ROLES,
 	PLO_MANAGEMENT_ROLES,
 	featureRoles,
@@ -332,7 +332,8 @@ const TOOL_SECTIONS: NavSection[] = [
 				url: "/forms/clo-raw-data",
 				icon: ClipboardListIcon,
 				code: "clo_raw_data",
-				roles: ["faculty"] as const,
+				// Same gate as the screen (`CLASS_RECORD_SCREEN_ROLES`).
+				roles: CLASS_RECORD_SCREEN_ROLES,
 			},
 			{
 				title: "AI Proposal & Adopt",
@@ -526,8 +527,8 @@ export function workspaceNav(role: UserRole): NavItem[] {
 		});
 	if (hasAccess(role, ARCHIVE_VIEW_ROLES))
 		items.push({ title: "Archives", url: "/archives", icon: ArchiveIcon });
-	// NOTE: institution-wide CQI report — same readers as the AI insights drawer.
-	if (hasAccess(role, featureRoles("viewAiInsights")))
+	// NOTE: institution-wide CQI report — gate on the same feature as its page.
+	if (hasAccess(role, featureRoles("viewCqiInstitutionalReport")))
 		items.push({
 			title: "CQI Institutional Report",
 			url: "/reports/cqi-institutional",
@@ -538,11 +539,6 @@ export function workspaceNav(role: UserRole): NavItem[] {
 	items.push({ title: "Audit Logs", url: "/audit-logs", icon: ScrollTextIcon });
 	return items;
 }
-
-/** Institution-facing links (secondary group). */
-export const INSTITUTION_NAV: NavItem[] = [
-	{ title: "Faculty Directory", url: "/people", icon: UsersIcon },
-];
 
 /** Flatten every link (workspace + catalog children) for title lookup. */
 const ALL_LINKS: { title: string; url: string }[] = [
