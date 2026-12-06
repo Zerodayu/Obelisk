@@ -48,7 +48,6 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { toast, toastError } from "@/components/ui/toast";
-import { isDevMode } from "@/lib/dev-mode";
 import type { AcademicDepartment } from "@/lib/store/atoms/academic";
 import {
 	type AcademicProgram,
@@ -391,7 +390,7 @@ export function ProgramsDepartmentsPanel() {
 		]);
 		if (departmentResult.ok) {
 			setDepartments(departmentResult.data);
-		} else if (!isDevMode) {
+		} else {
 			toastError({
 				title: "Could not load departments",
 				description: departmentResult.error,
@@ -400,7 +399,7 @@ export function ProgramsDepartmentsPanel() {
 		}
 		if (programResult.ok) {
 			setPrograms(programResult.data);
-		} else if (!isDevMode) {
+		} else {
 			toastError({
 				title: "Could not load programs",
 				description: programResult.error,
@@ -442,13 +441,6 @@ export function ProgramsDepartmentsPanel() {
 			setDepartments((prev) => [...prev, result.data]);
 			toast.create({ title: "Department added", type: "success" });
 			setDepartmentOpen(false);
-		} else if (isDevMode) {
-			setDepartments((prev) => [
-				...prev,
-				{ id: `dept-${Date.now()}`, code, name },
-			]);
-			toast.create({ title: "Department added (dev)", type: "success" });
-			setDepartmentOpen(false);
 		} else {
 			toastError({
 				title: "Could not add department",
@@ -479,18 +471,6 @@ export function ProgramsDepartmentsPanel() {
 			// without a refresh (and can't be lost to a stale read).
 			setPrograms((prev) => [...prev, result.data]);
 			toast.create({ title: "Program added", type: "success" });
-			setProgramOpen(false);
-		} else if (isDevMode) {
-			setPrograms((prev) => [
-				...prev,
-				{
-					id: `prog-${Date.now()}`,
-					code,
-					name,
-					departmentId: programDepartmentId,
-				},
-			]);
-			toast.create({ title: "Program added (dev)", type: "success" });
 			setProgramOpen(false);
 		} else {
 			toastError({
@@ -531,9 +511,7 @@ export function ProgramsDepartmentsPanel() {
 						departmentId: editDepartmentId,
 					});
 
-		// NOTE: `isDevMode` mirrors the create handlers — in frontend-only dev
-		// there is no backend to write, so the local row is edited anyway.
-		if (!result.ok && !isDevMode) {
+		if (!result.ok) {
 			toastError({
 				title: "Could not save",
 				description: result.error,
@@ -569,7 +547,7 @@ export function ProgramsDepartmentsPanel() {
 			deleteTarget.kind === "department"
 				? await deleteDepartment(deleteTarget.id)
 				: await deleteProgram(deleteTarget.id);
-		if (!result.ok && !isDevMode) {
+		if (!result.ok) {
 			toastError({
 				title: "Could not delete",
 				description: result.error,

@@ -19,7 +19,6 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast, toastError } from "@/components/ui/toast";
-import { isDevMode } from "@/lib/dev-mode";
 import {
 	selectedClassSectionIdAtom,
 	selectedProgramIdAtom,
@@ -90,7 +89,7 @@ export function CloManagementPanel() {
 		]);
 		if (coursesRes.ok) {
 			setCourses(coursesRes.data);
-		} else if (!isDevMode) {
+		} else {
 			toastError({
 				title: "Failed to load courses",
 				description: coursesRes.error,
@@ -99,7 +98,7 @@ export function CloManagementPanel() {
 		}
 		if (closRes.ok) {
 			setClos(closRes.data);
-		} else if (!isDevMode) {
+		} else {
 			toastError({
 				title: "Failed to load CLOs",
 				description: closRes.error,

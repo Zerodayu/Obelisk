@@ -27,7 +27,6 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { toast, toastError } from "@/components/ui/toast";
-import { isDevMode } from "@/lib/dev-mode";
 import {
 	selectedClassSectionAtom,
 	selectedClassSectionIdAtom,
@@ -59,105 +58,6 @@ const weightItems: WeightOption[] = WEIGHT_OPTIONS.map((w) => ({
 	label: w.toFixed(1),
 }));
 
-// Sample data for dev mode
-const SAMPLE_CLOS: CloEntity[] = [
-	{
-		id: "clo-1",
-		code: "CLO1",
-		description: "Apply programming fundamentals",
-		courseId: "course-1",
-		courseCode: "CS101",
-		courseTitle: "Introduction to Programming",
-	},
-	{
-		id: "clo-2",
-		code: "CLO2",
-		description: "Design algorithms",
-		courseId: "course-1",
-		courseCode: "CS101",
-		courseTitle: "Introduction to Programming",
-	},
-	{
-		id: "clo-3",
-		code: "CLO1",
-		description: "Analyze data structures",
-		courseId: "course-2",
-		courseCode: "CS201",
-		courseTitle: "Data Structures",
-	},
-	{
-		id: "clo-4",
-		code: "CLO2",
-		description: "Implement tree algorithms",
-		courseId: "course-2",
-		courseCode: "CS201",
-		courseTitle: "Data Structures",
-	},
-	{
-		id: "clo-5",
-		code: "CLO1",
-		description: "Design database schemas",
-		courseId: "course-3",
-		courseCode: "CS301",
-		courseTitle: "Database Systems",
-	},
-];
-
-const SAMPLE_PLOS: PloEntity[] = [
-	{ id: "plo-1", code: "PLO1", description: "Apply knowledge of computing" },
-	{ id: "plo-2", code: "PLO2", description: "Solve complex problems" },
-	{ id: "plo-3", code: "PLO3", description: "Design systems" },
-	{ id: "plo-4", code: "PLO4", description: "Communicate effectively" },
-];
-
-const SAMPLE_MAPS: CloPloMapDto[] = [
-	{
-		id: "map-1",
-		cloId: "clo-1",
-		ploId: "plo-1",
-		weight: 1.0,
-		stage: "d",
-		clo: SAMPLE_CLOS[0],
-		plo: SAMPLE_PLOS[0],
-	},
-	{
-		id: "map-2",
-		cloId: "clo-2",
-		ploId: "plo-2",
-		weight: 0.8,
-		stage: "p",
-		clo: SAMPLE_CLOS[1],
-		plo: SAMPLE_PLOS[1],
-	},
-	{
-		id: "map-3",
-		cloId: "clo-3",
-		ploId: "plo-1",
-		weight: 0.9,
-		stage: "d",
-		clo: SAMPLE_CLOS[2],
-		plo: SAMPLE_PLOS[0],
-	},
-	{
-		id: "map-4",
-		cloId: "clo-4",
-		ploId: "plo-2",
-		weight: 0.7,
-		stage: "i",
-		clo: SAMPLE_CLOS[3],
-		plo: SAMPLE_PLOS[1],
-	},
-	{
-		id: "map-5",
-		cloId: "clo-5",
-		ploId: "plo-3",
-		weight: 1.0,
-		stage: "d",
-		clo: SAMPLE_CLOS[4],
-		plo: SAMPLE_PLOS[2],
-	},
-];
-
 interface CloPloMapPanelProps {
 	programId: string;
 	termId?: string;
@@ -169,7 +69,7 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 	const section = useAtomValue(selectedClassSectionAtom);
 	const sectionId = useAtomValue(selectedClassSectionIdAtom);
 	const selectedCourseId =
-		!isDevMode && sectionId && section && termId && section.term.id === termId
+		sectionId && section && termId && section.term.id === termId
 			? section.course.id
 			: undefined;
 	const [maps, setMaps] = useState<CloPloMapDto[]>([]);
@@ -189,22 +89,18 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 	const fetchData = useCallback(async () => {
 		setLoading(true);
 
-		// In dev mode, use sample data if API fails
 		const [mapsResult, entitiesResult, sectionsResult] = await Promise.all([
 			// NOTE: the backend already accepts a course filter — avoid fetching
 			// another section's connections in the first place.
 			listCloPloMaps(programId, selectedCourseId),
 			listCloPloEntities(programId),
-			// NOTE: only live data has matching CLO/section course ids; dev samples don't.
-			!selectedCourseId && termId && !isDevMode
+			!selectedCourseId && termId
 				? listClassSections(programId, termId)
 				: Promise.resolve(null),
 		]);
 
 		if (mapsResult.ok) {
 			setMaps(mapsResult.data);
-		} else if (isDevMode) {
-			setMaps(SAMPLE_MAPS);
 		} else {
 			toastError({
 				title: "Failed to load mappings",
@@ -216,9 +112,6 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 		if (entitiesResult.ok) {
 			setClos(entitiesResult.data.clos);
 			setPlos(entitiesResult.data.plos);
-		} else if (isDevMode) {
-			setClos(SAMPLE_CLOS);
-			setPlos(SAMPLE_PLOS);
 		} else {
 			toastError({
 				title: "Failed to load CLOs/PLOs",
@@ -269,16 +162,6 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 				toast.create({ title: "Mapping updated", type: "success" });
 				setDialogOpen(false);
 				fetchData();
-			} else if (isDevMode) {
-				setMaps((prev) =>
-					prev.map((m) =>
-						m.id === editingMap.id
-							? { ...m, weight: weightNum, stage: stage || null }
-							: m,
-					),
-				);
-				toast.create({ title: "Mapping updated (dev)", type: "success" });
-				setDialogOpen(false);
 			} else {
 				toastError({
 					title: "Update failed",
@@ -305,23 +188,6 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 				toast.create({ title: "Mapping created", type: "success" });
 				setDialogOpen(false);
 				fetchData();
-			} else if (isDevMode) {
-				const clo = visibleClos.find((c) => c.id === selectedCloId);
-				const plo = plos.find((p) => p.id === selectedPloId);
-				if (clo && plo) {
-					const newMap: CloPloMapDto = {
-						id: `map-${Date.now()}`,
-						cloId: selectedCloId,
-						ploId: selectedPloId,
-						weight: weightNum,
-						stage: stage || null,
-						clo,
-						plo,
-					};
-					setMaps((prev) => [...prev, newMap]);
-					toast.create({ title: "Mapping created (dev)", type: "success" });
-					setDialogOpen(false);
-				}
 			} else {
 				toastError({
 					title: "Create failed",
@@ -338,10 +204,6 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 			toast.create({ title: "Mapping deleted", type: "success" });
 			setDeleteConfirmId(null);
 			fetchData();
-		} else if (isDevMode) {
-			setMaps((prev) => prev.filter((m) => m.id !== id));
-			toast.create({ title: "Mapping deleted (dev)", type: "success" });
-			setDeleteConfirmId(null);
 		} else {
 			toastError({
 				title: "Delete failed",
@@ -353,11 +215,9 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 
 	// NOTE: never widen back to the whole program — without a picked section,
 	// chairs see the term's courses; faculty with no section see nothing.
-	const termCourseIds = isDevMode
-		? null
-		: selectedCourseId
-			? new Set([selectedCourseId])
-			: new Set(sections.map((section) => section.course.id));
+	const termCourseIds = selectedCourseId
+		? new Set([selectedCourseId])
+		: new Set(sections.map((section) => section.course.id));
 	const visibleClos = termCourseIds
 		? clos.filter((clo) => termCourseIds.has(clo.courseId))
 		: clos;
@@ -409,7 +269,7 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 		<div className="space-y-3">
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div>
-					<h3 className="text-sm font-semibold text-foreground">
+					<h3 className="text-foreground text-sm font-semibold">
 						Active CLO-to-PLO Mappings
 					</h3>
 					<p className="text-muted-foreground text-xs">

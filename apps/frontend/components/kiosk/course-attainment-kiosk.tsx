@@ -38,11 +38,9 @@ import { Badge } from "@/components/reui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { toast, toastError } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api-client";
-import { isDevMode } from "@/lib/dev-mode";
 import { canAccess } from "@/lib/role-access";
 import {
 	type ClassSection,
-	SAMPLE_CLASS_SECTIONS,
 	selectedClassSectionAtom,
 	selectedClassSectionIdAtom,
 	selectedProgramIdAtom,
@@ -238,17 +236,13 @@ export function CourseAttainmentKiosk() {
 		setLoadingSections(true);
 		try {
 			let loadedSections: ClassSection[] = [];
-			if (isDevMode) {
-				loadedSections = SAMPLE_CLASS_SECTIONS;
+			const res = await listClassSections();
+			if (res.ok && res.data.length > 0) {
+				loadedSections = res.data;
 			} else {
-				const res = await listClassSections();
-				if (res.ok && res.data.length > 0) {
-					loadedSections = res.data;
-				} else {
-					loadedSections = await api
-						.get<ClassSection[]>("/academic/class-sections")
-						.catch(() => []);
-				}
+				loadedSections = await api
+					.get<ClassSection[]>("/academic/class-sections")
+					.catch(() => []);
 			}
 			setSections(loadedSections);
 
@@ -259,9 +253,7 @@ export function CourseAttainmentKiosk() {
 
 			const [flagsRes, historyRes] = await Promise.all([
 				listAtRiskFlags().catch(() => null),
-				isDevMode
-					? Promise.resolve<UploadHistoryRecord[]>([])
-					: api.get<UploadHistoryRecord[]>("/ingest/history").catch(() => []),
+				api.get<UploadHistoryRecord[]>("/ingest/history").catch(() => []),
 			]);
 
 			const completedFromHistory = new Set(
@@ -289,11 +281,9 @@ export function CourseAttainmentKiosk() {
 			}
 
 			// Verify rollup presence for sections without an explicit completed upload row
-			const unverifiedSections = isDevMode
-				? []
-				: loadedSections.filter(
-						(s) => !completedFromHistory.has(s.id) && !flagsBySection.has(s.id),
-					);
+			const unverifiedSections = loadedSections.filter(
+				(s) => !completedFromHistory.has(s.id) && !flagsBySection.has(s.id),
+			);
 			const rollupChecks = await Promise.all(
 				unverifiedSections.slice(0, 20).map(async (s) => {
 					const runCheck = await api

@@ -1,5 +1,4 @@
 import { SubmissionInbox } from "@/components/inbox/submission-inbox";
-import { isDevMode } from "@/lib/dev-mode";
 import { ARCHIVE_ROLES } from "@/lib/roles";
 import { requireRole } from "@/server/auth";
 
@@ -20,7 +19,7 @@ export default async function AllSubmissionsPage() {
 					archived straight from this list.
 				</p>
 			</div>
-			<SubmissionInbox devPreview={isDevMode} scope="all" />
+			<SubmissionInbox scope="all" />
 		</div>
 	);
 }

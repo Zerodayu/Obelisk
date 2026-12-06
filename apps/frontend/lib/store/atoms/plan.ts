@@ -8,6 +8,8 @@
  * fabricated numbers.
  */
 
+import { atom } from "jotai";
+
 import type {
 	AssessmentTypeDatum,
 	BudgetLineDatum,
@@ -18,7 +20,7 @@ import type {
 	TargetSettingDatum,
 } from "@/components/charts/obe-sample-data";
 import { api } from "@/lib/api-client";
-import { atomWithAsyncData, atomWithMockData } from "@/lib/store/async-atom";
+import { atomWithAsyncData } from "@/lib/store/async-atom";
 import { userAtom } from "@/lib/store/atoms/user";
 import { fetchLatestPayload } from "@/lib/store/latest-payload";
 
@@ -137,8 +139,8 @@ export const {
  * rows (period/week, activity, cohort years), not per-month direct/indirect
  * assessment counts, so no endpoint feeds this chart yet.
  */
-export const { dataAtom: scheduleDataAtom, refreshAtom: refreshScheduleAtom } =
-	atomWithMockData<ScheduleDatum[]>([]);
+export const scheduleDataAtom = atom<ScheduleDatum[]>([]);
+export const refreshScheduleAtom = atom(null, () => {});
 
 /**
  * PLO→PEO coverage (`PloToPeoMap`) for the signed-in user's program.

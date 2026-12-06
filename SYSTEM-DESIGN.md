@@ -827,13 +827,13 @@ mounted by `StoreProvider` in the root layout; atoms live in
   `useAtom` is only used when a component genuinely needs both.
 - **`lib/store/async-atom.ts`** provides `atomWithAsyncData(initial, fetcher)`
   (auto-fetch on first subscription, `unwrap`-based sync fallback, write-only
-  `refreshAtom`) and `atomWithMockData(seed)` for a dataset whose endpoint does
-  not exist yet. Every such atom today is seeded with `[]`, so its chart
-  renders an empty state — swapping to real data is a one-line change.
+  `refreshAtom`). A dataset whose endpoint does not exist yet is a plain
+  `atom([])`, so its chart renders an empty state — swapping to real data is a
+  one-line change to `atomWithAsyncData`.
 - **Chart payload types** live in `components/charts/obe-sample-data.ts`: the
-  `*Datum` interfaces that mirror `apps/backend/src/v1/*/model.ts`, plus the inbox's
-  dev-preview rows (`SAMPLE_*`, rendered only when `DEVELOPMENT=true`). The
-  `MOCK_*` datasets were removed — no chart renders fabricated numbers.
+  `*Datum` interfaces that mirror `apps/backend/src/v1/*/model.ts`. It is
+  types-only — no chart or inbox renders fabricated rows; every list reads the
+  database and shows an empty state when there is none.
 - **Submission-scoped chart data:** `GET /rollup/*`, `GET /cqi/*` and
   `GET /plan/assessment-budget|target-setting-matrix` return a submission list,
   so a chart atom resolves the newest submission with `fetchLatestPayload`

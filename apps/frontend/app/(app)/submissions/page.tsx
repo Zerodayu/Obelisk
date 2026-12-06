@@ -3,7 +3,6 @@ import Link from "next/link";
 
 import { SubmissionInbox } from "@/components/inbox/submission-inbox";
 import { Button } from "@/components/ui/button";
-import { isDevMode } from "@/lib/dev-mode";
 import { MY_SUBMISSIONS_ROLES } from "@/lib/roles";
 import { requireRole } from "@/server/auth";
 
@@ -34,7 +33,7 @@ export default async function MySubmissionsPage() {
 					</Link>
 				</Button>
 			</div>
-			<SubmissionInbox devPreview={isDevMode} scope="mine" />
+			<SubmissionInbox scope="mine" />
 		</div>
 	);
 }

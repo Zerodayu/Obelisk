@@ -2,10 +2,10 @@
  * Async-data atom helpers built on core Jotai primitives.
  *
  * The default data-fetching pattern for DB-backed client state: an atom graph
- * that starts from an `initial` seed (mock/sample data or an empty list),
- * auto-fetches on first subscription, and can be re-run on demand via a
- * write-only refresh action. Consumers read `dataAtom` (a plain sync value —
- * no Suspense) and, when useful, branch on `stateAtom` for loading/error UI.
+ * that starts from an `initial` seed (an empty list), auto-fetches on first
+ * subscription, and can be re-run on demand via a write-only refresh action.
+ * Consumers read `dataAtom` (a plain sync value — no Suspense) and, when
+ * useful, branch on `stateAtom` for loading/error UI.
  *
  * The pending/fallback behavior uses `unwrap` from `jotai/utils` (the
  * deprecated `loadable` helper is intentionally not used). See
@@ -78,24 +78,4 @@ export function atomWithAsyncData<T>(
 	});
 
 	return { dataAtom, stateAtom, refreshAtom };
-}
-
-export interface MockDataAtoms<T> {
-	/** The mock/sample data — swap to `atomWithAsyncData` when an endpoint lands. */
-	dataAtom: Atom<T>;
-	/** No-op until the real endpoint exists; keeps the refresh contract uniform. */
-	refreshAtom: WritableAtom<null, [], void>;
-}
-
-/**
- * Seed a module-scope atom with sample data. This is the temporary form for
- * datasets whose backend rollup endpoint does not exist yet (attainments,
- * plan, CQI, most governance charts). Swapping to real data is a one-line
- * change: replace `atomWithMockData(seed)` with `atomWithAsyncData(seed, fetch)`.
- */
-export function atomWithMockData<T>(initial: T): MockDataAtoms<T> {
-	const dataAtom = atom(initial);
-	// TODO: wire to the real rollup endpoint once it lands (then use atomWithAsyncData).
-	const refreshAtom = atom(null, () => {});
-	return { dataAtom, refreshAtom };
 }

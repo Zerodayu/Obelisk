@@ -1,7 +1,7 @@
 "use client";
 
 import type { Atom, WritableAtom } from "jotai";
-import { atom, useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import {
 	ArchiveIcon,
 	ArrowRightIcon,
@@ -12,10 +12,6 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 
-import {
-	SAMPLE_MY_SUBMISSIONS,
-	SAMPLE_PENDING_APPROVALS,
-} from "@/components/charts/obe-sample-data";
 import { Badge } from "@/components/reui/badge";
 import {
 	AlertDialog,
@@ -89,27 +85,6 @@ const INBOX_ATOMS: Record<InboxScope, InboxAtoms> = {
 };
 
 /**
- * Dev-mode preview atoms — synchronous canned rows, so the inboxes render
- * populated during SSR with no API call. `DEVELOPMENT` is only visible to
- * the server, which passes `devPreview` down from the route.
- */
-function previewInboxAtoms(data: FormSubmissionRecord[]): InboxAtoms {
-	return {
-		data: atom(data),
-		state: atom<AsyncState<FormSubmissionRecord[]>>({ status: "ready", data }),
-		refresh: atom(null, () => {}),
-	};
-}
-
-const PREVIEW_ATOMS: Record<InboxScope, InboxAtoms> = {
-	mine: previewInboxAtoms(SAMPLE_MY_SUBMISSIONS),
-	pending: previewInboxAtoms(SAMPLE_PENDING_APPROVALS),
-	// NOTE: the canned rows span every status, so the approved-filtered default
-	// still renders populated in dev preview.
-	all: previewInboxAtoms(SAMPLE_MY_SUBMISSIONS),
-};
-
-/**
  * Soft status chips for the inbox pages only — each status keeps its current
  * color family (theme tokens: info=blue-500, warning=amber-500,
  * success=emerald-500, invert=zinc-900, secondary=neutral) in the
@@ -168,22 +143,17 @@ const SCOPE_COPY: Record<InboxScope, { header: string; empty: string }> = {
  * `/approvals` (records waiting on the caller's role), and
  * `/all-submissions` (institution-wide, archive roles — with a status filter
  * defaulting to `approved` and a one-click Archive action). Data comes from
- * the scoped atoms — the backend resolves the scope from the session. With
- * `devPreview` (DEVELOPMENT=true) the canned rows render instead, so the UI
- * can be reviewed without a backend session.
+ * the scoped atoms — the backend resolves the scope from the session.
  */
 export function SubmissionInbox({
 	scope,
-	devPreview = false,
 	codes,
 }: {
 	scope: InboxScope;
-	/** True when `DEVELOPMENT=true` — render the canned rows, skip the API. */
-	devPreview?: boolean;
 	/** Narrow to these form-type codes (the VPAA's duty deep links). */
 	codes?: readonly string[];
 }) {
-	const atoms = devPreview ? PREVIEW_ATOMS[scope] : INBOX_ATOMS[scope];
+	const atoms = INBOX_ATOMS[scope];
 	const submissions = useAtomValue(atoms.data);
 	const state = useAtomValue(atoms.state);
 	const refresh = useSetAtom(atoms.refresh);
