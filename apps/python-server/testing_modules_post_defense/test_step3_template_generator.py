@@ -531,3 +531,122 @@ async def test_generate_template_150_row_behavioral_diff_vs_mixed_template(tmp_p
         if getattr(m, f) != getattr(g, f)
     ]
     assert diffs == []
+
+
+@pytest.mark.anyio
+async def test_generate_6_clo_template_expands_all_sheets_and_round_trips(tmp_path: Path):
+    """
+    When len(clos) > 5 (e.g., 6 CLOs), POST /etl/generate-template must dynamically
+    expand Direct CLO, Indirect CLO, F12, and Dashboard past the 5 template slots
+    while preserving extractor round-trip parsing for all 6 CLOs.
+    """
+    payload = {
+        "course_code": "IT 202",
+        "course_title": "Quantitative Methods",
+        "section": "BSIT - 2A",
+        "semester_year": "1st Semester, AY 2026-2027",
+        "instructor_name": "Prof. Alan Turing",
+        "program": "BSIT",
+        "clos": [
+            {
+                "clo_code": f"CLO{i}",
+                "clo_statement": f"Outcome statement {i}",
+                "blooms_level": "Apply",
+                "mapped_plos": [f"PLO{((i - 1) % 5) + 1}"],
+                "target_pct": 70.0,
+            }
+            for i in range(1, 7)
+        ],
+    }
+
+    with patch("app.main.start_worker"):
+        client = TestClient(app)
+        resp = client.post("/etl/generate-template", json=payload)
+
+    assert resp.status_code == 200
+    xlsx_path = tmp_path / "six_clos.xlsx"
+    xlsx_path.write_bytes(resp.content)
+
+    wb = openpyxl.load_workbook(xlsx_path, data_only=False)
+
+    # 1. SETUP rows 9..14 populated
+    ws_setup = wb[etl_const.SheetNames.SETUP]
+    assert [ws_setup.cell(row=8 + i, column=1).value for i in range(1, 7)] == [
+        f"CLO{i}" for i in range(1, 7)
+    ]
+
+    # 2. Direct CLO has CLO6 block at AL..AR (cols 38..44)
+    ws_direct = wb[etl_const.SheetNames.DIRECT_CLO]
+    assert ws_direct["AL3"].value == '=IF(SETUP!A14="","",SETUP!A14)'
+    assert ws_direct["AL4"].value == "Prelim Score"
+    assert ws_direct["AR4"].value == '=IF(SETUP!A14="","",SETUP!A14&" Attainment %")'
+    assert "SETUP!$A$14" in ws_direct["AL5"].value
+    assert ws_direct["AR5"].value == '=IF(B5<>"",IFERROR((AL5+AN5+AP5)/(AM5+AO5+AQ5)*100,0),"")'
+    assert ws_direct["AR72"].value == "=IFERROR(AVERAGE(AR5:AR70),0)"
+    assert "AL3:AR3" in {str(r) for r in ws_direct.merged_cells.ranges}
+
+    # 3. Indirect CLO has CLO6 block at M..N (cols 13..14)
+    ws_indirect = wb[etl_const.SheetNames.INDIRECT_CLO]
+    assert ws_indirect["M4"].value == '=IF(SETUP!A14="","",SETUP!A14&" Rating (1-5)")'
+    assert ws_indirect["N4"].value == '=IF(SETUP!A14="","",SETUP!A14&" Attainment %")'
+    assert ws_indirect["M5"].value == "=IF('F12'!I5<>\"\",'F12'!I5,\"\")"
+    assert ws_indirect["N5"].value == '=IF(M5="","",M5*20)'
+    assert ws_indirect["M72"].value == "=IFERROR(AVERAGE(M5:M70),0)"
+    assert ws_indirect["M73"].value == "=IFERROR((M72/5)*100,0)"
+
+    # 4. Dashboard inserted CLO6 row at 19 and shifted COURSE AVERAGE + per-student table
+    ws_dash = wb["Dashboard"]
+    assert ws_dash["A19"].value == '=IF(SETUP!A14="","",SETUP!A14)'
+    assert ws_dash["B19"].value == "=IF('Direct CLO'!AR72=0,\"\",'Direct CLO'!AR72)"
+    assert ws_dash["C19"].value == "='Indirect CLO'!M73"
+    assert ws_dash["D19"].value == '=IFERROR((B19*0.7)+(C19*0.3),"")'
+    assert ws_dash["A20"].value == "COURSE AVERAGE"
+    assert ws_dash["B20"].value == '=IFERROR(AVERAGE(B14:B19),"")'
+    assert ws_dash["C20"].value == '=IFERROR(AVERAGE(C14:C19),"")'
+    assert ws_dash["D20"].value == '=IFERROR(AVERAGE(D14:D19),"")'
+    assert ws_dash["W25"].value == '=IF(SETUP!A14="","",SETUP!A14)'
+    assert ws_dash["E27"].value == '=IFERROR((C27*0.7)+(D27*0.3),"")'
+    assert ws_dash["Y27"].value == '=IFERROR((W27*0.7)+(X27*0.3),"")'
+    assert "W25:Z25" in {str(r) for r in ws_dash.merged_cells.ranges}
+
+    # Populate evaluated CLO labels + 1 student's scores across all 6 CLOs for ETL parsing check
+    ws_direct.cell(row=5, column=1, value="2026-0001")
+    ws_direct.cell(row=5, column=2, value="Student, Synthetic")
+    ws_indirect.cell(row=5, column=1, value="2026-0001")
+    ws_indirect.cell(row=5, column=2, value="Student, Synthetic")
+
+    for idx, clo in enumerate(payload["clos"]):
+        d_col = (
+            etl_const.DirectCloSheet.FIRST_BLOCK_START_COL
+            + idx * etl_const.DirectCloSheet.BLOCK_WIDTH
+        )
+        ws_direct.cell(row=etl_const.DirectCloSheet.CLO_LABEL_ROW, column=d_col, value=clo["clo_code"])
+        ws_direct.cell(row=5, column=d_col + 0, value=20.0)
+        ws_direct.cell(row=5, column=d_col + 1, value=25.0)
+        ws_direct.cell(row=5, column=d_col + 2, value=40.0)
+        ws_direct.cell(row=5, column=d_col + 3, value=50.0)
+        ws_direct.cell(row=5, column=d_col + 4, value=20.0)
+        ws_direct.cell(row=5, column=d_col + 5, value=25.0)
+
+        i_col = (
+            etl_const.IndirectCloSheet.FIRST_BLOCK_START_COL
+            + idx * etl_const.IndirectCloSheet.BLOCK_WIDTH
+        )
+        ws_indirect.cell(
+            row=etl_const.IndirectCloSheet.HEADER_ROW,
+            column=i_col,
+            value=f"{clo['clo_code']} Rating (1-5)",
+        )
+        ws_indirect.cell(row=5, column=i_col, value=4.0)
+
+    filled_6_path = tmp_path / "six_clos_filled.xlsx"
+    wb.save(filled_6_path)
+    wb.close()
+
+    extracted = await extract_workbook_with_setup_mappings(filled_6_path)
+    assert extracted.setup_automation_summary is not None
+    assert extracted.setup_automation_summary.clo_count == 6
+    attainments = await SimpleTransformer().transform(extracted)
+    assert len(attainments) == 6
+    assert [a.clo_code for a in attainments] == [f"CLO{i}" for i in range(1, 7)]
+    assert all(a.composite_clo_attainment_pct == 80.0 and a.met_threshold is True for a in attainments)

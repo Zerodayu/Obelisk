@@ -1,7 +1,7 @@
 "use client";
 
 import type { Atom, WritableAtom } from "jotai";
-import { atom, useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import {
 	ArchiveIcon,
 	ArrowRightIcon,
@@ -12,10 +12,6 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 
-import {
-	SAMPLE_MY_SUBMISSIONS,
-	SAMPLE_PENDING_APPROVALS,
-} from "@/components/charts/obe-sample-data";
 import { Badge } from "@/components/reui/badge";
 import {
 	AlertDialog,
@@ -40,6 +36,7 @@ import { Status } from "@/components/ui/status";
 import { toast, toastError } from "@/components/ui/toast";
 import { formPathForCode } from "@/config/navigation";
 import { formNeedsApproval } from "@/lib/form-tags";
+import { titleForCode } from "@/lib/forms/layouts";
 import { ARCHIVE_ROLES, roleLabel, type UserRole } from "@/lib/roles";
 import type { AsyncState } from "@/lib/store/async-atom";
 import {
@@ -85,27 +82,6 @@ const INBOX_ATOMS: Record<InboxScope, InboxAtoms> = {
 		state: allSubmissionsStateAtom,
 		refresh: refreshAllSubmissionsAtom,
 	},
-};
-
-/**
- * Dev-mode preview atoms — synchronous canned rows, so the inboxes render
- * populated during SSR with no API call. `DEVELOPMENT` is only visible to
- * the server, which passes `devPreview` down from the route.
- */
-function previewInboxAtoms(data: FormSubmissionRecord[]): InboxAtoms {
-	return {
-		data: atom(data),
-		state: atom<AsyncState<FormSubmissionRecord[]>>({ status: "ready", data }),
-		refresh: atom(null, () => {}),
-	};
-}
-
-const PREVIEW_ATOMS: Record<InboxScope, InboxAtoms> = {
-	mine: previewInboxAtoms(SAMPLE_MY_SUBMISSIONS),
-	pending: previewInboxAtoms(SAMPLE_PENDING_APPROVALS),
-	// NOTE: the canned rows span every status, so the approved-filtered default
-	// still renders populated in dev preview.
-	all: previewInboxAtoms(SAMPLE_MY_SUBMISSIONS),
 };
 
 /**
@@ -167,22 +143,17 @@ const SCOPE_COPY: Record<InboxScope, { header: string; empty: string }> = {
  * `/approvals` (records waiting on the caller's role), and
  * `/all-submissions` (institution-wide, archive roles — with a status filter
  * defaulting to `approved` and a one-click Archive action). Data comes from
- * the scoped atoms — the backend resolves the scope from the session. With
- * `devPreview` (DEVELOPMENT=true) the canned rows render instead, so the UI
- * can be reviewed without a backend session.
+ * the scoped atoms — the backend resolves the scope from the session.
  */
 export function SubmissionInbox({
 	scope,
-	devPreview = false,
 	codes,
 }: {
 	scope: InboxScope;
-	/** True when `DEVELOPMENT=true` — render the canned rows, skip the API. */
-	devPreview?: boolean;
 	/** Narrow to these form-type codes (the VPAA's duty deep links). */
 	codes?: readonly string[];
 }) {
-	const atoms = devPreview ? PREVIEW_ATOMS[scope] : INBOX_ATOMS[scope];
+	const atoms = INBOX_ATOMS[scope];
 	const submissions = useAtomValue(atoms.data);
 	const state = useAtomValue(atoms.state);
 	const refresh = useSetAtom(atoms.refresh);
@@ -300,7 +271,6 @@ export function SubmissionInbox({
 								className={active ? undefined : "text-muted-foreground"}
 								key={filter ?? "all"}
 								onClick={() => setStatusFilter(filter)}
-								size="sm"
 								type="button"
 								variant={active ? "default" : "ghost"}
 							>
@@ -341,11 +311,11 @@ export function SubmissionInbox({
 							>
 								<div className="min-w-0 flex-1">
 									<p className="truncate text-sm font-medium">
-										{submission.formType?.name ?? "Form submission"}
+										{titleForCode(code) ||
+											submission.formType?.name ||
+											"Form submission"}
 									</p>
 									<p className="text-muted-foreground truncate text-xs">
-										{code ? <span className="font-mono">{code}</span> : null}
-										{code ? " · " : null}
 										Updated{" "}
 										<time
 											dateTime={submission.updatedAt}
@@ -361,10 +331,7 @@ export function SubmissionInbox({
 								</div>
 
 								<Badge className={STATUS_BADGE_CLASS[submission.status]}>
-									<Status
-										className={STATUS_DOT_CLASS[submission.status]}
-										size="sm"
-									/>
+									<Status className={STATUS_DOT_CLASS[submission.status]} />
 									{FORM_STATUS_LABELS[submission.status]}
 								</Badge>
 
@@ -383,7 +350,6 @@ export function SubmissionInbox({
 										<AlertDialogTrigger asChild>
 											<Button
 												disabled={archivingId != null}
-												size="sm"
 												type="button"
 												variant="outline"
 											>
@@ -420,7 +386,7 @@ export function SubmissionInbox({
 								) : null}
 
 								{formPath ? (
-									<Button asChild size="sm" variant="ghost">
+									<Button asChild variant="ghost">
 										<Link href={`${formPath}?submission=${submission.id}`}>
 											Open <ArrowRightIcon />
 										</Link>

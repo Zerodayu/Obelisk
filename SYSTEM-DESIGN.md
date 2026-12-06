@@ -316,7 +316,7 @@ Prisma schema is split into files under `prisma/schema/`. Names below are exact 
 | PUT    | `/api/v1/academic/programs/:id`              | `auth: true` + system_admin (`manageReferenceData`)     | rename a program or move it to another department; unknown department → **404**, duplicate code → **409**                                                                                                                                                                                                                 |
 | DELETE | `/api/v1/academic/programs/:id`              | `auth: true` + system_admin (`manageReferenceData`)     | delete an empty program; blocked (**409**) while it has any dependent records (courses, students, users, PLOs, forms, attainments, AI reports, clusters)                                                                                                                                                                  |
 | GET    | `/api/v1/academic/terms`                     | `auth: true`                                            | list all academic terms (institution-wide reference data; **not cached** — the first section create can bootstrap the active term)                                                                                                                                                                                        |
-| GET    | `/api/v1/academic/students/year-levels`      | `auth: true` + unit                                     | Headcount by `Student.yearLevel`, unit-scoped through `studentUnitWhere`; a student with no level on file is reported with a `null` yearLevel rather than dropped. `cached(300)`. Feeds the year-level distribution chart.                                                                                                | Year-level distribution chart. |
+| GET    | `/api/v1/academic/students/year-levels`      | `auth: true` + unit                                     | Headcount by `Student.yearLevel`, unit-scoped through `studentUnitWhere`; a student with no level on file is reported with a `null` yearLevel rather than dropped. Optional `?classSectionId=` narrows the count to that section's enrolled students (asserted in unit scope before the cache). `cached(300)`. Feeds the year-level distribution and at-risk donut.                                                                                                | Year-level distribution chart. |
 
 | GET | `/api/v1/academic/assessment-types` | `auth: true` + unit | Count of `AssessmentItem` rows grouped by `direct`/`indirect`, scoped through the sections' unit. `cached(300)`. Feeds the assessment-type donut. | Assessment-type donut. |
 
@@ -344,7 +344,7 @@ Prisma schema is split into files under `prisma/schema/`. Names below are exact 
 | POST | `/api/v1/ingest/upload/:jobId/save` | `auth: true` + class-record capture + unit | Persist a reviewed (`ready`) job: creates the `ComputationRun` and its `CloAttainment`/`AtRiskFlag` rows, then marks the `UploadRecord` `completed` (or `failed`). Idempotent — a repeated save replays the stored summary. Body `{ classSectionId }`. |
 | GET | `/api/v1/sections/:id/class-record-template` | `auth: true` + class-record capture + unit | Two-way F01: reads `ClassSection`+`Course`+`Term`+`Program`+assigned `Faculty`+`Clo[]`+`CloToPloMap[]`, calls python `POST /etl/generate-template`, streams `.xlsx` (`Content-Disposition`). No student PII. |
 | POST | `/api/v1/ingest/upload/:jobId/discard` | `auth: true` + class-record capture + unit | User chose to re-upload instead of saving: flips the `UploadRecord` `queued` → `discarded` (already-`completed` records stay `completed`). Nothing was ever written, so no attainment rows are touched. Body `{ classSectionId }`. |
-| GET | `/api/v1/ingest/computation-runs` | `auth: true` + class-record capture + unit | How many `ComputationRun` rows each academic term has, grouped by the term of the sections the runs' `CloAttainment` rows belong to. Terms with no runs are not invented. `shortcut: a run is counted once, under the term of its first attainment row` — a run spanning two terms is vanishingly rare and splitting it would double-count it. | |
+| GET | `/api/v1/ingest/computation-runs` | `auth: true` + class-record capture + unit | How many `ComputationRun` rows each academic term has, grouped by the term of the sections the runs' `CloAttainment` rows belong to. Optional `?classSectionId=` narrows it to that section's runs. Terms with no runs are not invented. `shortcut: a run is counted once, under the term of its first attainment row` — a run spanning two terms is vanishingly rare and splitting it would double-count it. | |
 
 | GET | `/api/v1/ingest/clo-raw-data/submission?classSectionId=` | `auth: true` + class-record capture + unit | Newest `clo_raw_data` submission bound to the section (any status), or `null`. Read-only — never creates a `FormType`; drives the "Start submission" prompt on `/forms/clo-raw-data`. |
 | POST | `/api/v1/ingest/clo-raw-data/init` | `auth: true` + class-record capture + unit | Open (or reuse) the `clo_raw_data` draft for a class section; `termId`/`programId` resolved server-side from the section, reuses `draft`/`returned`/`submitted`, fresh draft after `approved`/`archived`. Returns `{ formSubmissionId }`. |
@@ -827,13 +827,13 @@ mounted by `StoreProvider` in the root layout; atoms live in
   `useAtom` is only used when a component genuinely needs both.
 - **`lib/store/async-atom.ts`** provides `atomWithAsyncData(initial, fetcher)`
   (auto-fetch on first subscription, `unwrap`-based sync fallback, write-only
-  `refreshAtom`) and `atomWithMockData(seed)` for a dataset whose endpoint does
-  not exist yet. Every such atom today is seeded with `[]`, so its chart
-  renders an empty state — swapping to real data is a one-line change.
+  `refreshAtom`). A dataset whose endpoint does not exist yet is a plain
+  `atom([])`, so its chart renders an empty state — swapping to real data is a
+  one-line change to `atomWithAsyncData`.
 - **Chart payload types** live in `components/charts/obe-sample-data.ts`: the
-  `*Datum` interfaces that mirror `apps/backend/src/v1/*/model.ts`, plus the inbox's
-  dev-preview rows (`SAMPLE_*`, rendered only when `DEVELOPMENT=true`). The
-  `MOCK_*` datasets were removed — no chart renders fabricated numbers.
+  `*Datum` interfaces that mirror `apps/backend/src/v1/*/model.ts`. It is
+  types-only — no chart or inbox renders fabricated rows; every list reads the
+  database and shows an empty state when there is none.
 - **Submission-scoped chart data:** `GET /rollup/*`, `GET /cqi/*` and
   `GET /plan/assessment-budget|target-setting-matrix` return a submission list,
   so a chart atom resolves the newest submission with `fetchLatestPayload`

@@ -1,6 +1,8 @@
 "use client";
 
 import { useAtomValue } from "jotai";
+import { ChevronDown } from "lucide-react";
+import { useState } from "react";
 
 import {
 	ChartEmptyState,
@@ -27,6 +29,7 @@ import {
 	approvalFlowDataAtom,
 	atRiskDataAtom,
 	atRiskStateAtom,
+	atRiskStudentDetailsAtom,
 	auditActivityDataAtom,
 	clusterCompositionDataAtom,
 	clusterStatusesDataAtom,
@@ -115,14 +118,27 @@ const recommendationConfig = {
 	},
 } satisfies ChartConfig;
 
+// NOTE: covers every StudentStatus the archive snapshot can store.
 const clusterConfig = {
-	graduated: {
-		label: "Graduated",
-		colors: { light: ["var(--success)"] },
+	active: {
+		label: "Active",
+		colors: { light: ["var(--info)"] },
+	},
+	irregular: {
+		label: "Irregular",
+		colors: { light: ["var(--chart-3)"] },
 	},
 	transferee: {
 		label: "Transferee",
 		colors: { light: ["var(--warning)"] },
+	},
+	graduated: {
+		label: "Graduated",
+		colors: { light: ["var(--success)"] },
+	},
+	transferred_out: {
+		label: "Transferred out",
+		colors: { light: ["var(--muted-foreground)"] },
 	},
 	withdrawn: {
 		label: "Withdrawn",
@@ -134,11 +150,10 @@ const exportConfig = {
 	count: { label: "Exports", colors: { light: ["var(--primary)"] } },
 } satisfies ChartConfig;
 
+// NOTE: the series is `count` (the stage sits on the category axis), so the
+// config must key it by that name to get a label and color.
 const formTypeStageConfig = {
-	PLAN: { label: "PLAN", colors: { light: ["var(--info)"] } },
-	DO: { label: "DO", colors: { light: ["var(--warning)"] } },
-	CHECK: { label: "CHECK", colors: { light: ["var(--chart-3)"] } },
-	ACT: { label: "ACT", colors: { light: ["var(--success)"] } },
+	count: { label: "Form types", colors: { light: ["var(--info)"] } },
 } satisfies ChartConfig;
 
 const userRoleConfig = {
@@ -180,7 +195,7 @@ export function ApprovalFlowBars({
 	const atomData = useAtomValue(approvalFlowDataAtom);
 	const data = override ?? atomData;
 	const rows = data.map((a) => ({
-		approverRole: a.approverRole.replace("_", " "),
+		approverRole: a.approverRole.replaceAll("_", " "),
 		approved: a.approved,
 		pending: a.pending,
 		returned: a.returned,
@@ -225,8 +240,9 @@ export function AuditActivityBars({
 			className="h-full w-full"
 		>
 			<EChartsBarChart.Grid />
-			<EChartsBarChart.XAxis dataKey="module" />
-			<EChartsBarChart.YAxis dataKey="count" label="Events" />
+			{/* NOTE: horizontal layout puts the category on Y and the value on X. */}
+			<EChartsBarChart.XAxis label="Events" />
+			<EChartsBarChart.YAxis dataKey="module" />
 			<EChartsBarChart.Tooltip />
 			<EChartsBarChart.Bar dataKey="count" variant="expandable" />
 		</EChartsBarChart>
@@ -243,6 +259,9 @@ function cloCodeOf(reason: string): string {
 export function AtRiskBars({ data: override }: { data?: AtRiskDatum[] }) {
 	const state = useAtomValue(atRiskStateAtom);
 	const atomData = useAtomValue(atRiskDataAtom);
+	const studentDetails = useAtomValue(atRiskStudentDetailsAtom);
+	const [expanded, setExpanded] = useState(false);
+
 	if (state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	// NOTE: ingest writes one reason per (CLO, score); folding onto the CLO code
@@ -254,13 +273,51 @@ export function AtRiskBars({ data: override }: { data?: AtRiskDatum[] }) {
 	}
 	const rows = [...byClo].map(([clo, count]) => ({ clo, count }));
 	if (rows.length === 0) return <ChartEmptyState />;
-	const total = rows.reduce((sum, row) => sum + row.count, 0);
+	const totalFlags = rows.reduce((sum, row) => sum + row.count, 0);
+	const studentCount = override ? totalFlags : studentDetails.length;
+	const showBreakdown = !override && studentDetails.length > 0;
+
 	return (
-		<div className="flex h-full w-full flex-col">
-			<p className="text-muted-foreground text-xs">
-				Total flags: <span className="font-semibold">{total}</span>
-			</p>
-			<div className="min-h-0 flex-1">
+		<div className="flex w-full flex-col">
+			<div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+				<p className="text-muted-foreground text-xs">
+					{override ? (
+						<>
+							<span className="text-foreground font-semibold">
+								{totalFlags}
+							</span>{" "}
+							below-70% CLO {totalFlags === 1 ? "flag" : "flags"}
+						</>
+					) : (
+						<>
+							<span className="text-foreground font-semibold">
+								{studentCount}
+							</span>{" "}
+							at-risk {studentCount === 1 ? "student" : "students"} (
+							<span className="text-foreground font-semibold">
+								{totalFlags}
+							</span>{" "}
+							below-70% CLO {totalFlags === 1 ? "flag" : "flags"})
+						</>
+					)}
+				</p>
+				{showBreakdown ? (
+					<button
+						type="button"
+						onClick={() => setExpanded((prev) => !prev)}
+						aria-expanded={expanded}
+						className="text-primary hover:text-primary/80 inline-flex items-center gap-1 text-xs font-medium transition-colors"
+					>
+						<span>{expanded ? "Hide students" : "View students"}</span>
+						<ChevronDown
+							className={`size-3.5 transition-transform duration-150 ${expanded ? "rotate-180" : ""}`}
+							aria-hidden="true"
+						/>
+					</button>
+				) : null}
+			</div>
+
+			<div className="h-64 w-full">
 				<EChartsBarChart
 					data={rows}
 					config={atRiskConfig}
@@ -275,6 +332,46 @@ export function AtRiskBars({ data: override }: { data?: AtRiskDatum[] }) {
 					<EChartsBarChart.Bar dataKey="count" />
 				</EChartsBarChart>
 			</div>
+
+			{showBreakdown && expanded ? (
+				<div className="border-border mt-2 max-h-56 overflow-y-auto border-t pt-2.5">
+					<ul className="divide-border divide-y text-xs">
+						{studentDetails.map((student) => (
+							<li
+								key={student.studentId}
+								className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+							>
+								<div className="min-w-0">
+									<p className="text-foreground font-medium">
+										{student.studentName}
+									</p>
+									<p className="text-muted-foreground text-xs">
+										ID: {student.studentNumber}
+										{student.flags.length > 1 ? (
+											<span className="text-destructive ml-1.5 font-medium">
+												· {student.flags.length} CLOs below 70%
+											</span>
+										) : null}
+									</p>
+								</div>
+								<div className="flex flex-wrap justify-end gap-1">
+									{student.flags.map((flag, idx) => (
+										<span
+											key={`${student.studentId}-${flag.cloCode}-${idx}`}
+											className="border-destructive/20 bg-destructive/10 text-destructive-foreground rounded-xl border px-1.5 py-0.5 text-xs font-medium tabular-nums"
+										>
+											{flag.cloCode}
+											{flag.scorePct != null
+												? ` (${flag.scorePct.toFixed(1)}%)`
+												: ""}
+										</span>
+									))}
+								</div>
+							</li>
+						))}
+					</ul>
+				</div>
+			) : null}
 		</div>
 	);
 }
@@ -287,7 +384,23 @@ export function StudentsAtRiskDonut({
 }) {
 	const atomData = useAtomValue(studentsVsAtRiskAtom);
 	const state = useAtomValue(studentsVsAtRiskStateAtom);
-	if (state.status === "loading") return <ChartLoadingState />;
+	// NOTE: the flags list folds into this atom as `[]` on error, which would
+	// render a misleading all-green "0 at risk" ring.
+	const flagsState = useAtomValue(atRiskStateAtom);
+	if (!override && flagsState.status === "error") {
+		return (
+			<ChartEmptyState
+				title="At-risk list unavailable"
+				description="The at-risk watchlist could not be loaded for this view."
+			/>
+		);
+	}
+	if (
+		state.status === "loading" ||
+		(!override && flagsState.status === "loading")
+	) {
+		return <ChartLoadingState />;
+	}
 	const { total, atRisk } = override ?? atomData;
 	const rows = [
 		{ status: "at_risk", count: atRisk },
@@ -402,7 +515,7 @@ export function UserRoleBars({ data: override }: { data?: UserRoleDatum[] }) {
 	const atomData = useAtomValue(userRolesDataAtom);
 	const data = override ?? atomData;
 	const rows = data.map((r) => ({
-		role: r.role.replace("_", " "),
+		role: r.role.replaceAll("_", " "),
 		count: r.userCount,
 	}));
 	if (rows.length === 0) return <ChartEmptyState />;
@@ -415,8 +528,9 @@ export function UserRoleBars({ data: override }: { data?: UserRoleDatum[] }) {
 			className="h-full w-full"
 		>
 			<EChartsBarChart.Grid />
-			<EChartsBarChart.XAxis dataKey="role" />
-			<EChartsBarChart.YAxis dataKey="count" label="Users" />
+			{/* NOTE: horizontal layout puts the category on Y and the value on X. */}
+			<EChartsBarChart.XAxis label="Users" />
+			<EChartsBarChart.YAxis dataKey="role" />
 			<EChartsBarChart.Tooltip />
 			<EChartsBarChart.Bar dataKey="count" variant="expandable" />
 		</EChartsBarChart>

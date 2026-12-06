@@ -21,6 +21,11 @@ import {
 	submissionsFor,
 } from "@/lib/forms/submission-picker";
 import {
+	type FormValidationSummaryItem,
+	parseBackendValidationError,
+	validateFormLayout,
+} from "@/lib/forms/validation";
+import {
 	selectedProgramIdAtom,
 	selectedTermIdAtom,
 } from "@/lib/store/atoms/academic";
@@ -32,11 +37,28 @@ import {
 import {
 	getFiledFormAction,
 	initGenericFormAction,
+	pullGenericFormUpstreamAction,
 	saveGenericFormAction,
 } from "@/server/actions/forms";
+import { pullPeriodicUpstream } from "@/server/actions/periodic";
+
+const UPSTREAM_PULL_CODES = new Set([
+	"college_pac_peo_summary",
+	"ojt_satisfactory_summary",
+	"multi_section_clo_consolidation",
+	"exit_interview_tabulation",
+	"alumni_tracer",
+	"employer_satisfaction_survey",
+]);
 
 /** Shared editor for catalog forms that do not have a bespoke computed screen. */
-export function GenericManualForm({ code }: { code: string }) {
+export function GenericManualForm({
+	code,
+	hideWizardStepper = false,
+}: {
+	code: string;
+	hideWizardStepper?: boolean;
+}) {
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
 	const pathname = usePathname();
@@ -48,8 +70,21 @@ export function GenericManualForm({ code }: { code: string }) {
 	const [data, setData] = useState<unknown>({});
 	const [loading, setLoading] = useState(false);
 	const [saving, setSaving] = useState(false);
+	const [pulling, setPulling] = useState(false);
+	const [validationErrors, setValidationErrors] = useState<
+		Record<string, string>
+	>({});
+	const [validationSummary, setValidationSummary] = useState<
+		FormValidationSummaryItem[]
+	>([]);
+	const [errorTriggerCount, setErrorTriggerCount] = useState(0);
 	// NOTE: a newer load (context switch or workflow change) wins over a slow one.
 	const requestRef = useRef(0);
+
+	const clearValidation = useCallback(() => {
+		setValidationErrors({});
+		setValidationSummary([]);
+	}, []);
 
 	// NOTE: loads every submission for this context, not just the editable one,
 	// so filed ones stay visible on the form's own screen.
@@ -80,6 +115,7 @@ export function GenericManualForm({ code }: { code: string }) {
 			if (token !== requestRef.current || !result.ok) return;
 			setSubmission(result.data);
 			setData(result.data.formData ?? {});
+			clearValidation();
 		} catch {
 			if (token === requestRef.current) {
 				setSubmission(null);
@@ -108,6 +144,7 @@ export function GenericManualForm({ code }: { code: string }) {
 				if (!result.ok) throw new Error(result.error);
 				setSubmission(result.data);
 				setData(result.data.formData ?? {});
+				clearValidation();
 			} catch (error) {
 				toastError({
 					title: "Could not open submission",
@@ -153,44 +190,168 @@ export function GenericManualForm({ code }: { code: string }) {
 		}
 	}, [code, loading, programId, termId]);
 
-	const save = useCallback(async () => {
+	const editableLayout = layout ? genericEditableLayout(layout) : null;
+	// NOTE: coverage checks derive live from this form's own editable rows.
+	const editorData = applyDerivedFields(code, data);
+
+	const handleDataChange = useCallback(
+		(nextData: unknown) => {
+			setData(nextData);
+			if (validationSummary.length > 0 && editableLayout) {
+				const rechecked = validateFormLayout(
+					editableLayout,
+					applyDerivedFields(code, nextData),
+					"save",
+				);
+				setValidationErrors(rechecked.errors);
+				setValidationSummary(rechecked.summary);
+			}
+		},
+		[code, editableLayout, validationSummary.length],
+	);
+
+	const save = useCallback(
+		async (silentSuccess = false): Promise<boolean> => {
+			if (!submission || !editableLayout) return false;
+			const localCheck = validateFormLayout(editableLayout, editorData, "save");
+			if (localCheck.summary.length > 0) {
+				setValidationErrors(localCheck.errors);
+				setValidationSummary(localCheck.summary);
+				setErrorTriggerCount((c) => c + 1);
+				toastError({
+					title: "Check highlighted fields",
+					description: `${localCheck.summary[0].section} → ${localCheck.summary[0].label}: ${localCheck.summary[0].message}`,
+					scope: `forms:save:${code}`,
+				});
+				return false;
+			}
+			setSaving(true);
+			try {
+				const result = await saveGenericFormAction(submission.id, data);
+				if (!result.ok) throw new Error(result.error);
+				clearValidation();
+				setSubmission((current) =>
+					current ? { ...current, formData: result.data.formData } : current,
+				);
+				// NOTE: keeps the list row's date current after a save.
+				setSubmissions((current) =>
+					current.map((row) =>
+						row.id === submission.id
+							? {
+									...row,
+									formData: result.data.formData,
+									updatedAt: new Date().toISOString(),
+								}
+							: row,
+					),
+				);
+				if (!silentSuccess) {
+					toast.create({ title: "Draft saved", type: "success" });
+				}
+				return true;
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : "Save failed";
+				const parsed = parseBackendValidationError(msg, editableLayout);
+				setValidationErrors(parsed.errors);
+				setValidationSummary(parsed.summary);
+				setErrorTriggerCount((c) => c + 1);
+				toastError({
+					title: "Could not save form",
+					description: parsed.summary[0]?.message ?? msg,
+					scope: `forms:save:${code}`,
+				});
+				return false;
+			} finally {
+				setSaving(false);
+			}
+		},
+		[clearValidation, code, data, editableLayout, editorData, submission],
+	);
+
+	const handleBeforeSubmit = useCallback(async () => {
+		if (!editableLayout) return true;
+		const submitCheck = validateFormLayout(
+			editableLayout,
+			editorData,
+			"submit",
+		);
+		if (submitCheck.summary.length > 0) {
+			setValidationErrors(submitCheck.errors);
+			setValidationSummary(submitCheck.summary);
+			setErrorTriggerCount((c) => c + 1);
+			toastError({
+				title: "Complete required fields before submitting",
+				description: `${submitCheck.summary[0].section} → ${submitCheck.summary[0].label}: ${submitCheck.summary[0].message}`,
+				scope: `forms:submit:${code}`,
+			});
+			return false;
+		}
+		return await save(true);
+	}, [code, editableLayout, editorData, save]);
+
+	const handleSubmitError = useCallback(
+		(errorMsg: string) => {
+			if (!editableLayout) return;
+			const parsed = parseBackendValidationError(errorMsg, editableLayout);
+			setValidationErrors(parsed.errors);
+			setValidationSummary(parsed.summary);
+			setErrorTriggerCount((c) => c + 1);
+		},
+		[editableLayout],
+	);
+
+	const pullUpstream = useCallback(async () => {
 		if (!submission) return;
-		setSaving(true);
+		setPulling(true);
 		try {
-			const result = await saveGenericFormAction(submission.id, data);
+			if (code === "alumni_tracer" || code === "employer_satisfaction_survey") {
+				const res = await pullPeriodicUpstream<Record<string, unknown>>(
+					code,
+					submission.id,
+				);
+				if (!res.ok) throw new Error(res.error);
+				const merged = {
+					...(typeof data === "object" && data !== null
+						? (data as Record<string, unknown>)
+						: {}),
+					...res.data,
+				};
+				setData(merged);
+				toast.create({
+					title:
+						(res.data.sourceCount ?? 0) > 0
+							? `Pulled ${res.data.sourceCount} upstream survey(s)`
+							: "No submitted upstream surveys found yet",
+					type: (res.data.sourceCount ?? 0) > 0 ? "success" : "info",
+				});
+				return;
+			}
+
+			const result = await pullGenericFormUpstreamAction(submission.id);
 			if (!result.ok) throw new Error(result.error);
-			setSubmission((current) =>
-				current ? { ...current, formData: result.data.formData } : current,
-			);
-			// NOTE: keeps the list row's date current after a save.
-			setSubmissions((current) =>
-				current.map((row) =>
-					row.id === submission.id
-						? {
-								...row,
-								formData: result.data.formData,
-								updatedAt: new Date().toISOString(),
-							}
-						: row,
-				),
-			);
-			toast.create({ title: "Draft saved", type: "success" });
+			setData(result.data.formData);
+			toast.create({
+				title: result.data.message,
+				type: result.data.sourceCount > 0 ? "success" : "info",
+			});
 		} catch (error) {
 			toastError({
-				title: "Could not save form",
+				title: "Could not pull upstream data",
 				description: error instanceof Error ? error.message : undefined,
-				scope: `forms:save:${code}`,
+				scope: `forms:pull:${code}`,
 			});
 		} finally {
-			setSaving(false);
+			setPulling(false);
 		}
 	}, [code, data, submission]);
 
-	if (!layout) return null;
-	const editableLayout = genericEditableLayout(layout);
-	// NOTE: coverage checks derive live from this form's own editable rows.
-	const editorData = applyDerivedFields(code, data);
-	if (!programId || !termId) return <ContextRequired scope="program-term" />;
+	if (!layout || !editableLayout) return null;
+	const requiresProgram = code !== "college_pac_peo_summary";
+	if (!termId || (requiresProgram && !programId)) {
+		return (
+			<ContextRequired scope={requiresProgram ? "program-term" : "term"} />
+		);
+	}
 
 	const editable =
 		submission?.status === "draft" || submission?.status === "returned";
@@ -201,7 +362,9 @@ export function GenericManualForm({ code }: { code: string }) {
 	return (
 		<div className="space-y-4">
 			<SubmissionStatusCard
+				onBeforeSubmit={handleBeforeSubmit}
 				onChanged={() => void load()}
+				onSubmitError={handleSubmitError}
 				submissionId={submission?.id ?? latest?.id}
 			/>
 			{loading ? (
@@ -209,21 +372,51 @@ export function GenericManualForm({ code }: { code: string }) {
 					<Spinner /> Loading submissions…
 				</div>
 			) : submission ? (
-				<>
-					<FormLayoutEditor
-						data={editorData}
-						editable={editable}
-						layout={editableLayout}
-						onChange={setData}
-					/>
-					<div className="flex justify-end gap-2">
-						<Button disabled={saving} onClick={save} type="button">
-							{saving ? "Saving…" : "Save draft"}
-						</Button>
-					</div>
-				</>
+				<FormLayoutEditor
+					data={editorData}
+					editable={editable}
+					errorTriggerCount={errorTriggerCount}
+					errors={validationErrors}
+					hideWizardStepper={hideWizardStepper}
+					includeReviewStep
+					layout={editableLayout}
+					onChange={handleDataChange}
+					reviewStepContent={
+						<SubmissionStatusCard
+							mode="full"
+							onBeforeSubmit={handleBeforeSubmit}
+							onChanged={() => void load()}
+							onSubmitError={handleSubmitError}
+							submissionId={submission.id}
+						/>
+					}
+					validationSummary={validationSummary}
+					wizardFooter={
+						editable ? (
+							<div className="flex flex-wrap items-center gap-2">
+								{UPSTREAM_PULL_CODES.has(code) ? (
+									<Button
+										disabled={pulling || saving}
+										onClick={pullUpstream}
+										type="button"
+										variant="outline"
+									>
+										{pulling ? "Pulling…" : "Pull Upstream Data"}
+									</Button>
+								) : null}
+								<Button
+									disabled={saving || pulling}
+									onClick={() => void save(false)}
+									type="button"
+								>
+									{saving ? "Saving…" : "Save draft"}
+								</Button>
+							</div>
+						) : undefined
+					}
+				/>
 			) : latest ? (
-				<div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border p-6">
+				<div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-6">
 					<div className="space-y-1">
 						<div className="flex flex-wrap items-center gap-2">
 							<Badge variant={FORM_STATUS_TONES[latest.status]}>
@@ -241,14 +434,14 @@ export function GenericManualForm({ code }: { code: string }) {
 						</p>
 					</div>
 					<Link
-						className={buttonVariants({ size: "sm", variant: "outline" })}
+						className={buttonVariants({ variant: "outline" })}
 						href={`${pathname}?submission=${latest.id}`}
 					>
 						Open submission
 					</Link>
 				</div>
 			) : (
-				<div className="bg-card space-y-3 rounded-xl border p-6 text-center">
+				<div className="bg-card space-y-3 rounded-2xl border p-6 text-center">
 					<p className="text-muted-foreground text-sm">
 						Start a draft to fill in this form.
 					</p>
@@ -274,7 +467,7 @@ function SubmissionList({
 	onEdit: (row: FormSubmissionRecord) => void;
 }) {
 	return (
-		<div className="bg-card overflow-hidden rounded-xl border">
+		<div className="bg-card overflow-hidden rounded-2xl border">
 			<div className="flex items-center justify-between border-b px-4 py-3">
 				<h3 className="text-sm font-semibold">Submissions</h3>
 				<span className="text-muted-foreground text-xs">
@@ -300,7 +493,6 @@ function SubmissionList({
 								{editable ? (
 									<Button
 										onClick={() => onEdit(row)}
-										size="sm"
 										type="button"
 										variant="outline"
 									>
@@ -309,7 +501,6 @@ function SubmissionList({
 								) : (
 									<Link
 										className={buttonVariants({
-											size: "sm",
 											variant: "outline",
 										})}
 										href={`${pathname}?submission=${row.id}`}

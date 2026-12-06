@@ -26,8 +26,11 @@ import {
 	buildCohortLines,
 	type CohortEntryInput,
 	type CohortPloEntryInput,
+	resolveRunCloPloMapping,
+	resolveRunCloTargets,
 	SCORE_BANDS,
 	scoreBandOf,
+	summarizeRunAtRiskFlags,
 } from "./compute";
 import type {
 	CloAttainmentPayload,
@@ -78,6 +81,7 @@ type AttainmentRow = Prisma.CloAttainmentGetPayload<{
 			select: {
 				code: true;
 				description: true;
+				targetAttainmentPct: true;
 				cloToPloMaps: {
 					select: { plo: { select: { code: true; description: true } } };
 				};
@@ -190,23 +194,29 @@ export class CloSummaryService {
 			);
 		}
 
-		const attainments = await prisma.cloAttainment.findMany({
-			where: { classSectionId, computationRunId: run.id },
-			include: {
-				clo: {
-					select: {
-						code: true,
-						description: true,
-						cloToPloMaps: {
-							select: { plo: { select: { code: true, description: true } } },
+		const [attainments, atRiskCounts] = await Promise.all([
+			prisma.cloAttainment.findMany({
+				where: { classSectionId, computationRunId: run.id },
+				include: {
+					clo: {
+						select: {
+							code: true,
+							description: true,
+							targetAttainmentPct: true,
+							cloToPloMaps: {
+								select: { plo: { select: { code: true, description: true } } },
+							},
 						},
 					},
 				},
-			},
-			orderBy: { clo: { code: "asc" } },
-		});
+				orderBy: { clo: { code: "asc" } },
+			}),
+			countRunAtRisk(classSectionId, run.id),
+		]);
 
-		const rows = buildCloRows(attainments);
+		const snapshot = (run.etlSnapshotJson ??
+			null) as Partial<EtlSnapshot> | null;
+		const rows = buildCloRows(attainments, snapshot);
 
 		const averagePct = meanPct(rows.map((row) => row.weightedAvgPct));
 		const summary: CloSectionSummary = {
@@ -218,6 +228,8 @@ export class CloSummaryService {
 				rows.length === 0
 					? null
 					: meanPct(rows.map((row) => row.cloAttainmentRatePct)),
+			atRiskStudentsCount: atRiskCounts.atRiskStudentsCount,
+			atRiskFlagsCount: atRiskCounts.atRiskFlagsCount,
 		};
 
 		const submission = await this.findSectionSubmission(classSectionId);
@@ -285,11 +297,11 @@ export class CloSummaryService {
 	private async resolveRun(
 		classSectionId: string,
 		computationRunId?: string,
-	): Promise<{ id: string }> {
+	): Promise<{ id: string; etlSnapshotJson: unknown }> {
 		if (computationRunId) {
 			const run = await prisma.computationRun.findFirst({
 				where: { id: computationRunId, scope: classSectionId },
-				select: { id: true },
+				select: { id: true, etlSnapshotJson: true },
 			});
 			if (run) return run;
 			throw new RollupSourceNotFoundError(
@@ -299,7 +311,7 @@ export class CloSummaryService {
 		const run = await prisma.computationRun.findFirst({
 			where: { scope: classSectionId },
 			orderBy: { runAt: "desc" },
-			select: { id: true },
+			select: { id: true, etlSnapshotJson: true },
 		});
 		if (!run) {
 			throw new RollupSourceNotFoundError(
@@ -528,15 +540,147 @@ export class PloSummaryService {
 	): Promise<PloSummaryPayload> {
 		const submission = await prisma.formSubmission.findUnique({
 			where: { id: submissionId },
-			select: { programId: true, termId: true, formData: true },
+			select: {
+				id: true,
+				programId: true,
+				termId: true,
+				formData: true,
+				program: { select: { code: true, name: true } },
+				term: { select: { schoolYear: true, semester: true } },
+			},
 		});
 		if (!submission) throw new RollupSubmissionNotFoundError(submissionId);
+
+		const emptyPayload = (): PloSummaryPayload => ({
+			programId: submission.programId ?? "",
+			termId: submission.termId,
+			computationRunId: "",
+			formSubmissionId: submission.id,
+			generatedAt: new Date().toISOString(),
+			program: submission.program ?? { code: "", name: "" },
+			term: submission.term ?? { schoolYear: "", semester: "" },
+			feed: { sections: 0, fed: 0 },
+			summary: {
+				averagePct: null,
+				belowCount: 0,
+				cloAttainmentRatePct: null,
+			},
+			plos: [],
+		});
+
 		if (!submission.programId) {
-			throw new RollupSourceNotFoundError(
-				`PLO summary '${submissionId}' has no attached program.`,
-			);
+			return emptyPayload();
 		}
-		return this.generate(submission.programId, submission.termId, userId);
+
+		try {
+			return await this.generate(
+				submission.programId,
+				submission.termId,
+				userId,
+			);
+		} catch {
+			// NOTE: python-server may be offline (`ECONNREFUSED`) or no new
+			// class-record snapshots exist yet — fall back to snapshotted
+			// `formData.computed`, persisted `PloAttainment` rows, or a clean
+			// empty payload so dashboard reads never surface an unhandled 500.
+			const stored = (
+				submission.formData as {
+					computed?: {
+						generatedAt?: string;
+						feed?: { sections?: number; fed?: number };
+						summary?: {
+							averagePct?: number | null;
+							belowCount?: number;
+							cloAttainmentRatePct?: number | null;
+						};
+						plos?: PloSummaryRow[];
+					};
+				} | null
+			)?.computed;
+			if (stored && Array.isArray(stored.plos) && stored.plos.length > 0) {
+				const plos = [...stored.plos].sort((a, b) =>
+					codeOrder(a.ploCode, b.ploCode),
+				);
+				return {
+					programId: submission.programId,
+					termId: submission.termId,
+					computationRunId: "",
+					formSubmissionId: submission.id,
+					generatedAt: stored.generatedAt ?? new Date().toISOString(),
+					program: submission.program ?? { code: "", name: "" },
+					term: submission.term ?? { schoolYear: "", semester: "" },
+					feed: {
+						sections: stored.feed?.sections ?? 0,
+						fed: stored.feed?.fed ?? 0,
+					},
+					summary: {
+						averagePct:
+							stored.summary?.averagePct ??
+							meanPct(plos.map((row) => row.attainedPct)),
+						belowCount:
+							stored.summary?.belowCount ??
+							plos.filter((row) => row.attainedPct < row.targetAttainmentPct)
+								.length,
+						cloAttainmentRatePct: stored.summary?.cloAttainmentRatePct ?? null,
+					},
+					plos,
+				};
+			}
+
+			const persisted = await prisma.ploAttainment.findMany({
+				where: {
+					programId: submission.programId,
+					termId: submission.termId,
+				},
+				include: {
+					plo: {
+						select: {
+							code: true,
+							description: true,
+							targetAttainmentPct: true,
+						},
+					},
+				},
+			});
+			if (persisted.length > 0) {
+				const plos: PloSummaryRow[] = persisted
+					.map((row) => {
+						const target = Number(row.plo.targetAttainmentPct);
+						const attainedPct = Number(row.attainedPct);
+						return {
+							ploCode: row.plo.code,
+							ploDescription: row.plo.description,
+							targetAttainmentPct: target,
+							attainedPct,
+							achieved: attainedPct >= target,
+							studentsBelowTargetCount: row.studentsBelowTargetCount,
+							completenessPct: 100,
+							cloAttainmentRatePct: null,
+							rule3Met: true,
+							mappedClos: [],
+						};
+					})
+					.sort((a, b) => codeOrder(a.ploCode, b.ploCode));
+				return {
+					programId: submission.programId,
+					termId: submission.termId,
+					computationRunId: persisted[0]?.computationRunId ?? "",
+					formSubmissionId: submission.id,
+					generatedAt: new Date().toISOString(),
+					program: submission.program ?? { code: "", name: "" },
+					term: submission.term ?? { schoolYear: "", semester: "" },
+					feed: { sections: 0, fed: 0 },
+					summary: {
+						averagePct: meanPct(plos.map((row) => row.attainedPct)),
+						belowCount: plos.filter((row) => !row.achieved).length,
+						cloAttainmentRatePct: null,
+					},
+					plos,
+				};
+			}
+
+			return emptyPayload();
+		}
 	}
 
 	/** Replaces this program+term's PLO roll-ups under a fresh computation run. */
@@ -611,13 +755,20 @@ export class PloSummaryService {
 			where: { course: { programId }, termId },
 			select: {
 				id: true,
+				courseId: true,
 				sectionCode: true,
-				course: { select: { code: true } },
+				course: {
+					select: {
+						code: true,
+						clos: { select: { code: true, targetAttainmentPct: true } },
+					},
+				},
 			},
 		});
 
-		// NOTE: snapshot clo_plo_mapping is permanently []; DB CloToPloMap feeds Formula 7A instead.
-		const dbCloPloMapping = await this.loadCloPloMapping(programId);
+		// NOTE: legacy runs without `etlSnapshotJson.effectiveCloPloMapping` fall
+		// back to course-scoped canonical `CloToPloMap` rows; snapshot runs stay isolated.
+		const canonicalByCourse = await this.loadCloPloMappingByCourse(programId);
 
 		const submissions: AnalyticsCourseSubmission[] = [];
 		let fed = 0;
@@ -630,6 +781,15 @@ export class PloSummaryService {
 			const snapshot = run?.etlSnapshotJson as EtlSnapshot | null;
 			if (!snapshot || !Array.isArray(snapshot.attainments)) continue;
 
+			const canonicalCourseTargets: Record<string, number> = {};
+			for (const clo of section.course.clos) {
+				if (clo.targetAttainmentPct != null) {
+					canonicalCourseTargets[clo.code.trim().toUpperCase()] = Number(
+						clo.targetAttainmentPct,
+					);
+				}
+			}
+
 			const header = (snapshot.header ?? {}) as Record<string, unknown>;
 			submissions.push({
 				program: programName,
@@ -639,12 +799,11 @@ export class PloSummaryService {
 				instructor_name: (header.instructor_name as string) ?? null,
 				header,
 				attainments: snapshot.attainments,
-				// NOTE: DB mappings win; the snapshot copy is a legacy fallback.
-				clo_plo_mapping: dbCloPloMapping.length
-					? dbCloPloMapping
-					: Array.isArray(snapshot.clo_plo_mapping)
-						? snapshot.clo_plo_mapping
-						: [],
+				clo_plo_mapping: resolveRunCloPloMapping(
+					snapshot,
+					canonicalByCourse.get(section.courseId) ?? [],
+				),
+				clo_targets: resolveRunCloTargets(snapshot, canonicalCourseTargets),
 			});
 			fed++;
 		}
@@ -704,23 +863,29 @@ export class PloSummaryService {
 		});
 	}
 
-	private async loadCloPloMapping(
+	private async loadCloPloMappingByCourse(
 		programId: string,
-	): Promise<Record<string, unknown>[]> {
+	): Promise<Map<string, Record<string, unknown>[]>> {
 		const maps = await prisma.cloToPloMap.findMany({
 			where: { plo: { programId }, clo: { course: { programId } } },
 			select: {
 				weight: true,
-				clo: { select: { code: true } },
+				clo: { select: { code: true, courseId: true } },
 				plo: { select: { code: true } },
 			},
 			orderBy: [{ plo: { code: "asc" } }, { clo: { code: "asc" } }],
 		});
-		return maps.map((map) => ({
-			clo_code: map.clo.code,
-			plo_code: map.plo.code,
-			correlation_strength: Number(map.weight),
-		}));
+		const byCourse = new Map<string, Record<string, unknown>[]>();
+		for (const map of maps) {
+			const list = byCourse.get(map.clo.courseId) ?? [];
+			list.push({
+				clo_code: map.clo.code,
+				plo_code: map.plo.code,
+				correlation_strength: Number(map.weight),
+			});
+			byCourse.set(map.clo.courseId, list);
+		}
+		return byCourse;
 	}
 
 	private async countStudentsBelowTarget(
@@ -729,23 +894,93 @@ export class PloSummaryService {
 		ploId: string,
 		targetPct: number,
 	): Promise<number> {
-		const plo = await prisma.plo.findUnique({
-			where: { id: ploId },
-			select: { cloToPloMaps: { select: { cloId: true } } },
-		});
-		const cloIds = (plo?.cloToPloMaps ?? []).map((mapped) => mapped.cloId);
-		if (cloIds.length === 0) return 0;
+		const [plo, sections] = await Promise.all([
+			prisma.plo.findUnique({
+				where: { id: ploId },
+				select: {
+					code: true,
+					cloToPloMaps: {
+						select: {
+							cloId: true,
+							clo: { select: { code: true, courseId: true } },
+						},
+					},
+				},
+			}),
+			prisma.classSection.findMany({
+				where: { termId, course: { programId } },
+				select: { id: true, courseId: true },
+			}),
+		]);
+		if (!plo || sections.length === 0) return 0;
+
+		const ploCodeNorm = plo.code.trim().toUpperCase();
+		const canonicalCodesByCourse = new Map<string, Set<string>>();
+		for (const mapped of plo.cloToPloMaps) {
+			const bucket =
+				canonicalCodesByCourse.get(mapped.clo.courseId) ?? new Set<string>();
+			bucket.add(mapped.clo.code.trim().toUpperCase());
+			canonicalCodesByCourse.set(mapped.clo.courseId, bucket);
+		}
+
+		const runIds: string[] = [];
+		const matchingSectionCloKeys = new Set<string>();
+		for (const section of sections) {
+			const run = await prisma.computationRun.findFirst({
+				where: { scope: section.id },
+				orderBy: { runAt: "desc" },
+				select: { id: true, etlSnapshotJson: true },
+			});
+			if (!run) continue;
+			runIds.push(run.id);
+
+			const snapshot = (run.etlSnapshotJson ??
+				null) as Partial<EtlSnapshot> | null;
+			const canonicalCourseEntries = [
+				...(canonicalCodesByCourse.get(section.courseId) ?? []),
+			].map((code) => ({
+				clo_code: code,
+				plo_code: plo.code,
+				correlation_strength: 1,
+			}));
+			const effectiveMap = resolveRunCloPloMapping(
+				snapshot,
+				canonicalCourseEntries,
+			);
+			for (const entry of effectiveMap) {
+				const entryPlo = String(entry.plo_code ?? "")
+					.trim()
+					.toUpperCase();
+				const entryClo = String(entry.clo_code ?? "")
+					.trim()
+					.toUpperCase();
+				if (entryPlo === ploCodeNorm && entryClo) {
+					matchingSectionCloKeys.add(`${run.id}|${entryClo}`);
+				}
+			}
+		}
+
+		if (matchingSectionCloKeys.size === 0 || runIds.length === 0) return 0;
 
 		const rows = await prisma.cloAttainment.findMany({
 			where: {
-				cloId: { in: cloIds },
-				classSection: { termId, course: { programId } },
+				computationRunId: { in: runIds },
 				compositeScorePct: { lt: targetPct },
 			},
-			distinct: ["studentId"],
-			select: { studentId: true },
+			select: {
+				studentId: true,
+				computationRunId: true,
+				clo: { select: { code: true } },
+			},
 		});
-		return rows.length;
+		const belowStudents = new Set<string>();
+		for (const row of rows) {
+			const key = `${row.computationRunId}|${row.clo.code.trim().toUpperCase()}`;
+			if (matchingSectionCloKeys.has(key)) {
+				belowStudents.add(row.studentId);
+			}
+		}
+		return belowStudents.size;
 	}
 
 	private async findProgramTermSubmission(programId: string, termId: string) {
@@ -1242,12 +1477,37 @@ async function audit(
 }
 
 /** Assembles the per-CLO summary rows from a section's stored attainment. */
-function buildCloRows(attainments: AttainmentRow[]): CloSummaryRow[] {
+function buildCloRows(
+	attainments: AttainmentRow[],
+	snapshot?: Partial<EtlSnapshot> | null,
+): CloSummaryRow[] {
 	const byClo = new Map<string, AttainmentRow[]>();
 	for (const row of attainments) {
 		const bucket = byClo.get(row.clo.code) ?? [];
 		bucket.push(row);
 		byClo.set(row.clo.code, bucket);
+	}
+
+	const canonicalTargets: Record<string, number> = {};
+	for (const [code, group] of byClo) {
+		const dbTarget = group[0]?.clo.targetAttainmentPct;
+		if (dbTarget != null) {
+			canonicalTargets[code.trim().toUpperCase()] = Number(dbTarget);
+		}
+	}
+	const effectiveTargets = resolveRunCloTargets(snapshot, canonicalTargets);
+
+	const snapshotMappedPloByClo = new Map<string, string>();
+	if (Array.isArray(snapshot?.effectiveCloPloMapping)) {
+		for (const entry of snapshot.effectiveCloPloMapping) {
+			const c = String(entry.clo_code ?? "")
+				.trim()
+				.toUpperCase();
+			const p = String(entry.plo_code ?? "").trim();
+			if (c && p && !snapshotMappedPloByClo.has(c)) {
+				snapshotMappedPloByClo.set(c, p);
+			}
+		}
 	}
 
 	const rows: CloSummaryRow[] = [];
@@ -1261,22 +1521,36 @@ function buildCloRows(attainments: AttainmentRow[]): CloSummaryRow[] {
 				outputPct: toNumber(row.outputPct),
 			})),
 		);
+		const targetPct =
+			effectiveTargets[code.trim().toUpperCase()] ?? MIN_ATTAINMENT_PCT;
+		const attainingTargetCount = group.filter((row) => {
+			const pct = toNumber(row.compositeScorePct);
+			return pct !== null && pct >= targetPct;
+		}).length;
 		const belowCount = group.filter((row) => {
 			const pct = toNumber(row.compositeScorePct);
 			return pct !== null && pct < MIN_ATTAINMENT_PCT;
 		}).length;
 
+		const snapshotPloCode = snapshotMappedPloByClo.get(
+			code.trim().toUpperCase(),
+		);
+		const dbPlo = group[0].clo.cloToPloMaps[0]?.plo;
+
 		rows.push({
 			cloCode: code,
 			cloDescription: group[0].clo.description,
-			ploCode: group[0].clo.cloToPloMaps[0]?.plo.code ?? null,
-			ploDescription: group[0].clo.cloToPloMaps[0]?.plo.description ?? null,
+			ploCode: snapshotPloCode ?? dbPlo?.code ?? null,
+			ploDescription:
+				snapshotPloCode && snapshotPloCode !== dbPlo?.code
+					? null
+					: (dbPlo?.description ?? null),
 			count: aggregate.count,
 			belowCount,
 			cloAttainmentRatePct:
 				aggregate.count === 0
 					? 0
-					: round2(((aggregate.count - belowCount) / aggregate.count) * 100),
+					: round2((attainingTargetCount / aggregate.count) * 100),
 			examPct: aggregate.examPct,
 			atPct: aggregate.atPct,
 			tlaPct: aggregate.tlaPct,
@@ -1489,7 +1763,7 @@ export async function listCloAttainment(
 	const run = await prisma.computationRun.findFirst({
 		where: { scope: sectionId },
 		orderBy: { runAt: "desc" },
-		select: { id: true },
+		select: { id: true, etlSnapshotJson: true },
 	});
 	if (!run) {
 		return {
@@ -1500,23 +1774,28 @@ export async function listCloAttainment(
 		};
 	}
 
-	const attainments = await prisma.cloAttainment.findMany({
-		where: { classSectionId: sectionId, computationRunId: run.id },
-		include: {
-			clo: {
-				select: {
-					code: true,
-					description: true,
-					cloToPloMaps: {
-						select: { plo: { select: { code: true, description: true } } },
+	const [attainments, atRiskCounts] = await Promise.all([
+		prisma.cloAttainment.findMany({
+			where: { classSectionId: sectionId, computationRunId: run.id },
+			include: {
+				clo: {
+					select: {
+						code: true,
+						description: true,
+						targetAttainmentPct: true,
+						cloToPloMaps: {
+							select: { plo: { select: { code: true, description: true } } },
+						},
 					},
 				},
 			},
-		},
-		orderBy: { clo: { code: "asc" } },
-	});
+			orderBy: { clo: { code: "asc" } },
+		}),
+		countRunAtRisk(sectionId, run.id),
+	]);
 
-	const rows = buildCloRows(attainments);
+	const snapshot = (run.etlSnapshotJson ?? null) as Partial<EtlSnapshot> | null;
+	const rows = buildCloRows(attainments, snapshot);
 	const averagePct = meanPct(rows.map((row) => row.weightedAvgPct));
 	return {
 		classSectionId: sectionId,
@@ -1531,8 +1810,23 @@ export async function listCloAttainment(
 				rows.length === 0
 					? null
 					: meanPct(rows.map((row) => row.cloAttainmentRatePct)),
+			atRiskStudentsCount: atRiskCounts.atRiskStudentsCount,
+			atRiskFlagsCount: atRiskCounts.atRiskFlagsCount,
 		},
 	};
+}
+
+async function countRunAtRisk(
+	classSectionId: string,
+	computationRunId: string,
+): Promise<{ atRiskStudentsCount: number; atRiskFlagsCount: number }> {
+	const flags = await prisma.atRiskFlag.findMany({
+		where: {
+			cloAttainment: { classSectionId, computationRunId },
+		},
+		select: { studentId: true },
+	});
+	return summarizeRunAtRiskFlags(flags);
 }
 
 /**

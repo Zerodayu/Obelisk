@@ -12,6 +12,7 @@ import { InvalidPloCodeError } from "./f01-variance";
 import {
 	AutoPreviewSchema,
 	CloRawDataSubmissionSchema,
+	ComputationRunsQuerySchema,
 	InitCloRawDataSchema,
 	ListAttainmentsSchema,
 	ReimportScoresSchema,
@@ -250,16 +251,26 @@ export const ingestPlugin = new Elysia({
 	)
 	.get(
 		"/computation-runs",
-		async ({ user }) => {
+		async ({ query, user }) => {
 			assertCanCaptureClassRecords(callerRole(user));
-			return ingestService.listComputationRuns(unitScopeOf(user));
+			if (query.classSectionId) {
+				await assertClassSectionInScope(
+					unitScopeOf(user),
+					query.classSectionId,
+				);
+			}
+			return ingestService.listComputationRuns(
+				unitScopeOf(user),
+				query.classSectionId,
+			);
 		},
 		{
 			auth: true,
+			query: ComputationRunsQuerySchema,
 			detail: {
 				summary: "Count 70/30 computation runs per term",
 				description:
-					"Unit-scoped volume of ComputationRun rows grouped by the academic term of the sections they scored. Powers the per-term run-volume chart.",
+					"Unit-scoped volume of ComputationRun rows grouped by the academic term of the sections they scored. A `classSectionId` narrows it to that section's runs. Powers the per-term run-volume chart.",
 				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
 				responses: {
 					200: { description: "Term -> run count + formula version" },
@@ -456,6 +467,38 @@ export const ingestPlugin = new Elysia({
 					401: { description: "Unauthorized" },
 					403: { description: "Caller's role may not capture class records" },
 					404: { description: "ClassSection not found" },
+				},
+			},
+		},
+	)
+	.post(
+		"/runs/:computationRunId/approve-f01",
+		async ({ params, user, status }) => {
+			const role = callerRole(user);
+			if (role !== "program_chair" && role !== "system_admin") {
+				throw new RoleAccessForbiddenError(
+					`Your role (${role}) may not promote F01 mappings — expected one of: program_chair, system_admin.`,
+				);
+			}
+			const result = await attainmentService.approveRunF01Mappings(
+				params.computationRunId,
+				user.id,
+				unitScopeOf(user),
+			);
+			return status(200, result);
+		},
+		{
+			auth: true,
+			params: t.Object({ computationRunId: t.String() }),
+			detail: {
+				summary: "Promote F01 mappings from a ComputationRun on Chair approval",
+				description:
+					"Replaces the course's canonical CloToPloMap rows with the validated snapshot from the approved ComputationRun, removing stale pairs inside a transaction.",
+				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
+				responses: {
+					200: { description: "F01 mappings promoted cleanly." },
+					403: { description: "Caller's role may not approve F01 mappings" },
+					404: { description: "ComputationRun not found" },
 				},
 			},
 		},

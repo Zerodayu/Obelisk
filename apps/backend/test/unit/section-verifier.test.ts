@@ -4,6 +4,7 @@ import {
 	type AcademicContextForComparison,
 	compareSectionToWorkbook,
 	extractSchoolYear,
+	findWorkbookSection,
 	normalizeSemester,
 } from "@v1/ingest/section-verifier";
 
@@ -282,5 +283,64 @@ describe("section-verifier: compareSectionToWorkbook", () => {
 		expect(result.status).toBe("unverified");
 		expect(result.mismatches).toHaveLength(0);
 		expect(result.warnings.length).toBeGreaterThanOrEqual(1);
+	});
+});
+
+describe("section-verifier: findWorkbookSection", () => {
+	const SECTIONS = [
+		{
+			id: "sec-1a-term1",
+			sectionCode: "1A",
+			termId: "term-1",
+			course: { code: "IT 101", program: { code: "BSIT" } },
+		},
+		{
+			id: "sec-1a-term2",
+			sectionCode: "1A",
+			termId: "term-2",
+			course: { code: "IT 101", program: { code: "BSIT" } },
+		},
+		{
+			id: "sec-2b",
+			sectionCode: "2B",
+			termId: "term-1",
+			course: { code: "IT 102", program: { code: "BSIT" } },
+		},
+	];
+
+	it("matches ignoring casing and whitespace", () => {
+		expect(
+			findWorkbookSection(SECTIONS, {
+				courseCode: " it101 ",
+				sectionCode: "1a",
+				programCode: "bsit",
+			})?.id,
+		).toBe("sec-1a-term1");
+	});
+
+	it("prefers the same term when several terms share the course/section", () => {
+		expect(
+			findWorkbookSection(SECTIONS, {
+				courseCode: "IT 101",
+				sectionCode: "1A",
+				termId: "term-2",
+			})?.id,
+		).toBe("sec-1a-term2");
+	});
+
+	it("returns undefined for a new section or a different program", () => {
+		expect(
+			findWorkbookSection(SECTIONS, {
+				courseCode: "IT 101",
+				sectionCode: "9Z",
+			}),
+		).toBeUndefined();
+		expect(
+			findWorkbookSection(SECTIONS, {
+				courseCode: "IT 101",
+				sectionCode: "1A",
+				programCode: "BSCS",
+			}),
+		).toBeUndefined();
 	});
 });

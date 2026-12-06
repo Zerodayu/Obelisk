@@ -27,6 +27,7 @@ import {
 import {
 	getCheckForm,
 	initCheckForm,
+	pullCheckUpstream,
 	saveCheckForm,
 } from "@/server/actions/check";
 
@@ -69,6 +70,7 @@ export function StudentExitSurveyForm() {
 	const termId = useAtomValue(selectedTermIdAtom);
 	const [loading, setLoading] = useState(false);
 	const [saving, setSaving] = useState(false);
+	const [pulling, setPulling] = useState(false);
 
 	const handleInit = useCallback(async () => {
 		if (!programId.trim() || !termId.trim()) return;
@@ -140,6 +142,32 @@ export function StudentExitSurveyForm() {
 
 	const auto = useAutoGenerate([programId, termId], handleInit);
 
+	const handlePullUpstream = useCallback(async () => {
+		if (!payload) return;
+		setPulling(true);
+		try {
+			const res = await pullCheckUpstream<Payload>(FORM_CODE, payload.id);
+			if (!res.ok) {
+				toastError({
+					title: "Pull failed",
+					description: res.error,
+					scope: "student-exit:pull",
+				});
+				return;
+			}
+			setPayload(res.data);
+			toast.create({
+				title:
+					(res.data.sourceCount ?? 0) > 0
+						? `Pulled ${res.data.sourceCount} exit questionnaire(s)`
+						: "No submitted student exit questionnaires found yet",
+				type: (res.data.sourceCount ?? 0) > 0 ? "success" : "info",
+			});
+		} finally {
+			setPulling(false);
+		}
+	}, [payload]);
+
 	if (!payload) {
 		return (
 			<Frame>
@@ -184,6 +212,13 @@ export function StudentExitSurveyForm() {
 					</p>
 				) : null}
 				<div className="ml-auto flex gap-2">
+					<Button
+						variant="outline"
+						onClick={handlePullUpstream}
+						disabled={pulling || saving || !editable}
+					>
+						{pulling ? "Pulling..." : "Pull Exit Questionnaires"}
+					</Button>
 					<Button
 						variant="outline"
 						onClick={auto.retry}

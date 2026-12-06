@@ -1,3 +1,4 @@
+import { codeOrder } from "@lib/code-order";
 import {
 	ingestClient,
 	type GenerateTemplatePayload,
@@ -37,8 +38,6 @@ export async function buildClassRecordTemplatePayload(
 					title: true,
 					program: { select: { code: true } },
 					clos: {
-						orderBy: { code: "asc" },
-						take: MAX_TEMPLATE_CLOS,
 						select: {
 							code: true,
 							description: true,
@@ -65,16 +64,22 @@ export async function buildClassRecordTemplatePayload(
 		semester_year: `${section.term.semester}, AY ${section.term.schoolYear}`,
 		instructor_name: section.faculty?.name ?? fallbackInstructorName,
 		program: programCode,
-		clos: section.course.clos.map((clo) => ({
-			clo_code: clo.code,
-			clo_statement: clo.description,
-			blooms_level: clo.bloomsLevel ?? null,
-			mapped_plos: clo.cloToPloMaps.map((map) => map.plo.code),
-			target_pct:
-				clo.targetAttainmentPct == null
-					? DEFAULT_TARGET_PCT
-					: Number(clo.targetAttainmentPct),
-		})),
+		// NOTE: natural order before the 10-slot cap so CLO10 can never push out CLO2.
+		clos: [...section.course.clos]
+			.sort((a, b) => codeOrder(a.code, b.code))
+			.slice(0, MAX_TEMPLATE_CLOS)
+			.map((clo) => ({
+				clo_code: clo.code,
+				clo_statement: clo.description,
+				blooms_level: clo.bloomsLevel ?? null,
+				mapped_plos: clo.cloToPloMaps
+					.map((map) => map.plo.code)
+					.sort(codeOrder),
+				target_pct:
+					clo.targetAttainmentPct == null
+						? DEFAULT_TARGET_PCT
+						: Number(clo.targetAttainmentPct),
+			})),
 	};
 }
 

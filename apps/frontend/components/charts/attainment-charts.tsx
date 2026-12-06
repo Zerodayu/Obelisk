@@ -24,9 +24,13 @@ import {
 import {
 	cloAttainmentsStateAtom,
 	cohortTrendsDataAtom,
+	cohortTrendsStateAtom,
 	peoAttainmentsDataAtom,
+	peoAttainmentsStateAtom,
 	ploAttainmentsDataAtom,
+	ploAttainmentsStateAtom,
 	scoreBandsDataAtom,
+	scoreBandsStateAtom,
 } from "@/lib/store/atoms/attainments";
 
 const FLOOR_NOTE =
@@ -48,10 +52,17 @@ const attainmentConfig = {
 } satisfies ChartConfig;
 
 const floorConfig = {
-	met: { label: "MET ≥70%", colors: { light: ["var(--success)"] } },
+	met: { label: "Composite ≥70%", colors: { light: ["var(--chart-1)"] } },
 	notMet: {
-		label: "NOT MET <70%",
+		label: "Composite <70%",
 		colors: { light: ["var(--destructive)"] },
+	},
+} satisfies ChartConfig;
+
+const rateConfig = {
+	rate: {
+		label: "Assessed Students Meeting CLO Target (Default >=70%)",
+		colors: { light: ["var(--chart-5)"] },
 	},
 } satisfies ChartConfig;
 
@@ -87,58 +98,95 @@ const cohortConfig = {
 	Y4: { label: "Year 4", colors: { light: ["var(--success)"] } },
 } satisfies LineConfig;
 
-/** Grouped bars of direct / indirect / composite CLO attainment (CHECK roll-up). */
-export function CloAttainmentBars({
-	data: override,
-}: {
-	data?: CloAttainmentDatum[];
-}) {
-	const state = useAtomValue(cloAttainmentsStateAtom);
-	if (state.status === "loading") return <ChartLoadingState />;
-	const data = override ?? state.data;
-	const rows = data.map((c) => ({
-		cloCode: c.cloCode,
-		direct: c.directScorePct ?? 0,
-		indirect: c.indirectScorePct ?? 0,
-		composite: c.compositeScorePct,
-	}));
-	if (rows.length === 0) return <ChartEmptyState />;
-	// The summary payload carries no per-CLO direct/indirect averages yet —
-	// omit those series rather than drawing zero-height bars (see the atom).
+function CloAttainmentBarsChart({ data }: { data: CloAttainmentDatum[] }) {
+	if (data.length === 0) return <ChartEmptyState />;
+
 	const hasDirect = data.some((c) => c.directScorePct != null);
 	const hasIndirect = data.some((c) => c.indirectScorePct != null);
+
+	if (hasDirect || hasIndirect) {
+		const rows = data.map((c) => ({
+			cloCode: c.cloCode,
+			direct: c.directScorePct ?? 0,
+			indirect: c.indirectScorePct ?? 0,
+			composite: c.compositeScorePct,
+		}));
+		return (
+			<EChartsBarChart
+				data={rows}
+				config={attainmentConfig}
+				xDataKey="cloCode"
+				className="h-full w-full"
+				referenceLine={{ value: 70, label: "70% Floor", color: "#DC2626" }}
+			>
+				<EChartsBarChart.Grid />
+				<EChartsBarChart.XAxis dataKey="cloCode" />
+				<EChartsBarChart.YAxis
+					tickFormatter={(value) => `${Number(value).toFixed(0)}%`}
+					label="Attainment"
+				/>
+				<EChartsBarChart.Tooltip
+					valueFormatter={(value) => `${value.toFixed(1)}%`}
+				/>
+				<EChartsBarChart.Legend />
+				{hasDirect ? <EChartsBarChart.Bar dataKey="direct" /> : null}
+				{hasIndirect ? <EChartsBarChart.Bar dataKey="indirect" /> : null}
+				<EChartsBarChart.Bar dataKey="composite" />
+			</EChartsBarChart>
+		);
+	}
+
+	const rows = data.map((c) => {
+		const below = c.isBelowThreshold || c.compositeScorePct < 70;
+		return {
+			cloCode: c.cloCode,
+			met: below ? null : c.compositeScorePct,
+			notMet: below ? c.compositeScorePct : null,
+		};
+	});
 
 	return (
 		<EChartsBarChart
 			data={rows}
-			config={attainmentConfig}
+			config={floorConfig}
 			xDataKey="cloCode"
 			className="h-full w-full"
 			stackType="stacked"
+			referenceLine={{ value: 70, label: "70% Floor", color: "#DC2626" }}
 		>
 			<EChartsBarChart.Grid />
 			<EChartsBarChart.XAxis dataKey="cloCode" />
 			<EChartsBarChart.YAxis
 				tickFormatter={(value) => `${Number(value).toFixed(0)}%`}
-				label="Attainment"
+				label="Mean %"
 			/>
-			<EChartsBarChart.Tooltip />
+			<EChartsBarChart.Tooltip
+				valueFormatter={(value) => `${value.toFixed(1)}%`}
+			/>
 			<EChartsBarChart.Legend />
-			{hasDirect ? <EChartsBarChart.Bar dataKey="direct" /> : null}
-			{hasIndirect ? <EChartsBarChart.Bar dataKey="indirect" /> : null}
-			<EChartsBarChart.Bar dataKey="composite" />
+			<EChartsBarChart.Bar dataKey="met" />
+			<EChartsBarChart.Bar dataKey="notMet" />
 		</EChartsBarChart>
 	);
 }
 
-/** Grouped bars of PLO attainment vs the configured target (≥70% floor). */
-export function PloAttainmentBars({
+function CloAttainmentBarsFromAtom() {
+	const state = useAtomValue(cloAttainmentsStateAtom);
+	if (state.status === "loading") return <ChartLoadingState />;
+	return <CloAttainmentBarsChart data={state.data} />;
+}
+
+/** Composite mean attainment per CLO (%) against the 70% threshold. */
+export function CloAttainmentBars({
 	data: override,
 }: {
-	data?: PloAttainmentDatum[];
+	data?: CloAttainmentDatum[];
 }) {
-	const atomData = useAtomValue(ploAttainmentsDataAtom);
-	const data = override ?? atomData;
+	if (override) return <CloAttainmentBarsChart data={override} />;
+	return <CloAttainmentBarsFromAtom />;
+}
+
+function PloAttainmentBarsChart({ data }: { data: PloAttainmentDatum[] }) {
 	const rows = data.map((p) => ({
 		ploCode: p.ploCode,
 		attained: p.attainedPct,
@@ -152,7 +200,6 @@ export function PloAttainmentBars({
 			config={ploConfig}
 			xDataKey="ploCode"
 			className="h-full w-full"
-			stackType="stacked"
 		>
 			<EChartsBarChart.Grid />
 			<EChartsBarChart.XAxis dataKey="ploCode" />
@@ -160,12 +207,31 @@ export function PloAttainmentBars({
 				tickFormatter={(value) => `${Number(value).toFixed(0)}%`}
 				label="Attainment"
 			/>
-			<EChartsBarChart.Tooltip />
+			<EChartsBarChart.Tooltip
+				valueFormatter={(value) => `${value.toFixed(1)}%`}
+			/>
 			<EChartsBarChart.Legend />
 			<EChartsBarChart.Bar dataKey="attained" />
 			<EChartsBarChart.Bar dataKey="target" />
 		</EChartsBarChart>
 	);
+}
+
+function PloAttainmentBarsFromAtom() {
+	const atomData = useAtomValue(ploAttainmentsDataAtom);
+	const state = useAtomValue(ploAttainmentsStateAtom);
+	if (state.status === "loading") return <ChartLoadingState />;
+	return <PloAttainmentBarsChart data={atomData} />;
+}
+
+/** Grouped bars of PLO attainment vs the configured target (≥70% floor). */
+export function PloAttainmentBars({
+	data: override,
+}: {
+	data?: PloAttainmentDatum[];
+}) {
+	if (override) return <PloAttainmentBarsChart data={override} />;
+	return <PloAttainmentBarsFromAtom />;
 }
 
 /** Bars of PEO attainment per PEO (biennial). Targetless — see the atom. */
@@ -175,6 +241,8 @@ export function PeoAttainmentBars({
 	data?: PeoAttainmentDatum[];
 }) {
 	const atomData = useAtomValue(peoAttainmentsDataAtom);
+	const state = useAtomValue(peoAttainmentsStateAtom);
+	if (!override && state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	const rows = data.map((p) => ({
 		peoCode: p.peoCode,
@@ -203,38 +271,57 @@ export function PeoAttainmentBars({
 }
 
 /**
- * Split bars that color each CLO MET (green) / NOT MET (red) against the
- * ≥70% hard floor — the two series hold nulls so a single value shows per label.
- * Data derives from the shared CLO-attainment atom (server-flagged threshold).
+ * CLO Attainment Rate per CLO (% of Assessed Students Meeting CLO Target
+ * (Default >=70%; equals Enrolled at 100% completeness)).
+ * Complements `CloAttainmentBars` (cohort mean score depth) with pass-breadth
+ * per CLO and `attaining / assessed` student counts in the tooltip.
  */
-export function AttainmentFloorBars() {
+export function CloAttainmentRateBars({
+	data: override,
+}: {
+	data?: CloAttainmentDatum[];
+}) {
 	const state = useAtomValue(cloAttainmentsStateAtom);
 	if (state.status === "loading") return <ChartLoadingState />;
-	const data = state.data;
+	const data = override ?? state.data;
 	const rows = data.map((c) => ({
-		label: c.cloCode,
-		met: c.isBelowThreshold ? null : c.compositeScorePct,
-		notMet: c.isBelowThreshold ? c.compositeScorePct : null,
+		cloCode: c.cloCode,
+		rate: c.cloAttainmentRatePct ?? 0,
+		attainingStudentsCount: c.attainingStudentsCount,
+		assessedStudentsCount: c.assessedStudentsCount,
 	}));
 	if (rows.length === 0) return <ChartEmptyState />;
 
 	return (
 		<EChartsBarChart
 			data={rows}
-			config={floorConfig}
-			xDataKey="label"
+			config={rateConfig}
+			xDataKey="cloCode"
 			className="h-full w-full"
-			stackType="stacked"
+			referenceLine={{ value: 70, label: "70% Target", color: "#D97706" }}
 		>
 			<EChartsBarChart.Grid />
-			<EChartsBarChart.XAxis dataKey="label" />
+			<EChartsBarChart.XAxis dataKey="cloCode" />
 			<EChartsBarChart.YAxis
 				tickFormatter={(value) => `${Number(value).toFixed(0)}%`}
+				label="Pass Rate"
 			/>
-			<EChartsBarChart.Tooltip />
+			<EChartsBarChart.Tooltip
+				valueFormatter={(value, row) => {
+					const attained = row.attainingStudentsCount;
+					const assessed = row.assessedStudentsCount;
+					if (
+						typeof attained === "number" &&
+						typeof assessed === "number" &&
+						assessed > 0
+					) {
+						return `${value.toFixed(1)}% (${attained}/${assessed} assessed students meeting CLO target)`;
+					}
+					return `${value.toFixed(1)}%`;
+				}}
+			/>
 			<EChartsBarChart.Legend />
-			<EChartsBarChart.Bar dataKey="met" />
-			<EChartsBarChart.Bar dataKey="notMet" />
+			<EChartsBarChart.Bar dataKey="rate" />
 		</EChartsBarChart>
 	);
 }
@@ -246,6 +333,8 @@ export function CohortTrendLines({
 	data?: CohortTrendDatum[];
 }) {
 	const atomData = useAtomValue(cohortTrendsDataAtom);
+	const state = useAtomValue(cohortTrendsStateAtom);
+	if (!override && state.status === "loading") return <ChartLoadingState />;
 	const data = override ?? atomData;
 	const terms = [...new Set(data.map((d) => d.term))];
 	const rows = terms.map((term) => {
@@ -283,10 +372,7 @@ export function CohortTrendLines({
 	);
 }
 
-/** Distribution of student-CLO records across the 4-tier rubric bands. */
-export function ScoreBandBars({ data: override }: { data?: ScoreBandDatum[] }) {
-	const atomData = useAtomValue(scoreBandsDataAtom);
-	const data = override ?? atomData;
+function ScoreBandBarsChart({ data }: { data: ScoreBandDatum[] }) {
 	const rows = data.map((b) => ({ band: b.band, count: b.studentCount }));
 	if (rows.length === 0) return <ChartEmptyState />;
 	return (
@@ -306,6 +392,19 @@ export function ScoreBandBars({ data: override }: { data?: ScoreBandDatum[] }) {
 			<EChartsBarChart.Bar dataKey="count" variant="expandable" />
 		</EChartsBarChart>
 	);
+}
+
+function ScoreBandBarsFromAtom() {
+	const atomData = useAtomValue(scoreBandsDataAtom);
+	const state = useAtomValue(scoreBandsStateAtom);
+	if (state.status === "loading") return <ChartLoadingState />;
+	return <ScoreBandBarsChart data={atomData} />;
+}
+
+/** Distribution of student-CLO records across the 4-tier rubric bands. */
+export function ScoreBandBars({ data: override }: { data?: ScoreBandDatum[] }) {
+	if (override) return <ScoreBandBarsChart data={override} />;
+	return <ScoreBandBarsFromAtom />;
 }
 
 export const ATTAINMENT_FLOOR_NOTE = FLOOR_NOTE;

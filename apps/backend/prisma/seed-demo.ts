@@ -310,20 +310,15 @@ async function main() {
 		})),
 	});
 
-	// CLO1–5 exist for the first course already (prisma/seed.ts); extend every
-	// demo course so each cohort has its own CLO set.
+	// CLO1–5 exist for F01-seeded courses already (prisma/seed.ts); create any
+	// missing CLOs for demo courses without overwriting F01 statements/targets.
 	for (const course of courses) {
 		for (const code of DEMO_CLO_CODES) {
 			const existing = await prisma.clo.findFirst({
 				where: { courseId: course.id, code },
 				select: { id: true },
 			});
-			if (existing) {
-				await prisma.clo.update({
-					where: { id: existing.id },
-					data: { description: `${code} for ${course.code} (demo)` },
-				});
-			} else {
+			if (!existing) {
 				await prisma.clo.create({
 					data: {
 						id: crypto.randomUUID(),
@@ -351,13 +346,16 @@ async function main() {
 		closByCourse.set(clo.courseId, list);
 	}
 
-	// CLO→PLO coverage: every CLO maps to two PLOs, cycling all 13 PLOs.
+	// Preserve F01 CloToPloMap rows on IT 101 (seeded by prisma/seed.ts); seed
+	// demo CLO→PLO coverage only for the remaining demo courses.
+	const it101Id = courseByCode.get("IT 101")?.id;
+	const nonF01Clos = demoClos.filter((clo) => clo.courseId !== it101Id);
 	await prisma.cloToPloMap.deleteMany({
-		where: { cloId: { in: demoClos.map((clo) => clo.id) } },
+		where: { cloId: { in: nonF01Clos.map((clo) => clo.id) } },
 	});
 	const stages = ["i", "p", "d"] as const;
 	await prisma.cloToPloMap.createMany({
-		data: demoClos.flatMap((clo) => {
+		data: nonF01Clos.flatMap((clo) => {
 			const cloIndex = Number(clo.code.replace("CLO", "")) - 1;
 			const first = program.plos[cloIndex % program.plos.length];
 			const second = program.plos[(cloIndex * 5 + 7) % program.plos.length];
@@ -392,14 +390,14 @@ async function main() {
 	});
 
 	// Ensure the PLOs not covered by the per-CLO-code mapping above still have
-	// data: map each of them to CLO1 of every demo course (neutral weight).
+	// data: map each of them to CLO1 of every non-F01 demo course (neutral weight).
 	const mappedPloIds = new Set(
 		program.plos
 			.filter((_, i) => [0, 1, 2, 3, 4, 7, 9, 12].includes(i))
 			.map((plo) => plo.id),
 	);
 	const unmappedPlos = program.plos.filter((plo) => !mappedPloIds.has(plo.id));
-	const clo1s = demoClos.filter((clo) => clo.code === "CLO1");
+	const clo1s = nonF01Clos.filter((clo) => clo.code === "CLO1");
 	await prisma.cloToPloMap.createMany({
 		data: unmappedPlos.flatMap((plo) =>
 			clo1s.map((clo) => ({
@@ -545,125 +543,6 @@ async function main() {
 			},
 		});
 	}
-
-	// --- Second demo program (multi-program institutional report view) --------
-	console.log("Seeding second demo program (BSIS)...");
-	const secondProgram = await prisma.program.create({
-		data: {
-			id: `${DEMO_PREFIX}program-2`,
-			code: "BSIS",
-			name: "BS Business Information Systems",
-			departmentId: program.departmentId,
-		},
-	});
-	const secondCourse = await prisma.course.create({
-		data: {
-			id: `${DEMO_PREFIX}course-2`,
-			programId: secondProgram.id,
-			code: "BSIS 101",
-			title: "Business Information Systems",
-		},
-	});
-	const secondClos = DEMO_CLO_CODES.map((code) => ({
-		id: `${DEMO_PREFIX}clo-2-${code}`,
-		courseId: secondCourse.id,
-		code,
-		description: `${code} for ${secondCourse.code} (demo)`,
-	}));
-	for (const clo of secondClos) {
-		await prisma.clo.create({
-			data: {
-				id: clo.id,
-				courseId: clo.courseId,
-				code: clo.code,
-				description: clo.description,
-			},
-		});
-	}
-	await prisma.cloToPloMap.createMany({
-		data: secondClos.map((clo, index) => ({
-			id: crypto.randomUUID(),
-			cloId: clo.id,
-			ploId: program.plos[(index + 1) % program.plos.length].id,
-			weight: 1,
-			stage: null,
-		})),
-	});
-	const secondPlos = await prisma.plo.findMany({
-		where: { programId: secondProgram.id },
-		select: { id: true, code: true },
-	});
-	const secondStudents = Array.from({ length: 12 }, (_, index) => ({
-		studentNumber: `BSIS-${index + 1}`,
-		firstName: `Biz${index}`,
-		lastName: `Student${index}`,
-		yearLevel: (index % 4) + 1,
-	}));
-	await prisma.student.createMany({
-		data: secondStudents.map((student, index) => ({
-			id: `${DEMO_PREFIX}student-bs-${index + 1}`,
-			studentNumber: student.studentNumber,
-			anonymizedId: `${DEMO_PREFIX}anon-bs-${index + 1}`,
-			programId: secondProgram.id,
-			firstName: student.firstName,
-			lastName: student.lastName,
-			yearLevel: student.yearLevel,
-			studentStatus: "active",
-		})),
-	});
-	const secondSectionId = `${DEMO_PREFIX}section-2`;
-	await prisma.classSection.create({
-		data: {
-			id: secondSectionId,
-			courseId: secondCourse.id,
-			termId: latestTerm.id,
-			sectionCode: "BS2",
-			facultyId,
-		},
-	});
-	await attainmentService.persistAttainment(
-		{
-			header: buildHeader({
-				courseCode: secondCourse.code,
-				courseTitle: secondCourse.title,
-				sectionCode: "BS2",
-				schoolYear: latestTerm.schoolYear,
-				semester: latestTerm.semester,
-				studentCount: secondStudents.length,
-			}),
-			attainments: buildAttainments(secondStudents, DEMO_CLO_CODES, 2),
-			clo_plo_mapping: [],
-			formula_version: "70_30_v1",
-			section_extraction: "missing_sheet",
-		},
-		secondSectionId,
-		facultyId,
-	);
-	const secondTargetDraft = await targetSettingMatrixService.init(
-		secondProgram.id,
-		latestTerm.id,
-		deanId,
-	);
-	const secondTargetRows = await prisma.ploTargetRow.findMany({
-		where: { targetSettingMatrixId: secondTargetDraft.draft.id },
-		orderBy: { sortOrder: "asc" },
-		select: { id: true },
-	});
-	for (const row of secondTargetRows) {
-		await prisma.ploTargetRow.update({
-			where: { id: row.id },
-			data: {
-				y1TargetPct: 70,
-				y2TargetPct: 70,
-				y3TargetPct: 70,
-				y4TargetPct: 70,
-			},
-		});
-	}
-	await prisma.formSubmission.update({
-		where: { id: secondTargetDraft.draft.id },
-		data: { status: "approved" },
-	});
 
 	// --- Roll-up submissions (read routes re-derive their payloads) ----------
 	console.log("Creating roll-up submissions...");
@@ -1101,14 +980,10 @@ async function main() {
 	});
 
 	console.log("\nDemo seed finished.");
-	console.log(`  programs: ${PROGRAM_CODE} + BSIS`);
-	console.log(`  second program: ${secondProgram.id}`);
+	console.log(`  program: ${PROGRAM_CODE}`);
 	console.log(`  terms: ${DEMO_TERMS.length}, sections: ${sectionRuns.length}`);
 	console.log(
-		`  students: ${DEMO_STUDENTS.length}, attainment rows: ${sectionRuns.length * 6 * DEMO_CLO_CODES.length}`,
-	);
-	console.log(
-		`  second program students: ${secondStudents.length}, CLOs: ${secondClos.length}`,
+		`  students: ${DEMO_STUDENTS.length}, attainment rows: ${sectionRuns.length * 10 * DEMO_CLO_CODES.length}`,
 	);
 	console.log(
 		`  gap rows: ${gapRows.length}, CQI entries: ${cqiEntries.length}, CTL rows: ${ctlRows.length}`,

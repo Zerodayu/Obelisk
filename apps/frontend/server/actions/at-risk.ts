@@ -42,6 +42,8 @@ export interface AtRiskFlagRow {
 	};
 	cloAttainment: {
 		classSectionId: string | null;
+		/** Composite CLO score that tripped the 70% floor. */
+		compositeScorePct: number | null;
 		/** Course §section context — null when the flag has no attainment. */
 		classSection: {
 			sectionCode: string;

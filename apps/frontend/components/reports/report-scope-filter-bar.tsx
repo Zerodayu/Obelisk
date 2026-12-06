@@ -54,7 +54,7 @@ export function ReportScopeFilterBar({
 					value={scope.program}
 					list="scope-programs"
 					placeholder="All programs"
-					className="h-9 w-36 rounded-lg"
+					className="h-9 w-36 rounded-xl"
 					onChange={(e) => onChange({ ...scope, program: e.target.value })}
 				/>
 				{programs ? (
@@ -75,7 +75,7 @@ export function ReportScopeFilterBar({
 					value={scope.subject}
 					list="scope-courses"
 					placeholder="All subjects"
-					className="h-9 w-36 rounded-lg"
+					className="h-9 w-36 rounded-xl"
 					onChange={(e) => onChange({ ...scope, subject: e.target.value })}
 				/>
 				{courses ? (
@@ -94,7 +94,7 @@ export function ReportScopeFilterBar({
 					value={scope.instructor}
 					list="scope-instructors"
 					placeholder="All instructors"
-					className="h-9 w-44 rounded-lg"
+					className="h-9 w-44 rounded-xl"
 					onChange={(e) => onChange({ ...scope, instructor: e.target.value })}
 				/>
 				{instructors ? (
@@ -109,7 +109,6 @@ export function ReportScopeFilterBar({
 				<Button
 					type="button"
 					variant="outline"
-					size="sm"
 					className="rounded-full"
 					onClick={onApply}
 				>

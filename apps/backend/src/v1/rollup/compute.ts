@@ -1,3 +1,4 @@
+import type { EtlSnapshot } from "@lib/ingest/ingest-client";
 import { MIN_ATTAINMENT_PCT, round2 } from "@lib/validators/attainment";
 
 /**
@@ -199,4 +200,86 @@ function termOrder(a: CohortTerm, b: CohortTerm): number {
 		a.schoolYear.localeCompare(b.schoolYear) ||
 		a.semester.localeCompare(b.semester)
 	);
+}
+
+/** Counts distinct at-risk students and total at-risk flags for a computation run. */
+export function summarizeRunAtRiskFlags(
+	flags: ReadonlyArray<{ studentId: string }>,
+): { atRiskStudentsCount: number; atRiskFlagsCount: number } {
+	return {
+		atRiskStudentsCount: new Set(flags.map((flag) => flag.studentId)).size,
+		atRiskFlagsCount: flags.length,
+	};
+}
+
+/**
+ * Resolves a `ComputationRun`'s effective CLO→PLO mappings for rollups:
+ * prefers the section/term snapshot (`effectiveCloPloMapping`) so concurrent
+ * sections or cross-term instructors never corrupt each other, falling back to
+ * canonical course-scoped `CloToPloMap` only for legacy runs without a snapshot.
+ */
+export function resolveRunCloPloMapping(
+	snapshot: Partial<EtlSnapshot> | null | undefined,
+	canonicalCourseMapping: Record<string, unknown>[],
+): Record<string, unknown>[] {
+	const snapMap = snapshot?.effectiveCloPloMapping;
+	if (
+		Array.isArray(snapMap) &&
+		(snapMap.length > 0 || Array.isArray(snapshot?.setup_clos))
+	) {
+		return snapMap.map((entry) => ({
+			clo_code: entry.clo_code,
+			plo_code: entry.plo_code,
+			correlation_strength:
+				typeof entry.correlation_strength === "number" &&
+				Number.isFinite(entry.correlation_strength)
+					? entry.correlation_strength
+					: 1,
+			...(entry.target_pct != null ? { target_pct: entry.target_pct } : {}),
+		}));
+	}
+	if (canonicalCourseMapping.length > 0) {
+		return canonicalCourseMapping;
+	}
+	if (Array.isArray(snapshot?.clo_plo_mapping)) {
+		return snapshot.clo_plo_mapping;
+	}
+	return [];
+}
+
+/**
+ * Resolves per-CLO target attainment % (`>=70.0` default) for a `ComputationRun`:
+ * canonical course `Clo.targetAttainmentPct` overlaid with the run's F01
+ * `effectiveCloTargets` / `setup_clos[].target_pct` snapshot.
+ */
+export function resolveRunCloTargets(
+	snapshot: Partial<EtlSnapshot> | null | undefined,
+	canonicalCourseTargets: Record<string, number>,
+): Record<string, number> {
+	const targets: Record<string, number> = { ...canonicalCourseTargets };
+	if (snapshot?.effectiveCloTargets) {
+		for (const [rawCode, target] of Object.entries(
+			snapshot.effectiveCloTargets,
+		)) {
+			const code = rawCode.trim().toUpperCase();
+			if (code && typeof target === "number" && Number.isFinite(target)) {
+				targets[code] = target;
+			}
+		}
+	}
+	if (Array.isArray(snapshot?.setup_clos)) {
+		for (const clo of snapshot.setup_clos) {
+			const code = String(clo.clo_code ?? "")
+				.trim()
+				.toUpperCase();
+			if (
+				code &&
+				typeof clo.target_pct === "number" &&
+				Number.isFinite(clo.target_pct)
+			) {
+				targets[code] = clo.target_pct;
+			}
+		}
+	}
+	return targets;
 }

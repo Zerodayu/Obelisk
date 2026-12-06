@@ -85,9 +85,37 @@ const EXIT_TALLY_COLUMNS: Column[] = [
 		readOnly: true,
 		source: EXIT_QUESTIONNAIRE_SOURCE,
 	},
-	{ key: "totalResponses", label: "N", readOnly: true },
-	{ key: "percentAgree", label: "% A+SA", format: "percent", readOnly: true },
-	{ key: "meanRating", label: "Mean", readOnly: true },
+	{
+		key: "totalResponses",
+		label: "Valid Ratings (N)",
+		tooltip: "Total responses across 1–5",
+		readOnly: true,
+	},
+	{
+		key: "percentAgree",
+		label: "% Agree + Strongly Agree",
+		tooltip: "(Count of 4 + 5) ÷ N × 100",
+		format: "percent",
+		readOnly: true,
+	},
+	{
+		key: "meanRating",
+		label: "Weighted Mean",
+		tooltip: "Σ(Rating × Count) ÷ N (1.00–5.00)",
+		readOnly: true,
+	},
+];
+
+const EXIT_TALLY_FILED_COLUMNS: Column[] = [
+	{ key: "ploCode", label: "PLO" },
+	{ key: "rating5Count", label: "5" },
+	{ key: "rating4Count", label: "4" },
+	{ key: "rating3Count", label: "3" },
+	{ key: "rating2Count", label: "2" },
+	{ key: "rating1Count", label: "1" },
+	{ key: "totalResponses", label: "N" },
+	{ key: "percentAgree", label: "% A+SA", format: "percent" },
+	{ key: "meanRating", label: "Mean" },
 ];
 
 /** CLO Achievement Survey (Student Self-Assessment). */
@@ -392,49 +420,66 @@ export const cloPerceptionSurveyLayout: FormLayout = {
 					table: {
 						path: "cloRows",
 						editable: true,
+						addable: true,
+						removable: true,
+						addLabel: "Add CLO Row",
 						columns: [
 							{
 								key: "cloCode",
 								label: "CLO",
-								readOnly: true,
 								source: COURSE_SOURCE,
 							},
 							{
 								key: "statement",
 								label: "CLO Statement",
-								readOnly: true,
 								source: COURSE_SOURCE,
 							},
 							{
 								key: "rating5Count",
-								label: "SA (5)",
+								label: "Strongly Agree (5)",
+								tooltip: "Number of students rating 5 (Strongly Agree)",
 								source: CLO_SURVEY_SOURCE,
 							},
 							{
 								key: "rating4Count",
-								label: "A (4)",
+								label: "Agree (4)",
+								tooltip: "Number of students rating 4 (Agree)",
 								source: CLO_SURVEY_SOURCE,
 							},
 							{
 								key: "rating3Count",
-								label: "N (3)",
+								label: "Neutral (3)",
+								tooltip: "Number of students rating 3 (Neutral)",
 								source: CLO_SURVEY_SOURCE,
 							},
 							{
 								key: "rating2Count",
-								label: "D (2)",
+								label: "Disagree (2)",
+								tooltip: "Number of students rating 2 (Disagree)",
 								source: CLO_SURVEY_SOURCE,
 							},
 							{
 								key: "rating1Count",
-								label: "SD (1)",
+								label: "Strongly Disagree (1)",
+								tooltip: "Number of students rating 1 (Strongly Disagree)",
 								source: CLO_SURVEY_SOURCE,
 							},
-							{ key: "totalResponses", label: "N", readOnly: true },
-							{ key: "meanRating", label: "Mean", readOnly: true },
+							{
+								key: "totalResponses",
+								label: "Valid Ratings (N)",
+								tooltip: "Auto-computed sum of ratings 1–5",
+								readOnly: true,
+							},
+							{
+								key: "meanRating",
+								label: "Weighted Mean",
+								tooltip: "Auto-computed Σ(rating × count) ÷ N",
+								readOnly: true,
+							},
 							{
 								key: "percentAgree",
-								label: "% 4+5",
+								label: "% Agree (4–5)",
+								tooltip: "Auto-computed (4 + 5) ÷ N × 100",
 								format: "percent",
 								readOnly: true,
 							},
@@ -715,6 +760,9 @@ export const multiSectionCloConsolidationLayout: FormLayout = {
 					table: {
 						path: "sectionRows",
 						editable: true,
+						addable: true,
+						removable: true,
+						addLabel: "Add section",
 						columns: [
 							{
 								key: "section",
@@ -1167,11 +1215,13 @@ export const multiSectionCloConsolidationLayout: FormLayout = {
 					table: {
 						path: "actionRows",
 						editable: true,
+						addable: true,
+						removable: true,
+						addLabel: "Add action row",
 						columns: [
 							{
 								key: "cloCode",
 								label: "CLO",
-								readOnly: true,
 								source: COURSE_SOURCE,
 							},
 							{ key: "findingGap", label: "Finding / Gap", multiline: true },
@@ -1366,6 +1416,13 @@ export const cloAttainmentSummaryLayout: FormLayout = {
 								readOnly: true,
 								source: COURSE_SOURCE,
 							},
+							{
+								key: "cloAttainmentRatePct",
+								label: "CLO Attainment Rate (%)",
+								format: "percent",
+								readOnly: true,
+								source: RAW_CLO_SOURCE,
+							},
 							{ key: "level", label: "Level", readOnly: true },
 							{ key: "status", label: "Status ≥70%", readOnly: true },
 						],
@@ -1382,6 +1439,11 @@ export const cloAttainmentSummaryLayout: FormLayout = {
 								label: "Full-Term CLO Att (%)",
 								format: "percent",
 							},
+							{
+								key: "cloAttainmentRatePct",
+								label: "CLO Attainment Rate (%)",
+								format: "percent",
+							},
 							{ key: "level", label: "Level" },
 							{ key: "status", label: "Status ≥70%" },
 						],
@@ -1394,6 +1456,13 @@ export const cloAttainmentSummaryLayout: FormLayout = {
 						{
 							key: "summary.averagePct",
 							label: "Cohort Average",
+							format: "percent",
+							readOnly: true,
+						},
+						{
+							key: "summary.cloAttainmentRatePct",
+							label:
+								"CLO Attainment Rate (% of Assessed Students Meeting CLO Target (Default >=70%; equals Enrolled at 100% completeness))",
 							format: "percent",
 							readOnly: true,
 						},
@@ -1685,6 +1754,10 @@ export const studentExitQuestionnaireLayout: FormLayout = {
 								readOnly: true,
 							},
 						],
+						filedColumns: [
+							...EXIT_TALLY_FILED_COLUMNS,
+							{ key: "interpretation", label: "Interpretation" },
+						],
 						emptyText: "No PLO tally filed",
 					},
 				},
@@ -1846,6 +1919,10 @@ export const studentExitSurveyLayout: FormLayout = {
 								readOnly: true,
 							},
 						],
+						filedColumns: [
+							...EXIT_TALLY_FILED_COLUMNS,
+							{ key: "targetMet", label: "Target Met? ≥80%", format: "yesNo" },
+						],
 						emptyText: "No Year 1 PLO tally filed",
 					},
 				},
@@ -1862,6 +1939,10 @@ export const studentExitSurveyLayout: FormLayout = {
 								format: "yesNo",
 								readOnly: true,
 							},
+						],
+						filedColumns: [
+							...EXIT_TALLY_FILED_COLUMNS,
+							{ key: "targetMet", label: "Target Met? ≥80%", format: "yesNo" },
 						],
 						emptyText: "No Year 2 PLO tally filed",
 					},
@@ -1880,6 +1961,10 @@ export const studentExitSurveyLayout: FormLayout = {
 								readOnly: true,
 							},
 						],
+						filedColumns: [
+							...EXIT_TALLY_FILED_COLUMNS,
+							{ key: "targetMet", label: "Target Met? ≥80%", format: "yesNo" },
+						],
 						emptyText: "No Year 3 PLO tally filed",
 					},
 				},
@@ -1896,6 +1981,10 @@ export const studentExitSurveyLayout: FormLayout = {
 								format: "yesNo",
 								readOnly: true,
 							},
+						],
+						filedColumns: [
+							...EXIT_TALLY_FILED_COLUMNS,
+							{ key: "targetMet", label: "Target Met? ≥80%", format: "yesNo" },
 						],
 						emptyText: "No Year 4 PLO tally filed",
 					},

@@ -78,7 +78,7 @@ export function CloRawDataWorkflow() {
 
 	if (!classSectionId) {
 		return (
-			<section className="bg-muted/30 text-muted-foreground rounded-xl border border-dashed p-4 text-sm">
+			<section className="bg-muted/30 text-muted-foreground rounded-2xl border border-dashed p-4 text-sm">
 				Select a class section below to start a submission.
 			</section>
 		);
@@ -86,7 +86,7 @@ export function CloRawDataWorkflow() {
 
 	if (loading) {
 		return (
-			<section className="bg-card rounded-xl border p-4 shadow-sm">
+			<section className="bg-card rounded-2xl border p-4 shadow-sm">
 				<div className="text-muted-foreground flex items-center gap-2 text-sm">
 					<Spinner className="size-4" /> Loading approval status…
 				</div>
@@ -96,17 +96,13 @@ export function CloRawDataWorkflow() {
 
 	if (!submissionId) {
 		return (
-			<section className="bg-muted/30 rounded-xl border border-dashed p-4">
+			<section className="bg-muted/30 rounded-2xl border border-dashed p-4">
 				<div className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 text-sm">
 					<span>
 						No submission for this section yet — capture the class record, then
 						start the approval workflow.
 					</span>
-					<Button
-						size="sm"
-						disabled={starting}
-						onClick={() => void handleStart()}
-					>
+					<Button disabled={starting} onClick={() => void handleStart()}>
 						{starting ? "Starting…" : "Start submission"}
 					</Button>
 				</div>

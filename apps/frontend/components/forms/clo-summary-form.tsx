@@ -19,8 +19,12 @@ import { toast, toastError } from "@/components/ui/toast";
 import { layoutForCode } from "@/lib/forms/layouts";
 import { saveWithManualData } from "@/lib/forms/manual-persistence";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
-import { selectedClassSectionIdAtom } from "@/lib/store/atoms/academic";
+import {
+	selectedClassSectionAtom,
+	selectedClassSectionIdAtom,
+} from "@/lib/store/atoms/academic";
 import { refreshCloAttainmentsAtom } from "@/lib/store/atoms/attainments";
+import { userAtom } from "@/lib/store/atoms/user";
 import { generateCloSummary } from "@/server/actions/rollup";
 
 interface CloSummaryRow {
@@ -46,13 +50,16 @@ interface CloSummaryPayload {
 	sectionCode: string;
 	program: { code: string; name: string };
 	term: { schoolYear: string; semester: string };
+	facultyName?: string | null;
 	summary: {
 		averagePct: number | null;
 		level: string | null;
 		belowCount: number;
 		totalCount: number;
-		/** CLO Attainment Rate (% of Students Meeting >=70% Target). */
+		/** CLO Attainment Rate (% of Assessed Students Meeting CLO Target (Default >=70%; equals Enrolled at 100% completeness)). */
 		cloAttainmentRatePct?: number | null;
+		atRiskStudentsCount?: number | null;
+		atRiskFlagsCount?: number | null;
 	};
 	rows: CloSummaryRow[];
 }
@@ -61,6 +68,8 @@ export function CloSummaryForm() {
 	const [payload, setPayload] = useState<CloSummaryPayload | null>(null);
 	// NOTE: target section comes from the dashboard picker, not local state.
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
+	const selectedSection = useAtomValue(selectedClassSectionAtom);
+	const user = useAtomValue(userAtom);
 	const [loading, setLoading] = useState(false);
 	const [dirty, setDirty] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -92,6 +101,79 @@ export function CloSummaryForm() {
 
 	const auto = useAutoGenerate([classSectionId], handleGenerate);
 
+	const exportMiniReport = useCallback(async () => {
+		if (!payload) return;
+		const resolvedFacultyName =
+			payload.facultyName ??
+			(selectedSection?.id === payload.classSectionId
+				? selectedSection.faculty?.name
+				: undefined) ??
+			selectedSection?.faculty?.name ??
+			user?.name ??
+			"Faculty";
+		// NOTE: open the tab before any await — after one, browsers block it as a popup; opens PDF instead of downloading.
+		const tab = window.open("", "_blank");
+		if (!tab) {
+			toastError({
+				title: "Pop-up blocked",
+				description: "Allow pop-ups for this site to view the PDF.",
+				scope: "clo-mini-report",
+			});
+			return;
+		}
+		try {
+			const [{ pdf }, { CourseAttainmentMiniReport }] = await Promise.all([
+				import("@react-pdf/renderer"),
+				import("@/components/pdf/course-attainment-mini-report"),
+			]);
+			const blob = await pdf(
+				<CourseAttainmentMiniReport
+					course={payload.course}
+					sectionCode={payload.sectionCode}
+					program={payload.program}
+					term={payload.term}
+					facultyName={resolvedFacultyName}
+					summary={{
+						averagePct: payload.summary.averagePct,
+						level: payload.summary.level,
+						belowCount: payload.summary.belowCount,
+						totalCount: payload.summary.totalCount,
+						cloAttainmentRatePct: payload.summary.cloAttainmentRatePct ?? null,
+						atRiskStudentsCount: payload.summary.atRiskStudentsCount ?? null,
+						atRiskFlagsCount: payload.summary.atRiskFlagsCount ?? null,
+					}}
+					atRiskCount={payload.summary.atRiskStudentsCount ?? 0}
+					rows={payload.rows.map((row) => ({
+						cloCode: row.cloCode,
+						cloDescription: row.cloDescription ?? row.cloCode,
+						mappedPlos: row.ploCode ? [row.ploCode] : [],
+						weightedAvgPct: row.weightedAvgPct,
+						cloAttainmentRatePct: row.cloAttainmentRatePct ?? null,
+						level: row.level,
+						status: row.status,
+					}))}
+					generatedAt={payload.generatedAt}
+				/>,
+			).toBlob();
+			const url = URL.createObjectURL(blob);
+			tab.location.href = url;
+			// NOTE: the new tab still needs the URL — revoke later, not immediately.
+			setTimeout(() => URL.revokeObjectURL(url), 60_000);
+			toast.success({
+				title: "PDF opened",
+				description: "Course Attainment Mini-Report",
+			});
+		} catch (e) {
+			tab.close();
+			toastError({
+				title: "PDF export failed",
+				description:
+					e instanceof Error ? e.message : "Could not build the PDF.",
+				scope: "clo-mini-report",
+			});
+		}
+	}, [payload, selectedSection, user]);
+
 	if (!payload) {
 		return (
 			<Frame>
@@ -114,59 +196,6 @@ export function CloSummaryForm() {
 	}
 
 	const layout = layoutForCode("clo_attainment_summary");
-
-	const exportMiniReport = useCallback(async () => {
-		if (!payload) return;
-		try {
-			const [{ pdf }, { CourseAttainmentMiniReport }] = await Promise.all([
-				import("@react-pdf/renderer"),
-				import("@/components/pdf/course-attainment-mini-report"),
-			]);
-			const blob = await pdf(
-				<CourseAttainmentMiniReport
-					course={payload.course}
-					sectionCode={payload.sectionCode}
-					program={payload.program}
-					term={payload.term}
-					facultyName={"Faculty"}
-					summary={{
-						averagePct: payload.summary.averagePct,
-						level: payload.summary.level,
-						belowCount: payload.summary.belowCount,
-						totalCount: payload.summary.totalCount,
-						cloAttainmentRatePct: payload.summary.cloAttainmentRatePct ?? null,
-					}}
-					atRiskCount={payload.summary.belowCount}
-					rows={payload.rows.map((row) => ({
-						cloCode: row.cloCode,
-						cloDescription: row.cloDescription ?? row.cloCode,
-						mappedPlos: row.ploCode ? [row.ploCode] : [],
-						weightedAvgPct: row.weightedAvgPct,
-						cloAttainmentRatePct: row.cloAttainmentRatePct ?? null,
-						level: row.level,
-						status: row.status,
-					}))}
-					generatedAt={payload.generatedAt}
-				/>,
-			).toBlob();
-			const url = URL.createObjectURL(blob);
-			const anchor = document.createElement("a");
-			anchor.href = url;
-			anchor.download = `${payload.course.code}_${payload.sectionCode}_CourseAttainment_MiniReport.pdf`;
-			document.body.appendChild(anchor);
-			anchor.click();
-			anchor.remove();
-			setTimeout(() => URL.revokeObjectURL(url), 60_000);
-			toast.create({ title: "Mini-report PDF exported", type: "success" });
-		} catch (e) {
-			toastError({
-				title: "PDF export failed",
-				description:
-					e instanceof Error ? e.message : "Could not build the PDF.",
-				scope: "clo-mini-report",
-			});
-		}
-	}, [payload]);
 
 	const saveManualFields = async () => {
 		setSaving(true);
@@ -195,38 +224,73 @@ export function CloSummaryForm() {
 	return (
 		<div className="space-y-4">
 			<SubmissionStatusCard submissionId={payload.formSubmissionId} />
+			<div className="border-border bg-card flex flex-wrap gap-6 rounded-2xl border p-3 text-sm">
+				<div>
+					<p className="text-muted-foreground text-xs">
+						Mean Composite Attainment (%)
+					</p>
+					<p className="text-lg font-semibold">
+						{payload.summary.averagePct != null
+							? `${payload.summary.averagePct}%`
+							: "—"}
+					</p>
+				</div>
+				<div>
+					<p className="text-muted-foreground text-xs">
+						CLO Attainment Rate — % of Assessed Students Meeting CLO Target
+						(Default &gt;=70%; equals Enrolled at 100% completeness)
+					</p>
+					<p className="text-lg font-semibold">
+						{payload.summary.cloAttainmentRatePct != null
+							? `${payload.summary.cloAttainmentRatePct}%`
+							: "—"}
+					</p>
+				</div>
+				<div>
+					<p className="text-muted-foreground text-xs">At-Risk Students</p>
+					<p className="text-lg font-semibold">
+						{payload.summary.atRiskStudentsCount ?? 0}
+					</p>
+				</div>
+			</div>
 			{layout ? (
 				<FormLayoutEditor
 					data={payload}
 					editable={Boolean(payload.formSubmissionId)}
+					includeReviewStep
 					layout={layout}
 					onChange={(next) => {
 						setPayload(next as CloSummaryPayload);
 						setDirty(true);
 					}}
+					reviewStepContent={
+						<SubmissionStatusCard
+							mode="full"
+							submissionId={payload.formSubmissionId}
+						/>
+					}
+					wizardFooter={
+						<div className="flex flex-wrap items-center gap-2">
+							<Button variant="outline" onClick={() => void exportMiniReport()}>
+								Export Mini-Report PDF
+							</Button>
+							<Button
+								variant="outline"
+								onClick={auto.retry}
+								disabled={loading || auto.busy || saving}
+							>
+								Re-generate
+							</Button>
+							<Button
+								onClick={saveManualFields}
+								disabled={!dirty || !payload.formSubmissionId || saving}
+							>
+								Save annotations
+							</Button>
+						</div>
+					}
 				/>
 			) : null}
-
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<Button variant="outline" onClick={() => void exportMiniReport()}>
-					Export Mini-Report PDF (1–2 pages)
-				</Button>
-				<div className="flex justify-end gap-2">
-					<Button
-						variant="outline"
-						onClick={auto.retry}
-						disabled={loading || auto.busy || saving}
-					>
-						Re-generate
-					</Button>
-					<Button
-						onClick={saveManualFields}
-						disabled={!dirty || !payload.formSubmissionId || saving}
-					>
-						Save annotations
-					</Button>
-				</div>
-			</div>
 		</div>
 	);
 }

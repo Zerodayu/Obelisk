@@ -364,11 +364,7 @@ export function AuditLogGrid({
 				id: "details",
 				header: "Details",
 				cell: ({ row }) => (
-					<Button
-						variant="outline"
-						size="sm"
-						onClick={() => setDetail(row.original)}
-					>
+					<Button variant="outline" onClick={() => setDetail(row.original)}>
 						<BracesIcon />
 						View
 					</Button>
@@ -472,7 +468,7 @@ export function AuditLogGrid({
 						)}
 						<pre
 							className={cn(
-								"bg-muted max-h-80 overflow-auto rounded-md p-3 text-xs",
+								"bg-muted max-h-80 overflow-auto rounded-xl p-3 text-xs",
 								Object.keys((detail?.details as object) ?? {}).length === 0 &&
 									"text-muted-foreground",
 							)}

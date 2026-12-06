@@ -76,6 +76,85 @@ export async function generatePloSummary(params: {
 }
 
 // ---------------------------------------------------------------------------
+// Scoped Analytics Rollups (by_course / by_instructor + clo_attainment_rate_pct)
+// ---------------------------------------------------------------------------
+
+export interface ScopedCloSummary {
+	mean_attainment_pct: number;
+	record_count: number;
+	rule1_met: boolean;
+	attaining_students_count?: number;
+	assessed_students_count?: number;
+	clo_attainment_rate_pct?: number;
+}
+
+export interface ScopedCourseRollup {
+	course_title?: string | null;
+	sections?: string[];
+	instructors?: string[];
+	section_count?: number;
+	total_attainment_records: number;
+	clos: Record<string, ScopedCloSummary>;
+	clo_attainment_rate_pct?: number;
+	at_risk_records_count?: number;
+	at_risk_students_count?: number;
+}
+
+export interface ScopedInstructorRollup {
+	courses?: string[];
+	sections?: string[];
+	course_count?: number;
+	section_count?: number;
+	total_attainment_records: number;
+	clos: Record<string, ScopedCloSummary>;
+	/** 0–1 fraction returned by Python Formula 2A. */
+	mean_attainment_pct?: number;
+	clo_attainment_rate_pct?: number;
+	at_risk_records_count?: number;
+	at_risk_students_count?: number;
+}
+
+export interface ScopedAnalyticsSummary {
+	period: { type: string; label: string };
+	clo_attainment_rate_pct?: number;
+	by_course?: Record<string, ScopedCourseRollup>;
+	by_instructor?: Record<string, ScopedInstructorRollup>;
+	filters?: Record<string, unknown>;
+}
+
+export async function getScopedAnalyticsSummary(params: {
+	programId: string;
+	termId: string;
+	program_code?: string;
+	course_code?: string;
+	instructor_name?: string;
+}): Promise<
+	| { ok: true; data: ScopedAnalyticsSummary }
+	| { ok: false; error: string; rateLimited?: boolean }
+> {
+	try {
+		const data = await actionApi.post<ScopedAnalyticsSummary>(
+			"/rollup/analytics-summary",
+			params,
+		);
+		return { ok: true, data };
+	} catch (err) {
+		const message = errorMessage(
+			err,
+			"Failed to load per-subject and per-teacher rollups.",
+		);
+		const rateLimited =
+			(err instanceof ApiError && err.status === 429) ||
+			/\b429\b|rate.?limit/i.test(message);
+		return {
+			ok: false,
+			error: message,
+			rateLimited,
+		};
+	}
+}
+
+// ---------------------------------------------------------------------------
 // Cohort Tracking
 // ---------------------------------------------------------------------------
 

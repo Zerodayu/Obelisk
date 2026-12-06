@@ -78,6 +78,8 @@ export interface CourseAttainmentMiniReportProps {
 		belowCount: number;
 		totalCount: number;
 		cloAttainmentRatePct?: number | null;
+		atRiskStudentsCount?: number | null;
+		atRiskFlagsCount?: number | null;
 	};
 	atRiskCount?: number;
 	rows: CourseMiniCloRow[];
@@ -140,7 +142,8 @@ export function CourseAttainmentMiniReport(p: CourseAttainmentMiniReportProps) {
 					</View>
 					<View style={styles.kpi}>
 						<Text style={styles.kpiLabel}>
-							CLO Attainment Rate (% of Students Meeting &gt;=70% Target)
+							CLO Attainment Rate (% of Assessed Students Meeting CLO Target
+							(Default &gt;=70%; equals Enrolled at 100% completeness))
 						</Text>
 						<Text style={styles.kpiValue}>
 							{pct(p.summary.cloAttainmentRatePct)}
@@ -155,7 +158,7 @@ export function CourseAttainmentMiniReport(p: CourseAttainmentMiniReportProps) {
 					<View style={styles.kpi}>
 						<Text style={styles.kpiLabel}>At-Risk Student Count</Text>
 						<Text style={styles.kpiValue}>
-							{p.atRiskCount ?? p.summary.belowCount}
+							{p.atRiskCount ?? p.summary.atRiskStudentsCount ?? 0}
 						</Text>
 					</View>
 				</View>

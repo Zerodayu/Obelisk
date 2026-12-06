@@ -16,6 +16,18 @@ export const PeriodicInitSchema = t.Object({
 
 export type PeriodicInit = typeof PeriodicInitSchema.static;
 
+export const InstitutionalReviewInitSchema = t.Object({
+	programId: t.Optional(
+		t.Union([t.String(), t.Null()], {
+			description: "Optional program filter; omitted for institution-wide",
+		}),
+	),
+	termId: t.String({ description: "AcademicTerm anchoring the submission" }),
+});
+
+export type InstitutionalReviewInit =
+	typeof InstitutionalReviewInitSchema.static;
+
 // --- F09 resource_monitoring --------------------------------------------------
 
 export const ResourceMonitorHeaderSchema = t.Object({

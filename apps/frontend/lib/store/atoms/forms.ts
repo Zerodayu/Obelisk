@@ -21,6 +21,7 @@ import { atom } from "jotai";
 import type { FormStatusDatum } from "@/components/charts/obe-sample-data";
 import { api } from "@/lib/api-client";
 import { atomWithAsyncData } from "@/lib/store/async-atom";
+import { selectedClassSectionIdAtom } from "@/lib/store/atoms/academic";
 
 export type FormSubmissionStatus =
 	| "draft"
@@ -161,8 +162,15 @@ export const formStatusCountsAtom = atom<FormStatusDatum[]>((get) => {
 	// rather than a fabricated distribution.
 	if (state.status !== "ready") return [];
 
+	// NOTE: the donut follows the picked section like the other dashboard
+	// charts; with none picked it stays on the chain-entitled unit read.
+	const classSectionId = get(selectedClassSectionIdAtom).trim();
+	const submissions = classSectionId
+		? state.data.filter((s) => s.classSectionId === classSectionId)
+		: state.data;
+
 	const counts = new Map<FormSubmissionStatus, number>();
-	for (const submission of state.data) {
+	for (const submission of submissions) {
 		counts.set(submission.status, (counts.get(submission.status) ?? 0) + 1);
 	}
 	return SUBMISSION_STATUSES.map((status) => ({

@@ -147,7 +147,8 @@ describe.skipIf(!db)("ingest attainment persistence (integration)", () => {
 				IDS.classSection,
 			);
 
-			expect(summary.studentsProcessed).toBe(4);
+			// NOTE: 4 attainment rows belong to 2 distinct students (Doe ×2, Reyes ×2).
+			expect(summary.studentsProcessed).toBe(2);
 			expect(summary.studentsCreated).toBe(1);
 			expect(summary.cloAttainmentsCreated).toBe(4);
 			expect(summary.atRiskFlagsCreated).toBe(1);
@@ -198,6 +199,18 @@ describe.skipIf(!db)("ingest attainment persistence (integration)", () => {
 			});
 			expect(enrollments).toHaveLength(2);
 			expect(new Set(enrollments.map((e) => e.studentId)).size).toBe(2);
+
+			// NOTE: the section-scoped run volume counts only this section's runs.
+			const sectionRuns = await ingestService.listComputationRuns(
+				{ kind: "institution", userId: IDS.userA },
+				IDS.classSection,
+			);
+			expect(sectionRuns.reduce((sum, row) => sum + row.runCount, 0)).toBe(1);
+			const foreignRuns = await ingestService.listComputationRuns(
+				{ kind: "institution", userId: IDS.userA },
+				"no-such-section",
+			);
+			expect(foreignRuns).toEqual([]);
 		} finally {
 			await prisma.atRiskFlag.deleteMany({
 				where: {

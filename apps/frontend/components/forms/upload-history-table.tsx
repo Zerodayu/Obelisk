@@ -13,7 +13,7 @@ import {
 } from "@tanstack/react-table";
 import { useAtomValue } from "jotai";
 import { ChevronDownIcon, ChevronUpIcon, FileSpreadsheet } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Badge } from "@/components/reui/badge";
 import {
@@ -26,7 +26,9 @@ import { DataGridPagination } from "@/components/reui/data-grid/data-grid-pagina
 import { DataGridScrollArea } from "@/components/reui/data-grid/data-grid-scroll-area";
 import { DataGridTable } from "@/components/reui/data-grid/data-grid-table";
 import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api-client";
 import { selectedClassSectionIdAtom } from "@/lib/store/atoms/academic";
+import { scoreBandsDataAtom } from "@/lib/store/atoms/attainments";
 import {
 	type UploadHistoryRecord,
 	uploadsHistoryDataAtom,
@@ -40,11 +42,72 @@ function formatDate(value: string): string {
 export function UploadHistoryTable() {
 	const allHistory = useAtomValue(uploadsHistoryDataAtom);
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
+	const scoreBands = useAtomValue(scoreBandsDataAtom);
 	const state = useAtomValue(uploadsHistoryStateAtom);
+	const [uniqueStudentsBySection, setUniqueStudentsBySection] = useState<
+		Record<string, number>
+	>({});
 	// NOTE: /ingest/history has no section filter, so narrow rows to the picked section here.
 	const history = classSectionId
 		? allHistory.filter((row) => row.classSectionId === classSectionId)
 		: allHistory;
+
+	const selectedSectionStudents = useMemo(
+		() => scoreBands.reduce((sum, band) => sum + band.studentCount, 0),
+		[scoreBands],
+	);
+
+	// Resolve unique student count per section cleanly (summary.studentsProcessed
+	// counts CLO-student records rather than unique students).
+	useEffect(() => {
+		const sectionIds = [
+			...new Set(
+				history
+					.filter((row) => row.status === "completed" && row.classSectionId)
+					.map((row) => row.classSectionId),
+			),
+		];
+		const missing = sectionIds.filter(
+			(id) =>
+				uniqueStudentsBySection[id] === undefined &&
+				!(id === classSectionId && selectedSectionStudents > 0),
+		);
+		if (missing.length === 0) return;
+
+		let active = true;
+		Promise.all(
+			missing.map(async (id) => {
+				try {
+					const bands = await api.get<{ studentCount: number }[]>(
+						"/rollup/score-bands",
+						{ query: { classSectionId: id } },
+					);
+					const total = bands.reduce((sum, b) => sum + b.studentCount, 0);
+					return [id, total] as const;
+				} catch {
+					return null;
+				}
+			}),
+		).then((entries) => {
+			if (!active) return;
+			const resolved = entries.filter(
+				(e): e is readonly [string, number] => e !== null && e[1] > 0,
+			);
+			if (resolved.length === 0) return;
+			setUniqueStudentsBySection((prev) => ({
+				...prev,
+				...Object.fromEntries(resolved),
+			}));
+		});
+		return () => {
+			active = false;
+		};
+	}, [
+		history,
+		classSectionId,
+		selectedSectionStudents,
+		uniqueStudentsBySection,
+	]);
 
 	const [pagination, setPagination] = useState<PaginationState>({
 		pageIndex: 0,
@@ -157,7 +220,19 @@ export function UploadHistoryTable() {
 			{
 				id: "students",
 				header: "Students",
-				cell: ({ row }) => row.original.summary?.studentsProcessed ?? "—",
+				cell: ({ row }) => {
+					const summary = row.original.summary;
+					if (!summary) return "—";
+					const sectionId = row.original.classSectionId;
+					const fromBands =
+						uniqueStudentsBySection[sectionId] ??
+						(sectionId === classSectionId && selectedSectionStudents > 0
+							? selectedSectionStudents
+							: undefined);
+					if (fromBands && fromBands > 0) return fromBands;
+					if (summary.studentsCreated > 0) return summary.studentsCreated;
+					return summary.studentsProcessed ?? "—";
+				},
 				size: 100,
 			},
 			{
@@ -168,9 +243,18 @@ export function UploadHistoryTable() {
 			},
 			{
 				id: "atRisk",
-				header: "At-risk",
-				cell: ({ row }) => row.original.summary?.atRiskFlagsCreated ?? "—",
-				size: 90,
+				header: "At-Risk Students",
+				cell: ({ row }) => {
+					const summary = row.original.summary;
+					if (!summary) return "—";
+					if (summary.atRiskStudentsCount != null) {
+						const flagsCount =
+							summary.atRiskFlagsCount ?? summary.atRiskFlagsCreated ?? 0;
+						return `${summary.atRiskStudentsCount} students (${flagsCount} CLO flags)`;
+					}
+					return summary.atRiskFlagsCreated ?? "—";
+				},
+				size: 185,
 			},
 			{
 				accessorKey: "status",
@@ -191,7 +275,7 @@ export function UploadHistoryTable() {
 				size: 110,
 			},
 		],
-		[],
+		[uniqueStudentsBySection, classSectionId, selectedSectionStudents],
 	);
 
 	const table = useTable({

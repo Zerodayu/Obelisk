@@ -20,7 +20,6 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast, toastError } from "@/components/ui/toast";
-import { isDevMode } from "@/lib/dev-mode";
 import {
 	selectedProgramIdAtom,
 	selectedTermIdAtom,
@@ -42,30 +41,6 @@ import {
 	type PloProposal,
 	type PloRecord,
 } from "@/server/actions/plan";
-
-const SAMPLE_PLO_RECORDS: PloRecord[] = [
-	{
-		id: "plo-1",
-		programId: "program-1",
-		code: "PLO1",
-		description: "Apply knowledge of computing",
-		targetAttainmentPct: 70,
-	},
-	{
-		id: "plo-2",
-		programId: "program-1",
-		code: "PLO2",
-		description: "Solve complex problems",
-		targetAttainmentPct: 70,
-	},
-	{
-		id: "plo-3",
-		programId: "program-1",
-		code: "PLO3",
-		description: "Design systems",
-		targetAttainmentPct: 75,
-	},
-];
 
 /** Next sequential PLO code from a list of code-bearing records. */
 function nextPloCode(records: { code: string }[]): string {
@@ -137,8 +112,6 @@ export function PloManagementPanel() {
 		]);
 		if (ploResult.ok) {
 			setPlos(ploResult.data);
-		} else if (isDevMode) {
-			setPlos(SAMPLE_PLO_RECORDS);
 		} else {
 			toastError({
 				title: "Failed to load PLOs",
@@ -242,21 +215,6 @@ export function PloManagementPanel() {
 				toast.create({ title: "PLO updated", type: "success" });
 				setDialogOpen(false);
 				void fetchAll(programId);
-			} else if (isDevMode) {
-				setPlos((prev) =>
-					prev.map((record) =>
-						record.id === editingPlo.id
-							? {
-									...record,
-									code: trimmedCode,
-									description: trimmedDescription,
-									targetAttainmentPct: targetNum,
-								}
-							: record,
-					),
-				);
-				toast.create({ title: "PLO updated (dev)", type: "success" });
-				setDialogOpen(false);
 			} else {
 				toastError({
 					title: "Update failed",
@@ -317,10 +275,6 @@ export function PloManagementPanel() {
 			toast.create({ title: "PLO deleted", type: "success" });
 			setDeleteId(null);
 			void fetchAll(programId);
-		} else if (isDevMode) {
-			setPlos((prev) => prev.filter((record) => record.id !== id));
-			toast.create({ title: "PLO deleted (dev)", type: "success" });
-			setDeleteId(null);
 		} else {
 			toastError({
 				title: "Delete failed",
@@ -404,11 +358,11 @@ export function PloManagementPanel() {
 						Loading...
 					</div>
 				) : activePlos.length === 0 ? (
-					<div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
+					<div className="text-muted-foreground rounded-xl border border-dashed p-4 text-center text-sm">
 						No active PLOs yet.
 					</div>
 				) : (
-					<div className="overflow-x-auto rounded-lg border">
+					<div className="overflow-x-auto rounded-xl border">
 						<table className="w-full text-sm">
 							<thead>
 								<tr className="bg-muted/50 text-muted-foreground border-b text-left">
@@ -439,14 +393,13 @@ export function PloManagementPanel() {
 											<td className="px-3 py-2 text-right">
 												<Button
 													variant="ghost"
-													className="h-7 px-2"
 													onClick={() => openEditDialog(record)}
 												>
 													Edit
 												</Button>
 												<Button
 													variant="ghost"
-													className="text-destructive h-7 px-2"
+													className="text-destructive"
 													onClick={() => setDeleteId(record.id)}
 												>
 													Delete
@@ -475,13 +428,13 @@ export function PloManagementPanel() {
 				{!programId ? (
 					<ContextRequired scope="program" />
 				) : proposals.length === 0 ? (
-					<div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
+					<div className="text-muted-foreground rounded-xl border border-dashed p-4 text-center text-sm">
 						{isChair
 							? 'No proposals yet. Click "Propose PLO" to draft one, then submit it to the dean.'
 							: "No proposals awaiting review."}
 					</div>
 				) : (
-					<div className="overflow-x-auto rounded-lg border">
+					<div className="overflow-x-auto rounded-xl border">
 						<table className="w-full text-sm">
 							<thead>
 								<tr className="bg-muted/50 text-muted-foreground border-b text-left">
@@ -515,14 +468,12 @@ export function PloManagementPanel() {
 													<>
 														<Button
 															variant="ghost"
-															className="h-7 px-2"
 															onClick={() => openEditProposalDialog(proposal)}
 														>
 															Edit
 														</Button>
 														<Button
 															variant="ghost"
-															className="h-7 px-2"
 															onClick={() => handleSubmit(proposal)}
 														>
 															Submit to Dean
@@ -533,14 +484,13 @@ export function PloManagementPanel() {
 												<>
 													<Button
 														variant="ghost"
-														className="h-7 px-2"
 														onClick={() => handleApprove(proposal)}
 													>
 														Approve
 													</Button>
 													<Button
 														variant="ghost"
-														className="text-destructive h-7 px-2"
+														className="text-destructive"
 														onClick={() => setRejecting(proposal)}
 													>
 														Reject

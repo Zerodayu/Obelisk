@@ -25,6 +25,8 @@ interface FormSelectProps {
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  /** Mark as required for assistive tech; visual `*` is rendered by the caller. */
+  required?: boolean;
 }
 
 /**
@@ -39,6 +41,7 @@ export function FormSelect({
   placeholder = "Select…",
   disabled,
   className,
+  required,
 }: FormSelectProps) {
   const collection = createListCollection({
     items: options,
@@ -52,6 +55,7 @@ export function FormSelect({
       onValueChange={(details) => onValueChange?.(details.value[0] ?? "")}
       disabled={disabled}
       collection={collection}
+      required={required}
     >
       <SelectTrigger className={className}>
         <SelectValue placeholder={placeholder} />

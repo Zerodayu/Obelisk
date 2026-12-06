@@ -5,6 +5,11 @@ import {
 	SubmissionValue,
 } from "@/components/submissions/submission-value";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+	formatSignatureTimestamp,
+	readSignatureName,
+	resolveDigitalSignature,
+} from "@/lib/forms/digital-signature";
 import type {
 	ChecklistItem,
 	Column,
@@ -16,6 +21,12 @@ import type {
 	TableSpec,
 } from "@/lib/forms/layouts";
 import { unconsumedFormData } from "@/lib/forms/layouts/unconsumed";
+
+import {
+	CompactStatusPill,
+	statusPillSpec,
+	TruncatedCellText,
+} from "./table-cell-helpers";
 
 /**
  * Read-only renderer for a form's submission layout. Driven entirely by the
@@ -29,6 +40,7 @@ import { unconsumedFormData } from "@/lib/forms/layouts/unconsumed";
 /** Internal payload keys that are plumbing, not form content. */
 export const INTERNAL_KEYS = new Set([
 	"id",
+	"_id",
 	"status",
 	"formSubmissionId",
 	"classSectionId",
@@ -36,6 +48,13 @@ export const INTERNAL_KEYS = new Set([
 	"termId",
 	"computationRunId",
 	"generatedAt",
+	"__manual",
+	"__source",
+	"__sourcesSeeded",
+	"__sourceSignatureKeys",
+	"__sourceSignatureNames",
+	"__digitalSignatures",
+	"__signatures",
 ]);
 
 export function getPath(data: unknown, path: string): unknown {
@@ -110,7 +129,7 @@ function MatrixView({ value, strict }: { value: unknown; strict: boolean }) {
 	if (rows.length === 0)
 		return strict ? null : <span className="text-muted-foreground">—</span>;
 	return (
-		<div className="overflow-x-auto rounded-lg border">
+		<div className="overflow-x-auto rounded-2xl border">
 			<table className="w-full text-sm">
 				<thead>
 					<tr className="text-muted-foreground border-b text-left">
@@ -175,7 +194,7 @@ function FiledValue({ value }: { value: unknown }) {
 				new Set(rows.flatMap((row) => Object.keys(row))),
 			);
 			return (
-				<div className="overflow-x-auto rounded-lg border">
+				<div className="overflow-x-auto rounded-2xl border">
 					<table className="w-full text-sm">
 						<thead>
 							<tr className="border-b text-left">
@@ -237,6 +256,8 @@ export function renderValue(
 	format: Column["format"],
 	suffix?: string,
 	strict = false,
+	columnKey?: string,
+	columnLabel?: string,
 ) {
 	if (value === null || value === undefined || (strict && value === "")) {
 		return strict ? null : <span className="text-muted-foreground">—</span>;
@@ -254,7 +275,7 @@ export function renderValue(
 		const date = new Date(value);
 		if (!Number.isNaN(date.getTime())) {
 			return (
-				<span className="tabular-nums">
+				<span className="whitespace-nowrap tabular-nums">
 					{date.toLocaleDateString(strict ? "en-US" : undefined, {
 						day: strict ? "2-digit" : "numeric",
 						month: strict ? "2-digit" : "short",
@@ -263,6 +284,9 @@ export function renderValue(
 				</span>
 			);
 		}
+	}
+	if (!strict && statusPillSpec(value, columnKey)) {
+		return <CompactStatusPill columnKey={columnKey} value={value} />;
 	}
 	if (typeof value === "boolean") {
 		return strict ? (
@@ -297,12 +321,16 @@ export function renderValue(
 
 	// NOTE: `percent` implies the unit; `suffix` is for anything else.
 	const unit = format === "percent" ? "%" : (suffix ?? "");
+	const text = `${String(value)}${unit}`;
+
+	if (!strict && !unit) {
+		return (
+			<TruncatedCellText text={text} title={columnLabel ?? "Field Detail"} />
+		);
+	}
 
 	return (
-		<span className="break-words whitespace-pre-line tabular-nums">
-			{String(value)}
-			{unit}
-		</span>
+		<span className="break-words whitespace-pre-line tabular-nums">{text}</span>
 	);
 }
 
@@ -406,7 +434,7 @@ function TableBody({
 		})),
 	];
 	return (
-		<div className="overflow-x-auto rounded-lg border">
+		<div className="overflow-x-auto rounded-2xl border">
 			<table className="w-full text-sm">
 				<thead>
 					<tr className="text-muted-foreground border-b text-left">
@@ -416,7 +444,7 @@ function TableBody({
 								key={column.key}
 							>
 								{column.label}
-								{column.source ? (
+								{strict && column.source ? (
 									<span className="block text-xs font-normal">
 										{column.source}
 									</span>
@@ -429,12 +457,14 @@ function TableBody({
 					{rows.map(({ row, index }) => (
 						<tr className="border-b last:border-0" key={index}>
 							{columns.map((column) => (
-								<td className="px-3 py-2 pr-4 align-top" key={column.key}>
+								<td className="px-3 py-1.5 pr-3 align-middle" key={column.key}>
 									{renderValue(
 										columnValue(row, column),
 										column.format,
 										column.suffix,
 										strict,
+										column.key,
+										column.label,
 									)}
 								</td>
 							))}
@@ -501,7 +531,7 @@ function FieldRow({
 		<div className="flex items-start gap-4 py-1.5">
 			<dt className="text-muted-foreground w-48 shrink-0 text-sm font-medium">
 				{field.label}
-				{field.source ? (
+				{strict && field.source ? (
 					<span className="block text-xs font-normal">{field.source}</span>
 				) : null}
 			</dt>
@@ -529,7 +559,7 @@ export function LayoutHeading({
 			{strict ? null : (
 				<h3 className="text-base font-semibold">{layout.title}</h3>
 			)}
-			{layout.metadata?.length ? (
+			{strict && layout.metadata?.length ? (
 				<dl className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 text-xs">
 					{layout.metadata.map((item) => (
 						<div className="flex gap-1.5" key={item.label}>
@@ -600,7 +630,7 @@ export function ChecklistView({
 						)}
 						<span>
 							{item.label}
-							{item.source ? (
+							{strict && item.source ? (
 								<span className="text-muted-foreground block text-xs">
 									{item.source}
 								</span>
@@ -628,7 +658,7 @@ export function SignatureBlock({
 		if (stored === null || stored === undefined || stored === "") {
 			return strict ? "" : "________________";
 		}
-		if (strict && date && typeof stored === "string") {
+		if (date && typeof stored === "string") {
 			const parsed = new Date(stored);
 			if (!Number.isNaN(parsed.getTime())) {
 				return parsed.toLocaleDateString("en-US", {
@@ -638,26 +668,63 @@ export function SignatureBlock({
 				});
 			}
 		}
-		return String(stored);
+		const nameText = readSignatureName(stored);
+		return nameText || (strict ? "" : "________________");
 	};
 	return (
 		<div className="grid gap-3 sm:grid-cols-2">
-			{signatures.map((slot) => (
-				<div className="rounded-lg border p-3 text-sm" key={slot.role}>
-					<p className="font-medium">{slot.role}</p>
-					<p className="mt-2">Name: {value(slot.nameKey)}</p>
-					{slot.secondaryNameKey ? (
-						<p>
-							{slot.secondaryLabel ?? "Name"}: {value(slot.secondaryNameKey)}
-						</p>
-					) : null}
-					{slot.designationKey ? (
-						<p>Designation: {value(slot.designationKey)}</p>
-					) : null}
-					<p>Signature: ________________</p>
-					{slot.dateKey ? <p>Date: {value(slot.dateKey, true)}</p> : null}
-				</div>
-			))}
+			{signatures.map((slot) => {
+				const sig = resolveDigitalSignature(data, slot);
+				const printedName = sig.name || value(slot.nameKey);
+				const signedStamp = formatSignatureTimestamp(sig.signedAt);
+				return (
+					<div
+						className="space-y-1.5 rounded-2xl border p-3 text-sm"
+						key={slot.role}
+					>
+						<p className="font-medium">{slot.role}</p>
+						<p>Name: {printedName}</p>
+						{slot.secondaryNameKey ? (
+							<p>
+								{slot.secondaryLabel ?? "Name"}: {value(slot.secondaryNameKey)}
+							</p>
+						) : null}
+						{slot.designationKey ? (
+							<p>Designation: {value(slot.designationKey)}</p>
+						) : null}
+						<div className="border-border bg-background flex items-start gap-2 rounded-xl border px-2.5 py-2 text-xs">
+							<Checkbox
+								aria-label={`${slot.role} digital sign-off`}
+								checked={sig.signed}
+								className="mt-0.5"
+								disabled
+							/>
+							<div className="min-w-0 space-y-0.5">
+								{sig.signed ? (
+									<>
+										<p className="text-success font-medium">
+											Digitally signed by {sig.name || printedName}
+										</p>
+										{signedStamp ? (
+											<p className="text-muted-foreground">{signedStamp}</p>
+										) : null}
+									</>
+								) : sig.returned ? (
+									<p className="text-warning font-medium">
+										Returned for revision
+										{sig.returnedBy ? ` by ${sig.returnedBy}` : ""}
+									</p>
+								) : (
+									<p className="text-muted-foreground">
+										Awaiting {sig.expectedRole} digital sign-off
+									</p>
+								)}
+							</div>
+						</div>
+						{slot.dateKey ? <p>Date: {value(slot.dateKey, true)}</p> : null}
+					</div>
+				);
+			})}
 		</div>
 	);
 }
@@ -675,7 +742,39 @@ function LayoutBlocksView({
 		<>
 			{blocks.map((block, index) => {
 				if (block.type === "fields") {
-					return block.fields.length ? (
+					if (!block.fields.length) return null;
+					const useSummaryGrid =
+						!strict &&
+						block.fields.length >= 2 &&
+						block.fields.every(
+							(f) =>
+								!f.multiline && f.format !== "matrix" && f.format !== "json",
+						);
+					if (useSummaryGrid) {
+						return (
+							<dl
+								className="border-border bg-background grid gap-4 rounded-2xl border p-4 sm:grid-cols-2 lg:grid-cols-3"
+								key={`fields-${index}`}
+							>
+								{block.fields.map((field) => (
+									<div className="space-y-0.5" key={field.key}>
+										<dt className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+											{field.label}
+										</dt>
+										<dd className="text-foreground text-sm font-medium">
+											{renderValue(
+												getPath(data, field.key),
+												field.format,
+												field.suffix,
+												strict,
+											)}
+										</dd>
+									</div>
+								))}
+							</dl>
+						);
+					}
+					return (
 						<dl className="divide-y" key={`fields-${index}`}>
 							{block.fields.map((field) => (
 								<FieldRow
@@ -686,7 +785,7 @@ function LayoutBlocksView({
 								/>
 							))}
 						</dl>
-					) : null;
+					);
 				}
 				if (block.type === "table") {
 					if (strict && block.table.hiddenInFiled) return null;
@@ -737,7 +836,7 @@ export function FormLayoutView({
 			);
 
 	return (
-		<section className="bg-card space-y-5 rounded-xl border p-5 shadow-sm sm:p-6">
+		<section className="bg-card space-y-5 rounded-2xl border p-5 shadow-sm sm:p-6">
 			<LayoutHeading layout={layout} strict={strict} />
 
 			{layout.sections.map((section, index) => (

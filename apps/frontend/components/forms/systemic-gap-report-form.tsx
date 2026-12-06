@@ -182,7 +182,7 @@ export default function SystemicGapReportForm() {
 		<div className="space-y-6">
 			<SubmissionStatusCard submissionId={payload.id} />
 
-			<div className="border-border bg-muted/40 text-muted-foreground rounded-xl border p-4 text-sm">
+			<div className="border-border bg-muted/40 text-muted-foreground rounded-2xl border p-4 text-sm">
 				The Systemic Gap Report is filed only after a PLO–cohort combination
 				fails the ≥70% benchmark for <strong>3 consecutive cycles</strong>.
 				Submission is blocked server-side until the Cohort Tracking Sheet shows

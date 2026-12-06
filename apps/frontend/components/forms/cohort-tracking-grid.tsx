@@ -43,10 +43,10 @@ type YearKey = "Y1" | "Y2" | "Y3" | "Y4";
 const YEAR_KEYS: YearKey[] = ["Y1", "Y2", "Y3", "Y4"];
 
 const COHORT_COLORS: Record<YearKey, string> = {
-	Y1: "bg-violet-500",
-	Y2: "bg-blue-500",
-	Y3: "bg-cyan-500",
-	Y4: "bg-emerald-500",
+	Y1: "bg-chart-1",
+	Y2: "bg-info",
+	Y3: "bg-chart-3",
+	Y4: "bg-success",
 };
 
 // NOTE: students whose year level is missing still show (as "—") instead of being hidden.
@@ -170,7 +170,7 @@ export function CohortTrackingGrid() {
 						label: "Cohort",
 						icon: <GraduationCapIcon />,
 						type: "multiselect",
-						className: "w-[180px]",
+						className: "w-44",
 						defaultOperator: "is_any_of",
 						options: [
 							...YEAR_KEYS.map((year) => ({
@@ -204,18 +204,18 @@ export function CohortTrackingGrid() {
 						label: "Attainment status",
 						icon: <TargetIcon />,
 						type: "multiselect",
-						className: "w-[200px]",
+						className: "w-48",
 						defaultOperator: "is_any_of",
 						options: [
 							{
 								value: "met",
 								label: "MET",
-								icon: <CircleCheckIcon className="stroke-green-500" />,
+								icon: <CircleCheckIcon className="stroke-success" />,
 							},
 							{
 								value: "not-met",
 								label: "NOT MET",
-								icon: <CircleAlertIcon className="stroke-yellow-500" />,
+								icon: <CircleAlertIcon className="stroke-warning" />,
 							},
 						],
 					},

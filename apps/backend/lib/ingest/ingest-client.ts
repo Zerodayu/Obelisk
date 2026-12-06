@@ -146,6 +146,7 @@ export interface AnalyticsCourseSubmission {
 	header: Record<string, unknown>;
 	attainments: Record<string, unknown>[];
 	clo_plo_mapping: Record<string, unknown>[];
+	clo_targets?: Record<string, number>;
 }
 
 export interface AnalyticsSubmissionsPayload {
@@ -205,7 +206,7 @@ export interface AnalyticsSummaryResponse {
 	program_summary: Record<string, AnalyticsProgramSummary>;
 	avp_group_summary: Record<string, AnalyticsLevelSummary>;
 	worst_performing_clos: AnalyticsWorstPerformer[];
-	/** Dr. Murcia's CLO Attainment Rate (% of Students Meeting >=70% Target). */
+	/** Dr. Murcia's CLO Attainment Rate (% of Assessed Students Meeting CLO Target (Default >=70%; equals Enrolled at 100% completeness)). */
 	clo_attainment_rate_pct?: number;
 	/** Per-Subject rollup keyed by course_code. */
 	by_course?: Record<string, AnalyticsLevelSummary & Record<string, unknown>>;
@@ -317,6 +318,15 @@ export interface EtlSnapshot {
 	header: Record<string, unknown>;
 	attainments: Record<string, unknown>[];
 	clo_plo_mapping: Record<string, unknown>[];
+	effectiveCloPloMapping?: SetupCloMappingEntry[];
+	effectiveCloPloMappingScope?: {
+		classSectionId: string;
+		termId: string;
+		facultyId: string | null;
+		courseId: string;
+		programId: string;
+	};
+	effectiveCloTargets?: Record<string, number>;
 	section?: EtlSectionInfo;
 	section_extraction?: EtlSectionExtractionStatus;
 	setup?: EtlSetupInfo;

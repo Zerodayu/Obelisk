@@ -43,13 +43,16 @@ function errorMessage(err: unknown, fallback: string): string {
 
 export async function initPeriodicForm(
 	formCode: PeriodicFormCode,
-	params: { programId: string; termId: string },
+	params: { programId?: string | null; termId: string },
 ): Promise<ActionResult<{ id: string }>> {
 	const slug = PERIODIC_FORM_SLUGS[formCode];
 	try {
 		const data = await actionApi.post<{ id: string }>(
 			`/periodic/${slug}/init`,
-			params,
+			{
+				termId: params.termId,
+				...(params.programId ? { programId: params.programId } : {}),
+			},
 		);
 		return { ok: true, data };
 	} catch (err) {
@@ -89,6 +92,25 @@ export async function savePeriodicForm<T>(
 		return {
 			ok: false,
 			error: errorMessage(err, "Failed to save. Please try again."),
+		};
+	}
+}
+
+export async function pullPeriodicUpstream<T>(
+	formCode: PeriodicFormCode,
+	id: string,
+): Promise<ActionResult<T & { sourceCount?: number }>> {
+	const slug = PERIODIC_FORM_SLUGS[formCode];
+	try {
+		const data = await actionApi.post<T & { sourceCount?: number }>(
+			`/periodic/${slug}/${id}/pull-upstream`,
+			{},
+		);
+		return { ok: true, data };
+	} catch (err) {
+		return {
+			ok: false,
+			error: errorMessage(err, "Failed to pull upstream data."),
 		};
 	}
 }

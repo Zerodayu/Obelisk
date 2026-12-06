@@ -237,12 +237,14 @@ export function assertCanViewCqiInstitutionalReport(
 
 /**
  * May `role` read `GET /atrisk/flags` — class-record capture roles (the
- * action-taken watchlist picker) ∪ the AI-drawer roles (its by-program table).
+ * action-taken watchlist picker) ∪ the AI-drawer roles (its by-program table)
+ * ∪ the dean, who approves `action_taken` and reviews the same watchlist.
  */
 export const AT_RISK_READ_ROLES: readonly string[] = [
 	...new Set([
 		...FEATURE_ACCESS.captureClassRecords,
 		...FEATURE_ACCESS.viewAiInsights,
+		"dean",
 	]),
 ];
 

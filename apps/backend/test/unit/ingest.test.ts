@@ -57,7 +57,14 @@ describe("normalizeName", () => {
 });
 
 import { afterEach } from "bun:test";
+
 import { IngestClient } from "@lib/ingest/ingest-client";
+import {
+	buildCloTargetMap,
+	computePreviewCloAttainmentRatePct,
+	normalizeEffectiveCloPloMapping,
+	summarizePreviewAtRisk,
+} from "@lib/ingest/preview-metrics";
 
 describe("IngestClient SETUP automation methods", () => {
 	const originalFetch = globalThis.fetch;
@@ -69,7 +76,10 @@ describe("IngestClient SETUP automation methods", () => {
 	it("uploadAuto posts multipart file to POST /upload/auto and returns job_id", async () => {
 		let capturedUrl = "";
 		let capturedMethod = "";
-		globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		globalThis.fetch = (async (
+			input: RequestInfo | URL,
+			init?: RequestInit,
+		) => {
 			capturedUrl = String(input);
 			capturedMethod = init?.method ?? "";
 			return new Response(
@@ -144,5 +154,119 @@ describe("IngestClient SETUP automation methods", () => {
 		expect(capturedUrl).toBe("http://localhost:8000/etl/auto-preview");
 		expect(res.setup_automation_summary?.clo_count).toBe(1);
 		expect(res.clo_plo_mapping[0]?.plo_code).toBe("PLO2");
+	});
+});
+
+describe("computePreviewCloAttainmentRatePct", () => {
+	it("returns 0 when attainments list is empty", () => {
+		expect(computePreviewCloAttainmentRatePct([])).toBe(0);
+	});
+
+	it("averages per-CLO student pass rates across CLOs", () => {
+		const rate = computePreviewCloAttainmentRatePct([
+			// CLO1: 2 of 2 pass (100%)
+			{ clo_code: "CLO1", met_threshold: true },
+			{ clo_code: "CLO1", met_threshold: true },
+			// CLO2: 1 of 2 pass (50%)
+			{ clo_code: "CLO2", met_threshold: true },
+			{ clo_code: "CLO2", met_threshold: false },
+		]);
+		expect(rate).toBe(75);
+	});
+
+	it("evaluates composite score against CLO F01 targetAttainmentPct (defaulting to 70)", () => {
+		const targets = buildCloTargetMap(
+			[{ clo_code: "CLO1", target_pct: 85 }],
+			[
+				{ code: "CLO1", targetAttainmentPct: 70 },
+				{ code: "CLO2", targetAttainmentPct: null },
+			],
+		);
+		expect(targets).toEqual({ CLO1: 85, CLO2: 70 });
+
+		const rate = computePreviewCloAttainmentRatePct(
+			[
+				// CLO1 target is 85: only 90 passes, 80 fails -> 50%
+				{
+					clo_code: "CLO1",
+					composite_clo_attainment_pct: 80,
+					met_threshold: true,
+				},
+				{
+					clo_code: "CLO1",
+					composite_clo_attainment_pct: 90,
+					met_threshold: true,
+				},
+				// CLO2 defaults to 70: both pass -> 100%
+				{
+					clo_code: "CLO2",
+					composite_clo_attainment_pct: 72,
+					met_threshold: true,
+				},
+				{
+					clo_code: "CLO2",
+					composite_clo_attainment_pct: 75,
+					met_threshold: true,
+				},
+			],
+			targets,
+		);
+		expect(rate).toBe(75);
+	});
+});
+
+describe("normalizeEffectiveCloPloMapping", () => {
+	it("deduplicates entries and fills mapped_plos from setup_clos", () => {
+		const normalized = normalizeEffectiveCloPloMapping(
+			[
+				{
+					clo_code: "CLO6",
+					clo_statement: "Analyze advanced datasets",
+					blooms_level: "Analyze",
+					mapped_plos: ["PLO3", "PLO4"],
+					target_pct: 75,
+				},
+			],
+			[
+				{
+					clo_code: "CLO6",
+					plo_code: "PLO3",
+					correlation_strength: 0.8,
+				},
+			],
+		);
+		expect(normalized).toEqual([
+			{
+				clo_code: "CLO6",
+				plo_code: "PLO3",
+				correlation_strength: 0.8,
+				blooms_level: "Analyze",
+				clo_statement: "Analyze advanced datasets",
+				target_pct: 75,
+			},
+			{
+				clo_code: "CLO6",
+				plo_code: "PLO4",
+				correlation_strength: 1,
+				blooms_level: "Analyze",
+				clo_statement: "Analyze advanced datasets",
+				target_pct: 75,
+			},
+		]);
+	});
+});
+
+describe("summarizePreviewAtRisk", () => {
+	it("distinguishes distinct at-risk students from total flagged CLO rows", () => {
+		const summary = summarizePreviewAtRisk([
+			{ student_id: "2024-001", student_name: "Alice", met_threshold: false },
+			{ student_id: "2024-001", student_name: "Alice", met_threshold: false },
+			{ student_id: "2024-002", student_name: "Bob", met_threshold: false },
+			{ student_id: "2024-003", student_name: "Cara", met_threshold: true },
+		]);
+		expect(summary).toEqual({
+			atRiskStudentsCount: 2,
+			atRiskFlagsCount: 3,
+		});
 	});
 });

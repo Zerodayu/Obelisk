@@ -46,13 +46,13 @@ export function LoopStatusBanner({ status }: { status: CqiLoopStatus | null }) {
 		: `${open} open · ${status.notRecorded} not recorded`;
 
 	return (
-		<div className="bg-muted text-muted-foreground space-y-1 rounded-xl border p-3 text-sm">
+		<div className="bg-muted text-muted-foreground space-y-1 rounded-2xl border p-3 text-sm">
 			<div>
 				<span className="text-foreground font-medium">Current loop</span> —{" "}
 				{status.term ? termLabel(status.term) : status.termId}: {currentLabel}.
 			</div>
 			{status.prior && !status.prior.isClosed ? (
-				<div className="text-amber-600">
+				<div className="text-warning">
 					Prior loop ({termLabel(status.prior.term)}) still has{" "}
 					{status.prior.openLoops} open loop(s) — revisit before starting this
 					cycle.

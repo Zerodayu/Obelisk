@@ -22,6 +22,11 @@ export const ListAttainmentsSchema = t.Object({
 
 export type ListAttainments = typeof ListAttainmentsSchema.static;
 
+/** `GET /ingest/computation-runs` — optional section narrows the run volume. */
+export const ComputationRunsQuerySchema = t.Object({
+	classSectionId: t.Optional(t.String()),
+});
+
 export const UpdateAttainmentsSchema = t.Object({
 	classSectionId: t.String({
 		description: "ClassSection owning the attainment rows",

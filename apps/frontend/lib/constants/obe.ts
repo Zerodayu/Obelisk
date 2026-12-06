@@ -98,6 +98,7 @@ const STATUS_MAP: Record<string, HumanizedStatus> = {
 		variant: "destructive-light",
 	},
 	open: { label: "Open", variant: "warning-light" },
+	unassessed: { label: "Unassessed", variant: "secondary" },
 };
 
 /** Normalize + humanize a raw enum string; falls back to a title-cased form. */

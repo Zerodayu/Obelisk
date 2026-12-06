@@ -796,12 +796,12 @@ export const planPlugin = new Elysia({
 				}),
 			}),
 			detail: {
-				summary: "List CLOs and PLOs for a program",
+				summary: "List CLOs, PLOs, and PEOs for a program",
 				description:
-					"Returns all CLOs (grouped by course) and PLOs for the program. Used to populate mapping dropdowns.",
+					"Returns all CLOs (grouped by course), PLOs, and PEOs for the program. Used to populate mapping dropdowns and PEO summaries.",
 				...SECURITY,
 				responses: {
-					200: { description: "CLOs and PLOs lists" },
+					200: { description: "CLOs, PLOs, and PEOs lists" },
 					401: { description: "Unauthorized" },
 					409: { description: "Program not found" },
 				},

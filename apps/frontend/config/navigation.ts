@@ -37,15 +37,15 @@ import {
 	ScrollTextIcon,
 	StarIcon,
 	TargetIcon,
-	UsersIcon,
 	WalletIcon,
 } from "lucide-react";
 
-import { layoutForCode } from "@/lib/forms/layouts";
+import { titleForCode } from "@/lib/forms/layouts";
 import {
 	APPROVER_ROLES,
 	ARCHIVE_ROLES,
 	ARCHIVE_VIEW_ROLES,
+	CLASS_RECORD_SCREEN_ROLES,
 	CLO_MANAGEMENT_ROLES,
 	PLO_MANAGEMENT_ROLES,
 	featureRoles,
@@ -95,7 +95,7 @@ function formItem(
 	roles?: readonly UserRole[],
 ): NavItem {
 	return {
-		title: layoutForCode(code)?.title ?? code,
+		title: titleForCode(code),
 		url,
 		icon,
 		code,
@@ -332,7 +332,8 @@ const TOOL_SECTIONS: NavSection[] = [
 				url: "/forms/clo-raw-data",
 				icon: ClipboardListIcon,
 				code: "clo_raw_data",
-				roles: ["faculty"] as const,
+				// Same gate as the screen (`CLASS_RECORD_SCREEN_ROLES`).
+				roles: CLASS_RECORD_SCREEN_ROLES,
 			},
 			{
 				title: "AI Proposal & Adopt",
@@ -467,8 +468,8 @@ export function itemVisible(item: NavItem, role: UserRole): boolean {
  * Filter the registry down to the forms the role **prepares**, preserving the
  * grouping structure. Any item the role neither prepares — nor can reach
  * through an accessible child — is dropped, so empty groups disappear and a
- * role with no preparer forms (e.g. `vpaa`, `aqau`) gets no forms catalog at
- * all.
+ * role with no matching items gets no catalog at all. Tools are filtered too,
+ * so a reviewer role can still get a catalog through its tool items.
  */
 export function navSectionsFor(
 	role: UserRole,
@@ -526,8 +527,8 @@ export function workspaceNav(role: UserRole): NavItem[] {
 		});
 	if (hasAccess(role, ARCHIVE_VIEW_ROLES))
 		items.push({ title: "Archives", url: "/archives", icon: ArchiveIcon });
-	// NOTE: institution-wide CQI report — same readers as the AI insights drawer.
-	if (hasAccess(role, featureRoles("viewAiInsights")))
+	// NOTE: institution-wide CQI report — gate on the same feature as its page.
+	if (hasAccess(role, featureRoles("viewCqiInstitutionalReport")))
 		items.push({
 			title: "CQI Institutional Report",
 			url: "/reports/cqi-institutional",
@@ -538,11 +539,6 @@ export function workspaceNav(role: UserRole): NavItem[] {
 	items.push({ title: "Audit Logs", url: "/audit-logs", icon: ScrollTextIcon });
 	return items;
 }
-
-/** Institution-facing links (secondary group). */
-export const INSTITUTION_NAV: NavItem[] = [
-	{ title: "Faculty Directory", url: "/people", icon: UsersIcon },
-];
 
 /** Flatten every link (workspace + catalog children) for title lookup. */
 const ALL_LINKS: { title: string; url: string }[] = [
@@ -561,6 +557,13 @@ const ALL_LINKS: { title: string; url: string }[] = [
 function workspaceRootLinks() {
 	return [
 		{ title: "Dashboard", url: "/dashboard" },
+		{
+			title: "Course Attainment & Reporting",
+			url: "/workflow/course-attainment",
+		},
+		{ title: "Program Outcomes & Setup", url: "/workflow/program-setup" },
+		{ title: "Program PLO & CQI Cycle", url: "/workflow/program-cqi" },
+		{ title: "College Validation & Escalation", url: "/workflow/escalation" },
 		{ title: "CLO Management", url: "/clo-management" },
 		{ title: "PLO Management", url: "/plo-management" },
 		{ title: "My Submissions", url: "/submissions" },
@@ -570,6 +573,163 @@ function workspaceRootLinks() {
 		{ title: "CQI Institutional Report", url: "/reports/cqi-institutional" },
 		{ title: "Audit Logs", url: "/audit-logs" },
 	];
+}
+
+/**
+ * Clean role-specific guided workflow navigation for the left sidebar, replacing
+ * the 49-item multi-group form dump while preserving `ALL_SECTIONS` /
+ * `formPathByCode` for deep-links from `/approvals`, `/submissions`, and `/audit-logs`.
+ */
+export function kioskSidebarNavFor(role: UserRole): NavItem[] {
+	switch (role) {
+		case "faculty":
+			return [
+				{ title: "Dashboard", url: "/dashboard", icon: LayoutDashboardIcon },
+				{
+					title: "Course Attainment & Reporting",
+					url: "/workflow/course-attainment",
+					icon: ClipboardListIcon,
+				},
+				{
+					title: "CLO Management",
+					url: "/clo-management",
+					icon: ListChecksIcon,
+				},
+				{ title: "My Submissions", url: "/submissions", icon: FileTextIcon },
+			];
+		case "program_chair":
+			return [
+				{ title: "Dashboard", url: "/dashboard", icon: LayoutDashboardIcon },
+				{
+					title: "Pending Approvals",
+					url: "/approvals",
+					icon: ClipboardCheckIcon,
+				},
+				{
+					title: "Program Outcomes & Setup",
+					url: "/workflow/program-setup",
+					icon: BookOpenIcon,
+				},
+				{
+					title: "Program PLO & CQI Cycle",
+					url: "/workflow/program-cqi",
+					icon: TargetIcon,
+				},
+				{ title: "Submissions", url: "/submissions", icon: FileTextIcon },
+			];
+		case "dean":
+			return [
+				{ title: "Dashboard", url: "/dashboard", icon: LayoutDashboardIcon },
+				{
+					title: "Pending Approvals",
+					url: "/approvals",
+					icon: ClipboardCheckIcon,
+				},
+				{
+					title: "College Validation & Escalation",
+					url: "/workflow/escalation",
+					icon: LandmarkIcon,
+				},
+				...(hasAccess(role, featureRoles("viewCqiInstitutionalReport"))
+					? [
+							{
+								title: "CQI Institutional Report",
+								url: "/reports/cqi-institutional",
+								icon: FileChartColumnIcon,
+							},
+						]
+					: []),
+				{ title: "Submissions", url: "/submissions", icon: FileTextIcon },
+			];
+		case "aqau":
+			return [
+				{ title: "Dashboard", url: "/dashboard", icon: LayoutDashboardIcon },
+				{
+					title: "Pending Approvals",
+					url: "/approvals",
+					icon: ClipboardCheckIcon,
+				},
+				{
+					title: "CQI Institutional Report",
+					url: "/reports/cqi-institutional",
+					icon: FileChartColumnIcon,
+				},
+				{
+					title: "Institutional Review (F41)",
+					url: "/forms/periodic/institutional-review",
+					icon: LandmarkIcon,
+				},
+				{
+					title: "Closing-the-Loop (F30)",
+					url: "/forms/cqi/closing-the-loop",
+					icon: RefreshCwIcon,
+				},
+				{ title: "Archives", url: "/archives", icon: ArchiveIcon },
+				{ title: "Submissions", url: "/submissions", icon: FileTextIcon },
+			];
+		case "vpaa":
+			return [
+				{ title: "Dashboard", url: "/dashboard", icon: LayoutDashboardIcon },
+				{
+					title: "Pending Approvals",
+					url: "/approvals",
+					icon: ClipboardCheckIcon,
+				},
+				{
+					title: "CQI Institutional Report",
+					url: "/reports/cqi-institutional",
+					icon: FileChartColumnIcon,
+				},
+				{ title: "Archives", url: "/archives", icon: ArchiveIcon },
+				{ title: "Audit Logs", url: "/audit-logs", icon: ScrollTextIcon },
+				{ title: "Submissions", url: "/all-submissions", icon: FileTextIcon },
+			];
+		case "system_admin":
+			return [
+				{ title: "Dashboard", url: "/dashboard", icon: LayoutDashboardIcon },
+				{
+					title: "Course Attainment & Reporting",
+					url: "/workflow/course-attainment",
+					icon: ClipboardListIcon,
+				},
+				{
+					title: "Program Outcomes & Setup",
+					url: "/workflow/program-setup",
+					icon: BookOpenIcon,
+				},
+				{
+					title: "Program PLO & CQI Cycle",
+					url: "/workflow/program-cqi",
+					icon: TargetIcon,
+				},
+				{
+					title: "College Validation & Escalation",
+					url: "/workflow/escalation",
+					icon: LandmarkIcon,
+				},
+				{
+					title: "CLO Management",
+					url: "/clo-management",
+					icon: ListChecksIcon,
+				},
+				{
+					title: "PLO Management",
+					url: "/plo-management",
+					icon: ListChecksIcon,
+				},
+				{
+					title: "CQI Institutional Report",
+					url: "/reports/cqi-institutional",
+					icon: FileChartColumnIcon,
+				},
+				{ title: "Audit Logs", url: "/audit-logs", icon: ScrollTextIcon },
+				{ title: "Submissions", url: "/all-submissions", icon: FileTextIcon },
+			];
+		default:
+			return [
+				{ title: "Dashboard", url: "/dashboard", icon: LayoutDashboardIcon },
+			];
+	}
 }
 
 /** Best-match page title for a given pathname, for headers/breadcrumbs. */

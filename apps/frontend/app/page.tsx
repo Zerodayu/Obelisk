@@ -105,7 +105,7 @@ export function Hero() {
 				Benchmarks enforced · No skipped approvals · Live dashboards
 			</p>
 
-			<div className="bg-muted mt-20 aspect-video rounded-lg border p-2">
+			<div className="bg-muted mt-20 aspect-video rounded-xl border p-2">
 				<div className="bg-background relative h-full w-full rounded border">
 					<div
 						className="absolute inset-0 z-0"

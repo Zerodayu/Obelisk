@@ -27,6 +27,7 @@ import {
 import {
 	getCheckForm,
 	initCheckForm,
+	pullCheckUpstream,
 	saveCheckForm,
 } from "@/server/actions/check";
 
@@ -68,6 +69,7 @@ export function CloPerceptionSurveyForm() {
 	const termId = useAtomValue(selectedTermIdAtom);
 	const [loading, setLoading] = useState(false);
 	const [saving, setSaving] = useState(false);
+	const [pulling, setPulling] = useState(false);
 
 	const handleInit = useCallback(async () => {
 		if (!programId.trim() || !termId.trim()) return;
@@ -138,6 +140,32 @@ export function CloPerceptionSurveyForm() {
 		}
 	}, [payload]);
 
+	const handlePullUpstream = useCallback(async () => {
+		if (!payload) return;
+		setPulling(true);
+		try {
+			const res = await pullCheckUpstream<Payload>(FORM_CODE, payload.id);
+			if (!res.ok) {
+				toastError({
+					title: "Pull failed",
+					description: res.error,
+					scope: "clo-perception:pull",
+				});
+				return;
+			}
+			setPayload(res.data);
+			toast.create({
+				title:
+					(res.data.sourceCount ?? 0) > 0
+						? `Pulled ${res.data.sourceCount} student survey(s)`
+						: "No submitted CLO self-assessments found yet",
+				type: (res.data.sourceCount ?? 0) > 0 ? "success" : "info",
+			});
+		} finally {
+			setPulling(false);
+		}
+	}, [payload]);
+
 	if (!payload) {
 		return (
 			<Frame>
@@ -182,6 +210,13 @@ export function CloPerceptionSurveyForm() {
 					</p>
 				) : null}
 				<div className="ml-auto flex gap-2">
+					<Button
+						variant="outline"
+						onClick={handlePullUpstream}
+						disabled={pulling || saving || !editable}
+					>
+						{pulling ? "Pulling..." : "Pull Survey Responses"}
+					</Button>
 					<Button
 						variant="outline"
 						onClick={auto.retry}

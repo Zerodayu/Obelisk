@@ -1,10 +1,17 @@
 import { AiRecommendationsForm } from "@/components/forms/ai-recommendations-form";
 import { FormPlaceholder } from "@/components/forms/form-placeholder";
-import { formRoles } from "@/lib/role-access";
+import { featureRoles, formRoles } from "@/lib/role-access";
 import { requireRole } from "@/server/auth";
 
 export default async function AiRecommendationsPage() {
-	await requireRole(formRoles("cqi_action_plan"));
+	// NOTE: the screen shows the proposal to its CQI reviewers/adopters and to
+	// the AI-insight roles (VPAA generates it); only chair/admin can adopt.
+	await requireRole([
+		...new Set([
+			...formRoles("cqi_action_plan"),
+			...featureRoles("viewAiInsights"),
+		]),
+	]);
 	return (
 		<FormPlaceholder
 			code="cqi_action_plan"

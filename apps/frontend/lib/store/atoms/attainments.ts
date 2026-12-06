@@ -32,7 +32,10 @@ interface CloSummaryPayload {
 	rows: {
 		cloCode: string;
 		cloDescription: string;
+		count?: number;
+		belowCount?: number;
 		weightedAvgPct: number;
+		cloAttainmentRatePct?: number;
 		status: "MET" | "NOT MET";
 	}[];
 }
@@ -114,6 +117,16 @@ export const {
 				cloDescription: row.cloDescription,
 				compositeScorePct: row.weightedAvgPct,
 				isBelowThreshold: row.status === "NOT MET",
+				cloAttainmentRatePct: row.cloAttainmentRatePct ?? null,
+				assessedStudentsCount: row.count,
+				// NOTE: belowCount uses the 70% floor while the rate uses each CLO's
+				// own target — derive from the rate so the tooltip agrees with it.
+				attainingStudentsCount:
+					row.cloAttainmentRatePct != null && row.count != null
+						? Math.round((row.cloAttainmentRatePct / 100) * row.count)
+						: row.count != null && row.belowCount != null
+							? row.count - row.belowCount
+							: undefined,
 			})),
 		);
 });
@@ -200,6 +213,7 @@ export const {
  */
 export const {
 	dataAtom: scoreBandsDataAtom,
+	stateAtom: scoreBandsStateAtom,
 	refreshAtom: refreshScoreBandsAtom,
 } = atomWithAsyncData<ScoreBandDatum[]>([], (get, signal) => {
 	// NOTE: section-bound screens need this chart scoped to the picked section.
@@ -224,6 +238,7 @@ export const {
  */
 export const {
 	dataAtom: peoAttainmentsDataAtom,
+	stateAtom: peoAttainmentsStateAtom,
 	refreshAtom: refreshPeoAttainmentsAtom,
 } = atomWithAsyncData<PeoAttainmentDatum[]>([], (_get, signal) =>
 	api

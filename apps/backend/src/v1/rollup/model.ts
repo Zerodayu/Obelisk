@@ -146,6 +146,10 @@ export type CloSectionSummary = {
 	totalCount: number;
 	/** Mean CLO Attainment Rate (% of Students Meeting >=70% Target) across CLOs. */
 	cloAttainmentRatePct: number | null;
+	/** Distinct students with at least one AtRiskFlag in this ComputationRun. */
+	atRiskStudentsCount: number;
+	/** Total AtRiskFlag rows generated in this ComputationRun. */
+	atRiskFlagsCount: number;
 };
 
 /** Live per-CLO attainment for a section's newest computation run (no submission needed). */

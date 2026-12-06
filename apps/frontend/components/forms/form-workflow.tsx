@@ -4,6 +4,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import {
 	ArchiveIcon,
 	CheckIcon,
+	ChevronDownIcon,
 	CornerUpLeftIcon,
 	SendIcon,
 } from "lucide-react";
@@ -139,12 +140,18 @@ export function FormWorkflow({
 	submissionId,
 	onChanged,
 	layout = "bar",
+	mode = "compact",
 	approvalSummary,
+	onBeforeSubmit,
+	onSubmitError,
 }: {
 	submissionId: string | null | undefined;
 	onChanged?: () => void;
 	layout?: "bar" | "page" | "filed";
+	mode?: "compact" | "full";
 	approvalSummary?: string;
+	onBeforeSubmit?: () => Promise<boolean> | boolean;
+	onSubmitError?: (error: string) => void;
 }) {
 	const user = useAtomValue(userAtom);
 	const refreshMine = useSetAtom(refreshMySubmissionsAtom);
@@ -173,6 +180,7 @@ export function FormWorkflow({
 	const [busy, setBusy] = useState<BusyAction>(null);
 	const [returnOpen, setReturnOpen] = useState(false);
 	const [returnComment, setReturnComment] = useState("");
+	const [detailsOpen, setDetailsOpen] = useState(false);
 
 	const load = useCallback(async () => {
 		if (!submissionId) return;
@@ -199,10 +207,12 @@ export function FormWorkflow({
 		scope: string,
 		successTitle: string,
 		fn: () => Promise<WorkflowActionResult>,
+		onError?: (error: string) => void,
 	) {
 		setBusy(action);
 		const result = await fn();
 		if (!result.ok) {
+			onError?.(result.error);
 			toastError({
 				title: "Workflow action failed",
 				description: result.error,
@@ -234,7 +244,7 @@ export function FormWorkflow({
 
 	if (!submissionId) {
 		return (
-			<section className="bg-muted/30 text-muted-foreground rounded-xl border border-dashed p-4 text-sm">
+			<section className="bg-muted/30 text-muted-foreground rounded-2xl border border-dashed p-4 text-sm">
 				Approval workflow activates once this form has a submission record.
 			</section>
 		);
@@ -242,7 +252,7 @@ export function FormWorkflow({
 
 	if (loading && !submission) {
 		return (
-			<section className="bg-card rounded-xl border p-4 shadow-sm">
+			<section className="bg-card rounded-2xl border p-4 shadow-sm">
 				<div className="text-muted-foreground flex items-center gap-2 text-sm">
 					<Spinner className="size-4" /> Loading approval status…
 				</div>
@@ -321,7 +331,7 @@ export function FormWorkflow({
 	// the first row of the page-layout signature list.
 	const preparedRow =
 		isPage && submission.submittedBy ? (
-			<li className="bg-muted/30 flex gap-3 rounded-lg border border-dashed px-4 py-3">
+			<li className="bg-muted/30 flex gap-3 rounded-2xl border border-dashed px-4 py-3">
 				<span
 					aria-hidden
 					className="bg-muted-foreground/50 mt-2 size-2 shrink-0 rounded-full"
@@ -359,40 +369,40 @@ export function FormWorkflow({
 			? `Submitted by ${submission.submittedBy.name}`
 			: null;
 
+	const isCompactPage = isPage && !isFiled && mode === "compact";
+	const showWorkflowDetails = !isCompactPage || detailsOpen;
+
 	return (
 		<section
 			className={
-				isPage
-					? "bg-card space-y-4 rounded-xl border p-5 shadow-sm sm:p-6"
-					: "bg-card space-y-3 rounded-xl border p-4 shadow-sm"
+				isCompactPage
+					? "bg-card border-border space-y-3 rounded-2xl border px-4 py-3 shadow-xs"
+					: isPage
+						? "bg-card border-border space-y-4 rounded-2xl border p-5 shadow-xs sm:p-6"
+						: "bg-card border-border space-y-3 rounded-2xl border p-4 shadow-xs"
 			}
 		>
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div className="flex flex-wrap items-center gap-2">
-					{isFiled ? null : (
+					{isFiled || isCompactPage ? null : (
 						<span
 							className={
 								isPage ? "text-base font-semibold" : "text-sm font-semibold"
 							}
 						>
-							Approval workflow
+							Approval &amp; Signatures
 						</span>
 					)}
-					<Badge variant={FORM_STATUS_TONES[status]}>
+					<Badge radius="full" variant={FORM_STATUS_TONES[status]}>
 						{FORM_STATUS_LABELS[status]}
 					</Badge>
-					{isPage && submission.formType?.pdcaStage ? (
-						<Badge radius="full" variant="outline">
-							{submission.formType.pdcaStage}
-						</Badge>
-					) : null}
-					{(isPage || isFiled) && progressLabel ? (
+					{progressLabel ? (
 						<Badge radius="full" variant="secondary">
 							{progressLabel}
 						</Badge>
 					) : null}
 					{status === "submitted" && pendingStep ? (
-						<Badge variant="outline">
+						<Badge radius="full" variant="outline">
 							Waiting on {roleLabel(pendingStep.approverRole as UserRole)}
 						</Badge>
 					) : null}
@@ -404,17 +414,35 @@ export function FormWorkflow({
 				</div>
 
 				<div className="flex flex-wrap items-center gap-2">
+					{isCompactPage ? (
+						<Button
+							type="button"
+							variant="ghost"
+							className="text-muted-foreground hover:text-foreground"
+							onClick={() => setDetailsOpen((prev) => !prev)}
+						>
+							<span>{detailsOpen ? "Hide workflow" : "Approval details"}</span>
+							<ChevronDownIcon
+								className={`size-4 transition-transform duration-150 ${detailsOpen ? "rotate-180" : ""}`}
+							/>
+						</Button>
+					) : null}
 					{canSubmit ? (
 						<Button
 							disabled={busy != null}
-							onClick={() =>
-								void run(
+							onClick={async () => {
+								if (onBeforeSubmit) {
+									const ok = await onBeforeSubmit();
+									if (!ok) return;
+								}
+								await run(
 									"submit",
 									"form-workflow:submit",
 									approvalFree ? "Form filed" : "Submitted for approval",
 									() => submitFormAction(submission.id),
-								)
-							}
+									onSubmitError,
+								);
+							}}
 							type="button"
 						>
 							{busy === "submit" ? (
@@ -561,14 +589,14 @@ export function FormWorkflow({
 				</div>
 			</div>
 
-			{isFiled && approvalSummary ? (
+			{showWorkflowDetails && isFiled && approvalSummary ? (
 				<p className="text-muted-foreground text-xs">
 					Manual approval: {approvalSummary}
 				</p>
 			) : null}
 
-			{metaItems.length > 0 ? (
-				<dl className="bg-muted/30 grid gap-x-6 gap-y-2 rounded-lg border px-4 py-3 sm:grid-cols-3">
+			{showWorkflowDetails && metaItems.length > 0 ? (
+				<dl className="bg-muted/30 grid gap-x-6 gap-y-2 rounded-2xl border px-4 py-3 sm:grid-cols-3">
 					{metaItems.map((item) => (
 						<div
 							className={item.wide ? "sm:col-span-3" : undefined}
@@ -583,11 +611,11 @@ export function FormWorkflow({
 				</dl>
 			) : null}
 
-			{isFiled && steps.length > 0 ? (
+			{showWorkflowDetails && isFiled && steps.length > 0 ? (
 				<ol className="flex flex-wrap gap-2">
 					{steps.map((step) => (
 						<li
-							className="bg-muted/30 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs"
+							className="bg-muted/30 flex flex-wrap items-center gap-2 rounded-2xl border px-3 py-2 text-xs"
 							key={step.id}
 						>
 							<span className="font-medium">
@@ -611,22 +639,23 @@ export function FormWorkflow({
 				</ol>
 			) : null}
 
-			{isFiled &&
+			{showWorkflowDetails &&
+			isFiled &&
 			steps.some((step) => step.decision === "returned" && step.comment) ? (
 				<blockquote className="text-warning border-warning/40 border-l-2 pl-3 text-sm">
 					{steps.find((step) => step.decision === "returned")?.comment}
 				</blockquote>
 			) : null}
 
-			{steps.length > 0 && !isFiled ? (
+			{!showWorkflowDetails ? null : steps.length > 0 && !isFiled ? (
 				<ol className={isPage ? "space-y-3" : "flex flex-wrap gap-2"}>
 					{preparedRow}
 					{steps.map((step) => (
 						<li
 							className={
 								isPage
-									? "bg-muted/30 flex gap-3 rounded-lg border px-4 py-3"
-									: "bg-muted/30 min-w-40 flex-1 rounded-lg border px-3 py-2"
+									? "bg-muted/30 flex gap-3 rounded-2xl border px-4 py-3"
+									: "bg-muted/30 min-w-40 flex-1 rounded-2xl border px-3 py-2"
 							}
 							key={step.id}
 						>
@@ -680,7 +709,7 @@ export function FormWorkflow({
 						{preparedRow}
 						{previewChain.map((role, index) => (
 							<li
-								className="bg-muted/30 flex gap-3 rounded-lg border border-dashed px-4 py-3"
+								className="bg-muted/30 flex gap-3 rounded-2xl border border-dashed px-4 py-3"
 								key={role}
 							>
 								<span

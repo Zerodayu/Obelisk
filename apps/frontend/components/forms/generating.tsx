@@ -18,9 +18,9 @@ export function GeneratingState({
 }) {
 	if (!busy) {
 		return (
-			<div className="text-muted-foreground flex items-center justify-between gap-3 rounded-xl border border-dashed p-4 text-sm">
+			<div className="text-muted-foreground flex items-center justify-between gap-3 rounded-2xl border border-dashed p-4 text-sm">
 				<span>Form data could not be generated.</span>
-				<Button variant="outline" size="sm" onClick={retry}>
+				<Button variant="outline" onClick={retry}>
 					Retry
 				</Button>
 			</div>
@@ -30,22 +30,22 @@ export function GeneratingState({
 	return (
 		<div role="status" aria-label="Generating form data…" className="space-y-4">
 			{/* Status strip (SubmissionStatusCard stand-in), field grid, body. */}
-			<Skeleton className="h-16 w-full rounded-xl" />
+			<Skeleton className="h-16 w-full rounded-2xl" />
 			<div className="grid gap-4 sm:grid-cols-3">
 				<div className="space-y-2">
 					<Skeleton className="h-3 w-16" />
-					<Skeleton className="h-9 rounded-md" />
+					<Skeleton className="h-9 rounded-xl" />
 				</div>
 				<div className="space-y-2">
 					<Skeleton className="h-3 w-20" />
-					<Skeleton className="h-9 rounded-md" />
+					<Skeleton className="h-9 rounded-xl" />
 				</div>
 				<div className="space-y-2">
 					<Skeleton className="h-3 w-14" />
-					<Skeleton className="h-9 rounded-md" />
+					<Skeleton className="h-9 rounded-xl" />
 				</div>
 			</div>
-			<Skeleton className="h-40 w-full rounded-xl" />
+			<Skeleton className="h-40 w-full rounded-2xl" />
 		</div>
 	);
 }

@@ -41,9 +41,9 @@ export function DashboardShell({
 	children?: React.ReactNode;
 }) {
 	return (
-		<div className="space-y-6 px-4 lg:px-6">
-			<div className="flex items-center justify-between">
-				<div className="space-y-1">
+		<div className="bg-background flex min-h-full flex-col gap-6 px-4 py-6 lg:px-6">
+			<div className="flex flex-wrap items-center justify-between gap-4">
+				<div className="flex min-w-0 flex-col gap-1 break-words">
 					<div className="flex flex-wrap items-center gap-2">
 						<h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
 						{scopeLabel ? (
@@ -68,14 +68,16 @@ export function DashboardShell({
 					{stats.map((stat) => (
 						<div
 							key={stat.label}
-							className={`rounded-xl border p-4 shadow-sm ${toneClasses[stat.tone ?? "default"]}`}
+							className={`min-w-0 rounded-xl border p-4 break-words shadow-sm ${toneClasses[stat.tone ?? "default"]}`}
 						>
-							<p className="text-muted-foreground text-xs">{stat.label}</p>
-							<p className="mt-1 text-2xl font-semibold tabular-nums">
+							<p className="text-muted-foreground min-w-0 text-xs break-words">
+								{stat.label}
+							</p>
+							<p className="mt-1 min-w-0 text-2xl font-semibold break-words tabular-nums">
 								{stat.value}
 							</p>
 							{stat.hint ? (
-								<p className="text-muted-foreground mt-1 text-xs">
+								<p className="text-muted-foreground mt-1 min-w-0 text-xs break-words">
 									{stat.hint}
 								</p>
 							) : null}

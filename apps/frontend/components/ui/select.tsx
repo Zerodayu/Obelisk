@@ -52,34 +52,39 @@ export const SelectTrigger = (props: SelectTriggerProps) => {
   } = props;
 
   return (
-    <ArkSelect.Control data-slot="select-control">
+    <ArkSelect.Control
+      className={cn("relative flex w-full items-center", className)}
+      data-slot="select-control"
+    >
       <ArkSelect.Trigger
         className={cn(
           inputVariants({ size }),
-          "w-fit",
+          "w-full",
           "flex items-center gap-2",
           "text-sm",
-          "data-placeholder-shown:text-muted-foreground/64",
-          "data-[state=open]:border-primary data-[state=open]:ring-[3px] data-[state=open]:ring-ring/32",
+          "data-placeholder-shown:text-muted-foreground",
+          "data-[state=open]:border-ring data-[state=open]:ring-2 data-[state=open]:ring-ring/20",
           "[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground",
+          // NOTE: reserve trailing space for clear trigger and chevron
+          showClear ? "pe-12" : "pe-9",
           className,
         )}
         data-slot="select-trigger"
         {...rest}
       >
         {children}
-
-        <div className="ms-auto flex items-center gap-1 rtl:me-auto">
-          {showClear && (
-            <SelectClearTrigger>
-              <XIcon />
-            </SelectClearTrigger>
-          )}
-          <ArkSelect.Indicator data-slot="select-indicator">
-            <ChevronsUpDownIcon />
-          </ArkSelect.Indicator>
-        </div>
       </ArkSelect.Trigger>
+      {showClear && (
+        <SelectClearTrigger className="absolute end-8 top-1/2 z-10 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm">
+          <XIcon />
+        </SelectClearTrigger>
+      )}
+      <ArkSelect.Indicator
+        className="text-muted-foreground pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 [&_svg]:size-4"
+        data-slot="select-indicator"
+      >
+        <ChevronsUpDownIcon />
+      </ArkSelect.Indicator>
     </ArkSelect.Control>
   );
 };
@@ -129,10 +134,10 @@ export const SelectContent = (
             "z-50",
             "relative",
             "max-h-96 min-w-(--reference-width)",
-            "p-1",
+            "p-1.5",
             "bg-popover",
             "text-popover-foreground",
-            "rounded-xl border shadow-lg/5",
+            "rounded-2xl border shadow-lg/5",
             "origin-(--transform-origin)",
             "outline-none",
             "overflow-y-auto",
@@ -206,7 +211,7 @@ export const SelectItem = (
         "py-1.5 ps-2 pe-8",
         "flex items-center gap-2",
         "select-none text-base md:text-sm",
-        "rounded-lg",
+        "rounded-2xl",
         "cursor-default",
         "outline-hidden",
         "in-[[data-slot=select-content]:has([data-slot=select-group-label])]:ps-4",

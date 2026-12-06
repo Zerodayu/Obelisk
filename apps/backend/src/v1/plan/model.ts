@@ -51,6 +51,8 @@ export const PloDirectoryRowInputSchema = t.Object({
 			t.Literal("confirmed"),
 			t.Literal("pending_review"),
 			t.Literal("needs_update"),
+			t.Literal(""),
+			t.Null(),
 		]),
 	),
 });
@@ -59,8 +61,19 @@ export type PloDirectoryRowInput = typeof PloDirectoryRowInputSchema.static;
 
 export const CurriculumCellInputSchema = t.Object({
 	ploCode: t.String(),
-	stage: t.Optional(t.Union([t.Literal("i"), t.Literal("p"), t.Literal("d")])),
-	cloCodes: t.Optional(t.String()),
+	stage: t.Optional(
+		t.Union([
+			t.Literal("i"),
+			t.Literal("p"),
+			t.Literal("d"),
+			t.Literal("I"),
+			t.Literal("P"),
+			t.Literal("D"),
+			t.Literal(""),
+			t.Null(),
+		]),
+	),
+	cloCodes: t.Optional(t.Union([t.String(), t.Null()])),
 });
 
 export type CurriculumCellInput = typeof CurriculumCellInputSchema.static;
@@ -420,6 +433,12 @@ export type CloDto = {
 };
 
 export type PloDto = {
+	id: string;
+	code: string;
+	description: string;
+};
+
+export type PeoDto = {
 	id: string;
 	code: string;
 	description: string;

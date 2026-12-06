@@ -165,6 +165,28 @@ export async function returnFormAction(
 	}
 }
 
+/** Pull and consolidate upstream submissions into a generic manual draft. */
+export async function pullGenericFormUpstreamAction(id: string): Promise<
+	WorkflowActionResult<{
+		pulled: boolean;
+		sourceCount: number;
+		message: string;
+		formData: unknown;
+	}>
+> {
+	try {
+		const data = await actionApi.post<{
+			pulled: boolean;
+			sourceCount: number;
+			message: string;
+			formData: unknown;
+		}>(`/forms/${id}/pull-upstream`, {});
+		return { ok: true, data };
+	} catch (err) {
+		return workflowFailure(err, "Failed to pull upstream submissions.");
+	}
+}
+
 /** Archive an approved submission (aqau/vpaa/system_admin only). */
 export async function archiveFormAction(
 	id: string,

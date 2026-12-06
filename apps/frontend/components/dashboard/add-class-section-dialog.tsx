@@ -40,11 +40,21 @@ interface CloRow {
 	targetPct?: number | null;
 }
 
+/** Prefill from a class-record upload's auto-preview (new section detected). */
+export interface AddClassSectionInitialValues {
+	sectionCode?: string;
+	courseCode?: string;
+	courseTitle?: string;
+	programCode?: string;
+	clos?: { code: string; description: string }[];
+}
+
 interface AddClassSectionDialogProps {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	/** Fires with the created row so the caller can select it immediately. */
 	onCreated: (section: ClassSection) => void;
+	initialValues?: AddClassSectionInitialValues | null;
 }
 
 const emptyClo = (): CloRow => ({ code: "", description: "" });
@@ -60,6 +70,7 @@ export function AddClassSectionDialog({
 	open,
 	onOpenChange,
 	onCreated,
+	initialValues,
 }: AddClassSectionDialogProps) {
 	const user = useAtomValue(userAtom);
 	const programs = useAtomValue(programsAtom);
@@ -73,22 +84,49 @@ export function AddClassSectionDialog({
 	const [clos, setClos] = useState<CloRow[]>([emptyClo()]);
 	const [submitting, setSubmitting] = useState(false);
 	const [autoDetecting, setAutoDetecting] = useState(false);
-	const [autoSummary, setAutoSummary] =
-		useState<SetupAutomationSummary | null>(null);
+	const [autoSummary, setAutoSummary] = useState<SetupAutomationSummary | null>(
+		null,
+	);
 	const setupFileInputRef = useRef<HTMLInputElement | null>(null);
+
+	// NOTE: prefill is applied once per open; the ref keeps later parent
+	// re-renders from wiping user edits.
+	const appliedInitialRef = useRef(false);
 
 	// NOTE: reset on every open; admins may have just created a program in the
 	// panel above, so refresh the atom-backed picker.
 	useEffect(() => {
-		if (!open) return;
-		setProgramId("");
-		setSectionCode("");
-		setCourseCode("");
-		setCourseTitle("");
-		setClos([emptyClo()]);
-		setAutoSummary(null);
+		if (!open) {
+			appliedInitialRef.current = false;
+			return;
+		}
 		if (isAdmin) void refreshProgramList();
-	}, [open, isAdmin, refreshProgramList]);
+		if (appliedInitialRef.current) return;
+		appliedInitialRef.current = true;
+		setProgramId("");
+		setSectionCode(initialValues?.sectionCode ?? "");
+		setCourseCode(initialValues?.courseCode ?? "");
+		setCourseTitle(initialValues?.courseTitle ?? "");
+		setClos(
+			initialValues?.clos?.length
+				? initialValues.clos.map((clo) => ({
+						code: clo.code,
+						description: clo.description,
+					}))
+				: [emptyClo()],
+		);
+		setAutoSummary(null);
+	}, [open, isAdmin, refreshProgramList, initialValues]);
+
+	// NOTE: programs load async; bind the detected program once it is available.
+	useEffect(() => {
+		if (!open || !isAdmin || programId || !initialValues?.programCode) return;
+		const normalized = initialValues.programCode.trim().toUpperCase();
+		const matched = programs.find(
+			(program) => program.code.trim().toUpperCase() === normalized,
+		);
+		if (matched) setProgramId(matched.id);
+	}, [open, isAdmin, programId, initialValues, programs]);
 
 	async function handleSetupFileChange(event: ChangeEvent<HTMLInputElement>) {
 		const file = event.target.files?.[0];
@@ -233,7 +271,7 @@ export function AddClassSectionDialog({
 
 				<AlertDialogBody>
 					<div className="space-y-4">
-						<div className="border-primary/30 bg-primary/5 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+						<div className="border-primary/30 bg-primary/5 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3">
 							<div className="space-y-0.5">
 								<p className="text-xs font-medium">
 									Zero-Typing SETUP Automation
@@ -253,7 +291,6 @@ export function AddClassSectionDialog({
 							/>
 							<Button
 								variant="outline"
-								size="sm"
 								isLoading={autoDetecting}
 								onClick={() => setupFileInputRef.current?.click()}
 							>
@@ -370,9 +407,7 @@ export function AddClassSectionDialog({
 										clo.targetPct != null) && (
 										<p className="text-muted-foreground pl-1 text-xs">
 											{[
-												clo.bloomsLevel
-													? `Bloom's: ${clo.bloomsLevel}`
-													: null,
+												clo.bloomsLevel ? `Bloom's: ${clo.bloomsLevel}` : null,
 												clo.mappedPlos && clo.mappedPlos.length > 0
 													? `PLOs: ${clo.mappedPlos.join(", ")}`
 													: null,

@@ -7,6 +7,11 @@ export const ClassSectionQuerySchema = t.Object({
 
 export type ClassSectionQuery = typeof ClassSectionQuerySchema.static;
 
+/** `GET /academic/students/year-levels` — optional section narrows the count. */
+export const StudentYearLevelsQuerySchema = t.Object({
+	classSectionId: t.Optional(t.String()),
+});
+
 /** Create a department (college) — system admin only. */
 export const CreateDepartmentSchema = t.Object({
 	code: t.String({ minLength: 1, description: "Unique department code" }),
@@ -91,14 +96,24 @@ export const CreateCloSchema = t.Object({
 	}),
 	code: t.String({ minLength: 1, description: "CLO code, e.g. CLO1" }),
 	description: t.String({ description: "CLO statement (may be empty)" }),
+	bloomsLevel: t.Optional(
+		t.Union([t.String(), t.Null()], {
+			description: "Bloom's taxonomy level, e.g. Apply (null when unset)",
+		}),
+	),
 });
 
 export type CreateClo = typeof CreateCloSchema.static;
 
-/** Update a CLO's code and/or description. */
+/** Update a CLO's code, description and/or Bloom's level. */
 export const UpdateCloSchema = t.Object({
 	code: t.Optional(t.String({ minLength: 1, description: "CLO code" })),
 	description: t.Optional(t.String({ description: "CLO statement" })),
+	bloomsLevel: t.Optional(
+		t.Union([t.String(), t.Null()], {
+			description: "Bloom's taxonomy level; null clears it",
+		}),
+	),
 });
 
 export type UpdateClo = typeof UpdateCloSchema.static;

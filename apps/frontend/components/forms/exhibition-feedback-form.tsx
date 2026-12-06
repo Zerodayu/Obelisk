@@ -1,7 +1,7 @@
 "use client";
 
 import { useAtomValue } from "jotai";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { ContextRequired } from "@/components/forms/context-required";
 import { GeneratingState } from "@/components/forms/generating";
@@ -29,6 +29,7 @@ import {
 	initCheckForm,
 	saveCheckForm,
 } from "@/server/actions/check";
+import { listPlos } from "@/server/actions/plan";
 
 const FORM_CODE: CheckFormCode = "exhibition_feedback";
 
@@ -62,7 +63,16 @@ export default function ExhibitionFeedbackForm() {
 	const [loading, setLoading] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [payload, setPayload] = useState<Payload | null>(null);
-	const [guestRatings, setGuestRatings] = useState<Record<number, string>>({});
+	const [ploCodes, setPloCodes] = useState<string[]>(["PLO1", "PLO2", "PLO3"]);
+
+	useEffect(() => {
+		if (!programId) return;
+		void listPlos(programId).then((res) => {
+			if (res.ok && res.data.length > 0) {
+				setPloCodes(res.data.map((p) => p.code));
+			}
+		});
+	}, [programId]);
 
 	const handleInit = useCallback(async () => {
 		setLoading(true);
@@ -72,11 +82,6 @@ export default function ExhibitionFeedbackForm() {
 				const data = await getCheckForm<Payload>(FORM_CODE, result.data.id);
 				if (data.ok) {
 					setPayload(data.data);
-					const ratingsInit: Record<number, string> = {};
-					data.data.guests?.forEach((g, i) => {
-						ratingsInit[i] = JSON.stringify(g.ploRatings ?? {}, null, 2);
-					});
-					setGuestRatings(ratingsInit);
 				} else {
 					toastError({
 						title: "Load failed",
@@ -102,12 +107,8 @@ export default function ExhibitionFeedbackForm() {
 		if (!payload) return;
 		setSaving(true);
 		try {
-			const guests = payload.guests.map((g, i) => ({
-				...g,
-				ploRatings: JSON.parse(guestRatings[i] || "{}"),
-			}));
 			await saveCheckForm(FORM_CODE, payload.id, {
-				guests,
+				guests: payload.guests,
 				header: payload.header,
 				qualitativeFeedback: payload.qualitativeFeedback,
 			});
@@ -121,7 +122,7 @@ export default function ExhibitionFeedbackForm() {
 		} finally {
 			setSaving(false);
 		}
-	}, [payload, guestRatings]);
+	}, [payload]);
 
 	function updateHeader<K extends keyof Payload["header"]>(
 		key: K,
@@ -149,12 +150,6 @@ export default function ExhibitionFeedbackForm() {
 				],
 			};
 		});
-		setGuestRatings((prev) => {
-			const next = { ...prev };
-			const keys = Object.keys(next).map(Number);
-			next[Math.max(...keys, -1) + 1] = "{}";
-			return next;
-		});
 	}
 
 	function removeGuestRow(idx: number) {
@@ -162,18 +157,23 @@ export default function ExhibitionFeedbackForm() {
 			if (!prev) return prev;
 			return { ...prev, guests: prev.guests.filter((_, i) => i !== idx) };
 		});
-		setGuestRatings((prev) => {
-			const next: Record<number, string> = {};
-			const entries = Object.entries(prev).filter(([_k]) => Number(_k) !== idx);
-			entries.forEach(([, v], i) => {
-				next[i] = v;
-			});
-			return next;
-		});
 	}
 
-	function updateGuestRating(idx: number, value: string) {
-		setGuestRatings((prev) => ({ ...prev, [idx]: value }));
+	function updateGuestPloScore(idx: number, ploCode: string, raw: string) {
+		const trimmed = raw.trim();
+		setPayload((prev) => {
+			if (!prev) return prev;
+			const rows = [...prev.guests];
+			const existing = { ...rows[idx]?.ploRatings };
+			if (trimmed === "") {
+				delete existing[ploCode];
+			} else {
+				const num = Math.max(0, Math.min(10, Number(trimmed)));
+				if (Number.isFinite(num)) existing[ploCode] = num;
+			}
+			rows[idx] = { ...rows[idx], ploRatings: existing };
+			return { ...prev, guests: rows };
+		});
 	}
 
 	if (!payload) {
@@ -288,7 +288,7 @@ export default function ExhibitionFeedbackForm() {
 								<th className="px-3 py-2 text-left font-medium">Guest Name</th>
 								<th className="px-3 py-2 text-left font-medium">Affiliation</th>
 								<th className="px-3 py-2 text-left font-medium">
-									PLO Ratings (JSON)
+									PLO Scores (0–10)
 								</th>
 								<th className="px-3 py-2 text-left font-medium">
 									Overall Comments
@@ -323,11 +323,29 @@ export default function ExhibitionFeedbackForm() {
 										/>
 									</td>
 									<td className="px-3 py-2">
-										<Input
-											value={guestRatings[i] ?? "{}"}
-											onChange={(e) => updateGuestRating(i, e.target.value)}
-											placeholder='{"PLO1": 8, "PLO2": 7}'
-										/>
+										<div className="flex flex-wrap gap-2">
+											{ploCodes.map((ploCode) => (
+												<label
+													className="flex flex-col gap-0.5 text-xs"
+													key={ploCode}
+												>
+													<span className="text-muted-foreground font-medium">
+														{ploCode}
+													</span>
+													<Input
+														className="h-8 w-16"
+														max={10}
+														min={0}
+														onChange={(e) =>
+															updateGuestPloScore(i, ploCode, e.target.value)
+														}
+														step="0.5"
+														type="number"
+														value={g.ploRatings?.[ploCode] ?? ""}
+													/>
+												</label>
+											))}
+										</div>
 									</td>
 									<td className="px-3 py-2">
 										<Input

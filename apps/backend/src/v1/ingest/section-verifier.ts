@@ -194,3 +194,47 @@ export function compareSectionToWorkbook(
 		warnings,
 	};
 }
+
+/** Minimal ClassSection shape needed to match a workbook to an existing section. */
+export interface WorkbookSectionCandidate {
+	id: string;
+	sectionCode: string;
+	course: { code: string; program: { code: string } };
+	termId?: string;
+}
+
+/**
+ * Finds the existing class section a workbook belongs to, comparing normalized
+ * course + section (+ program) codes. A same-term candidate wins when `termId`
+ * is given, so an older term of the same course/section is not mistaken for it.
+ */
+export function findWorkbookSection<T extends WorkbookSectionCandidate>(
+	candidates: T[],
+	workbook: {
+		courseCode: string;
+		sectionCode: string;
+		programCode?: string | null;
+		termId?: string | null;
+	},
+): T | undefined {
+	const course = normalizeCompact(workbook.courseCode);
+	const section = normalizeCompact(workbook.sectionCode);
+	const program = workbook.programCode
+		? normalizeCompact(workbook.programCode)
+		: null;
+	if (!course || !section) return undefined;
+
+	const matches = candidates.filter(
+		(candidate) =>
+			normalizeCompact(candidate.course.code) === course &&
+			normalizeCompact(candidate.sectionCode) === section &&
+			(!program || normalizeCompact(candidate.course.program.code) === program),
+	);
+	if (workbook.termId) {
+		const sameTerm = matches.find(
+			(candidate) => candidate.termId === workbook.termId,
+		);
+		if (sameTerm) return sameTerm;
+	}
+	return matches[0];
+}

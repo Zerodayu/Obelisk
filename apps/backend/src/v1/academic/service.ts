@@ -1,3 +1,4 @@
+import { codeOrder } from "@lib/code-order";
 import { prisma } from "@lib/prisma";
 import {
 	assertProgramInScope,
@@ -74,11 +75,19 @@ export async function listTerms() {
  * Students per year level, unit-scoped (`studentUnitWhere`). NULL yearLevel
  * (a student with no level on file) is reported as `null` rather than dropped,
  * so the client can show it instead of silently under-counting the roster.
+ *
+ * A `classSectionId` narrows the count to that section's enrolled students —
+ * the dashboard's at-risk donut needs the same denominator as its flags.
  */
-export async function listStudentYearLevels(unit: UnitScope) {
+export async function listStudentYearLevels(
+	unit: UnitScope,
+	classSectionId?: string,
+) {
 	const rows = await prisma.student.groupBy({
 		by: ["yearLevel"],
-		where: studentUnitWhere(unit),
+		where: classSectionId
+			? { enrollments: { some: { classSectionId } } }
+			: studentUnitWhere(unit),
 		_count: { _all: true },
 	});
 	return rows.map((row) => ({
@@ -216,7 +225,7 @@ export async function listClos(
 		await assertCourseInCloScope(unit, role, courseId);
 	}
 
-	return prisma.clo.findMany({
+	const rows = await prisma.clo.findMany({
 		where: {
 			course: cloCourseWhere(unit, role),
 			...(courseId ? { courseId } : {}),
@@ -225,6 +234,7 @@ export async function listClos(
 			id: true,
 			code: true,
 			description: true,
+			bloomsLevel: true,
 			course: {
 				select: {
 					id: true,
@@ -240,9 +250,15 @@ export async function listClos(
 		orderBy: [
 			{ course: { program: { code: "asc" } } },
 			{ course: { code: "asc" } },
-			{ code: "asc" },
 		],
 	});
+	// NOTE: Prisma sorts codes lexicographically (CLO1, CLO10, CLO2) — re-sort naturally.
+	return rows.sort(
+		(a, b) =>
+			a.course.program.code.localeCompare(b.course.program.code) ||
+			a.course.code.localeCompare(b.course.code) ||
+			codeOrder(a.code, b.code),
+	);
 }
 
 /** Load a CLO and 403 when its course is outside the caller's CLO scope. */
@@ -288,8 +304,16 @@ export async function createClo(
 			courseId: input.courseId,
 			code,
 			description: input.description,
+			// NOTE: blank means unset — the class-record template writes null to Column C.
+			bloomsLevel: input.bloomsLevel?.trim() || null,
 		},
-		select: { id: true, code: true, description: true, courseId: true },
+		select: {
+			id: true,
+			code: true,
+			description: true,
+			bloomsLevel: true,
+			courseId: true,
+		},
 	});
 }
 
@@ -301,7 +325,11 @@ export async function updateClo(
 ) {
 	const clo = await resolveCloInScope(unit, role, cloId);
 
-	const data: { code?: string; description?: string } = {};
+	const data: {
+		code?: string;
+		description?: string;
+		bloomsLevel?: string | null;
+	} = {};
 	if (input.code !== undefined) {
 		const code = input.code.trim();
 		if (!code) throw new ReferenceDataError("CLO code is required.", 400);
@@ -318,11 +346,20 @@ export async function updateClo(
 		data.code = code;
 	}
 	if (input.description !== undefined) data.description = input.description;
+	if (input.bloomsLevel !== undefined) {
+		data.bloomsLevel = input.bloomsLevel?.trim() || null;
+	}
 
 	return prisma.clo.update({
 		where: { id: cloId },
 		data,
-		select: { id: true, code: true, description: true, courseId: true },
+		select: {
+			id: true,
+			code: true,
+			description: true,
+			bloomsLevel: true,
+			courseId: true,
+		},
 	});
 }
 

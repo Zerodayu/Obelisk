@@ -344,6 +344,96 @@ export function alignmentFromStoredSnapshot(
 	);
 }
 
+/** `recommendations` → `Recommendations`; splits `root_cause` and `rootCause`. */
+function humanizeKey(key: string): string {
+	return key
+		.replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+		.replace(/[_-]+/g, " ")
+		.trim()
+		.replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function inlineValue(value: unknown): string {
+	if (value == null) return "—";
+	if (Array.isArray(value)) return value.map(inlineValue).join(", ");
+	if (typeof value === "object") return JSON.stringify(value);
+	return String(value);
+}
+
+function renderListItem(item: unknown): string {
+	if (item == null) return "";
+	if (Array.isArray(item)) {
+		return item.map(renderListItem).filter(Boolean).join("\n");
+	}
+	if (typeof item === "object") {
+		const entries = Object.entries(item as Record<string, unknown>).filter(
+			([, value]) => value != null && value !== "",
+		);
+		const [first, ...rest] = entries;
+		if (!first) return "";
+		const [firstKey, firstValue] = first;
+		const head = `- **${humanizeKey(firstKey)}:** ${inlineValue(firstValue)}`;
+		const tail = rest
+			.map(([key, value]) => `  - ${humanizeKey(key)}: ${inlineValue(value)}`)
+			.join("\n");
+		return tail ? `${head}\n${tail}` : head;
+	}
+	return `- ${inlineValue(item)}`;
+}
+
+function renderField(key: string, value: unknown): string {
+	if (value == null) return "";
+	if (typeof value === "string") {
+		const text = value.trim();
+		return text ? `### ${humanizeKey(key)}\n\n${text}` : "";
+	}
+	if (typeof value === "number" || typeof value === "boolean") {
+		return `- **${humanizeKey(key)}:** ${value}`;
+	}
+	if (Array.isArray(value)) {
+		const items = value.map(renderListItem).filter(Boolean);
+		return items.length > 0
+			? `### ${humanizeKey(key)}\n\n${items.join("\n")}`
+			: "";
+	}
+	if (typeof value === "object") {
+		const nested = jsonToMarkdown(value as Record<string, unknown>);
+		return nested ? `### ${humanizeKey(key)}\n\n${nested}` : "";
+	}
+	return "";
+}
+
+function jsonToMarkdown(value: unknown): string {
+	if (Array.isArray(value)) {
+		return value.map(renderListItem).filter(Boolean).join("\n");
+	}
+	if (value != null && typeof value === "object") {
+		return Object.entries(value as Record<string, unknown>)
+			.map(([key, entry]) => renderField(key, entry))
+			.filter(Boolean)
+			.join("\n\n");
+	}
+	return inlineValue(value);
+}
+
+/**
+ * Renders a stored recommendation as markdown. `recommendationText` is
+ * polymorphic: the AI insight pipeline stores LLM markdown, while the CQI
+ * institutional report stores its JSON narrative in the same column. JSON is
+ * expanded into readable markdown instead of being dumped raw in the drawer.
+ */
+export function recommendationToMarkdown(text: string): string {
+	const trimmed = text.trim();
+	if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return text;
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(trimmed);
+	} catch {
+		return text;
+	}
+	return jsonToMarkdown(parsed).trim() || text;
+}
+
 export function toRecommendationPayload(
 	row: StoredRecommendation,
 ): AiRecommendationPayload {
@@ -356,7 +446,7 @@ export function toRecommendationPayload(
 		status: row.status,
 		period: periodFromSnapshot(row.sourceDataSnapshot),
 		term: row.term,
-		recommendationText: row.recommendationText,
+		recommendationText: recommendationToMarkdown(row.recommendationText),
 		worstPerformingClos: worstFromStoredSummary(row.summary),
 		alignmentContext: alignmentFromStoredSnapshot(row.sourceDataSnapshot),
 	};

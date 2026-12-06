@@ -5,7 +5,7 @@ import {
 	assertCanManageReferenceData,
 	RoleAccessForbiddenError,
 } from "@lib/role-access";
-import { unitScopeOf } from "@lib/unit-scope";
+import { assertClassSectionInScope, unitScopeOf } from "@lib/unit-scope";
 import { authPlugin } from "@v1/auth/controller";
 import { Elysia, t } from "elysia";
 
@@ -15,6 +15,7 @@ import {
 	CreateCloSchema,
 	CreateDepartmentSchema,
 	CreateProgramSchema,
+	StudentYearLevelsQuerySchema,
 	UpdateCloSchema,
 	UpdateDepartmentSchema,
 	UpdateProgramSchema,
@@ -63,6 +64,12 @@ function mapAcademicErrors(
 	}
 	throw error;
 }
+
+// NOTE: cached headcount — the section assert runs in the route before this
+// handler, so a warm entry can never serve a foreign section.
+const listStudentYearLevelsCached = cached(300, async ({ query, user }) =>
+	listStudentYearLevels(unitScopeOf(user), query.classSectionId),
+);
 
 export const academicPlugin = new Elysia({
 	prefix: "/academic",
@@ -127,13 +134,25 @@ export const academicPlugin = new Elysia({
 	)
 	.get(
 		"/students/year-levels",
-		cached(300, async ({ user }) => listStudentYearLevels(unitScopeOf(user))),
+		async (ctx) => {
+			// NOTE: assert outside the cache so a warm entry cannot bypass the
+			// unit gate for a foreign section.
+			if (ctx.query.classSectionId) {
+				await assertClassSectionInScope(
+					unitScopeOf(ctx.user),
+					ctx.query.classSectionId,
+				);
+			}
+			// NOTE: pass the full context — `cached` reads `request`/`set` off it.
+			return listStudentYearLevelsCached(ctx);
+		},
 		{
 			auth: true,
+			query: StudentYearLevelsQuerySchema,
 			detail: {
 				summary: "Count students per year level",
 				description:
-					"Unit-scoped headcount by `Student.yearLevel`; students with no level on file are reported with a null yearLevel.",
+					"Unit-scoped headcount by `Student.yearLevel`; students with no level on file are reported with a null yearLevel. A `classSectionId` narrows the count to that section's enrolled students.",
 				...SECURITY,
 				responses: {
 					200: { description: "Year level -> student count" },
@@ -340,7 +359,7 @@ export const academicPlugin = new Elysia({
 			body: UpdateCloSchema,
 			detail: {
 				summary: "Update a CLO",
-				description: "Change a CLO's code and/or description.",
+				description: "Change a CLO's code, description and/or Bloom's level.",
 				...SECURITY,
 				responses: {
 					200: { description: "Updated CLO" },

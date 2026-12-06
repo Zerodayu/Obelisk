@@ -1,16 +1,11 @@
 "use client";
 
+import { Collapsible } from "@base-ui/react/collapsible";
 import { atom, useAtomValue } from "jotai";
+import { ChevronDown, ListChecks } from "lucide-react";
 import Link from "next/link";
 
 import { Badge, type BadgeProps } from "@/components/reui/badge";
-import {
-	Frame,
-	FrameDescription,
-	FrameHeader,
-	FramePanel,
-	FrameTitle,
-} from "@/components/reui/frame";
 import {
 	type DutySection,
 	type DutyStep,
@@ -80,7 +75,7 @@ function DutyRow({ step, state }: { step: DutyStep; state: DutyState }) {
 					>
 						{step.title}
 					</Link>
-					<Badge variant={badge.variant} size="sm" radius="full">
+					<Badge variant={badge.variant} radius="full">
 						{badge.label}
 					</Badge>
 				</div>
@@ -133,16 +128,39 @@ export function RoleChecklist({ role }: { role: UserRole }) {
 
 	const summary =
 		tracked.length > 0
-			? `${finished} of ${tracked.length} steps done`
-			: undefined;
+			? `${finished} of ${tracked.length} steps`
+			: "Quick links";
 
 	return (
-		<Frame className="w-full">
-			<FrameHeader>
-				<FrameTitle>What you need to do</FrameTitle>
-				{summary ? <FrameDescription>{summary}</FrameDescription> : null}
-			</FrameHeader>
-			<FramePanel>
+		<Collapsible.Root
+			defaultOpen={false}
+			className="bg-card border-border group/guide rounded-xl border shadow-xs"
+		>
+			<Collapsible.Trigger className="hover:bg-accent/50 flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition-colors">
+				<div className="flex min-w-0 flex-wrap items-center gap-2.5">
+					<ListChecks
+						className="text-primary size-4 shrink-0"
+						aria-hidden="true"
+					/>
+					<span className="text-foreground text-sm font-semibold">
+						Workflow Guide ({summary})
+					</span>
+					<span className="text-muted-foreground hidden text-xs sm:inline">
+						Step-by-step OBE duties and shortcuts for your role
+					</span>
+				</div>
+				<div className="text-muted-foreground flex shrink-0 items-center gap-1.5 text-xs font-medium">
+					<span className="group-data-panel-open/guide:hidden">View steps</span>
+					<span className="hidden group-data-panel-open/guide:inline">
+						Hide steps
+					</span>
+					<ChevronDown
+						className="size-4 transition-transform duration-150 group-data-panel-open/guide:rotate-180"
+						aria-hidden="true"
+					/>
+				</div>
+			</Collapsible.Trigger>
+			<Collapsible.Panel className="border-border border-t px-4 py-4">
 				<ol className="space-y-4">
 					{sections.map((section, index) => (
 						<li key={section.label}>
@@ -161,7 +179,7 @@ export function RoleChecklist({ role }: { role: UserRole }) {
 						</li>
 					))}
 				</ol>
-			</FramePanel>
-		</Frame>
+			</Collapsible.Panel>
+		</Collapsible.Root>
 	);
 }

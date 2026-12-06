@@ -1,3 +1,4 @@
+import { codeOrder } from "@lib/code-order";
 import { registerApprovalEffect } from "@lib/forms/approval-effects";
 import {
 	curriculumJustification,
@@ -12,7 +13,11 @@ import {
 	type UnitScope,
 	unitScopeForUser,
 } from "@lib/unit-scope";
-import type { Prisma } from "@prisma/generated/prisma/client";
+import type {
+	CurriculumValidationStatus,
+	IpdStage,
+	Prisma,
+} from "@prisma/generated/prisma/client";
 import { submissionService } from "@v1/forms/service";
 
 import {
@@ -31,6 +36,7 @@ import type {
 	CreatePlo,
 	CreatePloProposal,
 	CurriculumMapPayload,
+	PeoDto,
 	PlanSubmissionListItem,
 	PloDto,
 	PloEntityDto,
@@ -413,6 +419,14 @@ export class CurriculumMapService {
 				where: { curriculumMapId: submissionId },
 			});
 			for (const [i, plo] of body.plos.entries()) {
+				const rawStatus = plo.validationStatus?.trim();
+				const validationStatus = (
+					rawStatus === "confirmed" ||
+					rawStatus === "pending_review" ||
+					rawStatus === "needs_update"
+						? rawStatus
+						: "pending_review"
+				) as CurriculumValidationStatus;
 				await tx.ploDirectoryRow.create({
 					data: {
 						id: crypto.randomUUID(),
@@ -422,7 +436,7 @@ export class CurriculumMapService {
 						statement: plo.statement,
 						evidenceSources: plo.evidenceSources,
 						dStageCourse: plo.dStageCourse ?? null,
-						validationStatus: plo.validationStatus ?? "pending_review",
+						validationStatus,
 						sortOrder: i,
 					},
 				});
@@ -446,14 +460,20 @@ export class CurriculumMapService {
 					},
 				});
 				for (const cell of course.cells) {
+					const rawStage = cell.stage?.trim().toLowerCase();
+					const normalizedStage = (
+						rawStage === "i" || rawStage === "p" || rawStage === "d"
+							? rawStage
+							: null
+					) as IpdStage | null;
 					await tx.curriculumMapCell.create({
 						data: {
 							id: crypto.randomUUID(),
 							courseRowId: courseRow.id,
 							ploCode: cell.ploCode,
 							ploId: ploByCode.get(cell.ploCode) ?? null,
-							stage: cell.stage ?? null,
-							cloCodes: cell.cloCodes ?? null,
+							stage: normalizedStage,
+							cloCodes: cell.cloCodes?.trim() || null,
 						},
 					});
 				}
@@ -1056,10 +1076,9 @@ export class PloService {
 	async list(programId: string, unit: UnitScope): Promise<PloEntityDto[]> {
 		await assertProgramInScope(unit, programId);
 		await assertPloProgramExists(programId);
-		const plos = await prisma.plo.findMany({
-			where: { programId },
-			orderBy: { code: "asc" },
-		});
+		const plos = await prisma.plo.findMany({ where: { programId } });
+		// NOTE: natural order so PLO10 follows PLO9 (Prisma sorts lexicographically).
+		plos.sort((a, b) => codeOrder(a.code, b.code));
 		return plos.map(toPloEntity);
 	}
 
@@ -1371,8 +1390,12 @@ export class CloToPloMapService {
 				clo: { select: { code: true, description: true, courseId: true } },
 				plo: { select: { code: true, description: true } },
 			},
-			orderBy: [{ plo: { code: "asc" } }, { clo: { code: "asc" } }],
 		});
+		// NOTE: natural order so PLO10/CLO10 follow 9 instead of 1.
+		maps.sort(
+			(a, b) =>
+				codeOrder(a.plo.code, b.plo.code) || codeOrder(a.clo.code, b.clo.code),
+		);
 
 		return maps.map((m) => ({
 			id: m.id,
@@ -1419,16 +1442,18 @@ export class CloToPloMapService {
 			orderBy: [{ plo: { code: "asc" } }, { peo: { code: "asc" } }],
 		});
 
-		return maps.map((m) => ({
-			ploCode: m.plo.code,
-			peoCode: m.peo.code,
-		}));
+		return maps
+			.map((m) => ({
+				ploCode: m.plo.code,
+				peoCode: m.peo.code,
+			}))
+			.sort((a, b) => codeOrder(a.ploCode, b.ploCode));
 	}
 
 	async listEntities(
 		programId: string,
 		unit: UnitScope,
-	): Promise<{ clos: CloDto[]; plos: PloDto[] }> {
+	): Promise<{ clos: CloDto[]; plos: PloDto[]; peos: PeoDto[] }> {
 		await assertProgramInScope(unit, programId);
 
 		const program = await prisma.program.findUnique({
@@ -1436,6 +1461,10 @@ export class CloToPloMapService {
 			select: {
 				id: true,
 				plos: { select: { id: true, code: true, description: true } },
+				peos: {
+					select: { id: true, code: true, description: true },
+					orderBy: { code: "asc" },
+				},
 				courses: {
 					select: {
 						id: true,
@@ -1452,24 +1481,38 @@ export class CloToPloMapService {
 			);
 		}
 
-		const clos: CloDto[] = program.courses.flatMap((course) =>
-			course.clos.map((clo) => ({
-				id: clo.id,
-				code: clo.code,
-				description: clo.description,
-				courseId: course.id,
-				courseCode: course.code,
-				courseTitle: course.title,
-			})),
-		);
+		const clos: CloDto[] = program.courses
+			.flatMap((course) =>
+				course.clos.map((clo) => ({
+					id: clo.id,
+					code: clo.code,
+					description: clo.description,
+					courseId: course.id,
+					courseCode: course.code,
+					courseTitle: course.title,
+				})),
+			)
+			// NOTE: natural order so CLO10 follows CLO9 in the mapping dropdowns.
+			.sort(
+				(a, b) =>
+					a.courseCode.localeCompare(b.courseCode) || codeOrder(a.code, b.code),
+			);
 
-		const plos: PloDto[] = program.plos.map((plo) => ({
-			id: plo.id,
-			code: plo.code,
-			description: plo.description,
+		const plos: PloDto[] = program.plos
+			.map((plo) => ({
+				id: plo.id,
+				code: plo.code,
+				description: plo.description,
+			}))
+			.sort((a, b) => codeOrder(a.code, b.code));
+
+		const peos: PeoDto[] = program.peos.map((peo) => ({
+			id: peo.id,
+			code: peo.code,
+			description: peo.description,
 		}));
 
-		return { clos, plos };
+		return { clos, plos, peos };
 	}
 
 	/**

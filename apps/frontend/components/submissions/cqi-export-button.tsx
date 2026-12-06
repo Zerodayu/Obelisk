@@ -83,7 +83,6 @@ export function CqiExportButton({
 
 	return (
 		<Button
-			size="sm"
 			variant="outline"
 			onClick={() => void exportPdf()}
 			disabled={exporting}

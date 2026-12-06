@@ -28,7 +28,6 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { toast, toastError } from "@/components/ui/toast";
-import { isDevMode } from "@/lib/dev-mode";
 import { selectedProgramIdAtom } from "@/lib/store/atoms/academic";
 import { cn } from "@/lib/utils";
 import {
@@ -50,70 +49,6 @@ const STAGE_BADGE_CLASS: Record<string, string> = {
 	p: "bg-info/20 text-info",
 	d: "bg-success/20 text-success",
 };
-
-// NOTE: dev-mode fallback when the backend is unreachable (DEVELOPMENT=true).
-const SAMPLE_CLOS: CloEntity[] = [
-	{
-		id: "clo-1",
-		code: "CLO1",
-		description: "Apply programming fundamentals",
-		courseId: "course-1",
-		courseCode: "CS101",
-		courseTitle: "Introduction to Programming",
-	},
-	{
-		id: "clo-2",
-		code: "CLO2",
-		description: "Design algorithms",
-		courseId: "course-1",
-		courseCode: "CS101",
-		courseTitle: "Introduction to Programming",
-	},
-	{
-		id: "clo-3",
-		code: "CLO1",
-		description: "Analyze data structures",
-		courseId: "course-2",
-		courseCode: "CS201",
-		courseTitle: "Data Structures",
-	},
-];
-
-const SAMPLE_PLOS: PloEntity[] = [
-	{ id: "plo-1", code: "PLO1", description: "Apply knowledge of computing" },
-	{ id: "plo-2", code: "PLO2", description: "Solve complex problems" },
-	{ id: "plo-3", code: "PLO3", description: "Design systems" },
-];
-
-const SAMPLE_MAPS: CloPloMapDto[] = [
-	{
-		id: "map-1",
-		cloId: "clo-1",
-		ploId: "plo-1",
-		weight: 1.0,
-		stage: "d",
-		clo: SAMPLE_CLOS[0],
-		plo: SAMPLE_PLOS[0],
-	},
-	{
-		id: "map-2",
-		cloId: "clo-2",
-		ploId: "plo-2",
-		weight: 0.8,
-		stage: "p",
-		clo: SAMPLE_CLOS[1],
-		plo: SAMPLE_PLOS[1],
-	},
-	{
-		id: "map-3",
-		cloId: "clo-3",
-		ploId: "plo-1",
-		weight: 0.9,
-		stage: "d",
-		clo: SAMPLE_CLOS[2],
-		plo: SAMPLE_PLOS[0],
-	},
-];
 
 interface CourseGroup {
 	id: string;
@@ -168,8 +103,6 @@ export function CloPloMatrixPanel() {
 
 		if (mapsResult.ok) {
 			setMaps(mapsResult.data);
-		} else if (isDevMode) {
-			setMaps(SAMPLE_MAPS);
 		} else {
 			toastError({
 				title: "Failed to load connections",
@@ -181,9 +114,6 @@ export function CloPloMatrixPanel() {
 		if (entitiesResult.ok) {
 			setClos(entitiesResult.data.clos);
 			setPlos(entitiesResult.data.plos);
-		} else if (isDevMode) {
-			setClos(SAMPLE_CLOS);
-			setPlos(SAMPLE_PLOS);
 		} else {
 			toastError({
 				title: "Failed to load CLOs/PLOs",
@@ -339,16 +269,6 @@ export function CloPloMatrixPanel() {
 				toast.create({ title: "Connection updated", type: "success" });
 				setDialogOpen(false);
 				fetchData(programId);
-			} else if (isDevMode) {
-				setMaps((prev) =>
-					prev.map((map) =>
-						map.id === editing.id
-							? { ...map, weight: weightNum, stage: stage || null }
-							: map,
-					),
-				);
-				toast.create({ title: "Connection updated (dev)", type: "success" });
-				setDialogOpen(false);
 			} else {
 				toastError({
 					title: "Update failed",
@@ -379,23 +299,6 @@ export function CloPloMatrixPanel() {
 			toast.create({ title: "Connection created", type: "success" });
 			setDialogOpen(false);
 			fetchData(programId);
-		} else if (isDevMode) {
-			const clo = lockedPair?.clo ?? clos.find((item) => item.id === cloId);
-			const plo = lockedPair?.plo ?? plos.find((item) => item.id === ploId);
-			if (clo && plo) {
-				const newMap: CloPloMapDto = {
-					id: `map-${Date.now()}`,
-					cloId,
-					ploId,
-					weight: weightNum,
-					stage: stage || null,
-					clo,
-					plo,
-				};
-				setMaps((prev) => [...prev, newMap]);
-				toast.create({ title: "Connection created (dev)", type: "success" });
-				setDialogOpen(false);
-			}
 		} else {
 			toastError({
 				title: "Create failed",
@@ -411,10 +314,6 @@ export function CloPloMatrixPanel() {
 			toast.create({ title: "Connection deleted", type: "success" });
 			setDeleteTarget(null);
 			fetchData(programId);
-		} else if (isDevMode) {
-			setMaps((prev) => prev.filter((map) => map.id !== mapId));
-			toast.create({ title: "Connection deleted (dev)", type: "success" });
-			setDeleteTarget(null);
 		} else {
 			toastError({
 				title: "Delete failed",
@@ -473,12 +372,12 @@ export function CloPloMatrixPanel() {
 					Loading...
 				</div>
 			) : plos.length === 0 ? (
-				<div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
+				<div className="text-muted-foreground rounded-xl border border-dashed p-4 text-center text-sm">
 					No PLOs yet. Create them in the PLOs tab first, then map them to CLOs
 					here.
 				</div>
 			) : clos.length === 0 ? (
-				<div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
+				<div className="text-muted-foreground rounded-xl border border-dashed p-4 text-center text-sm">
 					No CLOs yet. CLOs come from this program's courses — add them via
 					class records / the Curriculum Map first.
 				</div>
@@ -513,7 +412,7 @@ export function CloPloMatrixPanel() {
 						</span>
 					</div>
 
-					<div className="overflow-x-auto rounded-lg border">
+					<div className="overflow-x-auto rounded-xl border">
 						<table className="w-full border-collapse text-sm">
 							<thead>
 								<tr className="bg-muted/50 text-muted-foreground border-b text-left">
@@ -568,7 +467,6 @@ export function CloPloMatrixPanel() {
 															{map ? (
 																<Button
 																	variant="ghost"
-																	size="sm"
 																	className="h-8 w-full gap-1"
 																	onClick={() => openEdit(map)}
 																	aria-label={`Edit connection ${clo.code} to ${plo.code}`}
@@ -590,7 +488,6 @@ export function CloPloMatrixPanel() {
 															) : (
 																<Button
 																	variant="ghost"
-																	size="sm"
 																	className="text-muted-foreground/50 hover:text-foreground h-8 w-full"
 																	onClick={() => openCreateFromCell(clo, plo)}
 																	aria-label={`Connect ${clo.code} to ${plo.code}`}
@@ -637,7 +534,7 @@ export function CloPloMatrixPanel() {
 					<AlertDialogBody>
 						<div className="space-y-4">
 							{pairClo && pairPlo ? (
-								<div className="bg-muted/40 rounded-lg border px-3 py-2 text-sm">
+								<div className="bg-muted/40 rounded-xl border px-3 py-2 text-sm">
 									<div className="font-medium">{pairClo.code}</div>
 									<div className="text-muted-foreground text-xs">
 										{pairClo.description}

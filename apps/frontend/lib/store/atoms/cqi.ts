@@ -143,6 +143,7 @@ const gapBundleAtoms = atomWithAsyncData<GapBundle>(
 export const ploGapsDataAtom = atom<PloGapDatum[]>(
 	(get) => get(gapBundleAtoms.dataAtom).ploGaps,
 );
+export const ploGapsStateAtom = gapBundleAtoms.stateAtom;
 export const refreshPloGapsAtom = gapBundleAtoms.refreshAtom;
 
 /** 6-category root-cause distribution, counted from the gap rows. */
@@ -154,6 +155,7 @@ export const refreshRootCausesAtom = gapBundleAtoms.refreshAtom;
 /** CQI action plans — planned vs completed per root-cause category. */
 export const {
 	dataAtom: cqiActionsDataAtom,
+	stateAtom: cqiActionsStateAtom,
 	refreshAtom: refreshCqiActionsAtom,
 } = atomWithAsyncData<CqiActionDatum[]>([], (_get, signal) =>
 	fetchLatestPayload<CqiPlanPayload>(
@@ -185,6 +187,7 @@ export const {
  */
 export const {
 	dataAtom: loopStatusesDataAtom,
+	stateAtom: loopStatusesStateAtom,
 	refreshAtom: refreshLoopStatusesAtom,
 } = atomWithAsyncData<LoopStatusDatum[]>([], (_get, signal) =>
 	fetchLatestPayload<CtlPayload>(
@@ -202,7 +205,8 @@ export const {
 		};
 		const counts = new Map<LoopStatusDatum["status"], number>();
 		for (const row of payload?.rows ?? []) {
-			const label = labels[row.loopStatus];
+			// NOTE: an enum value added later must not render as "undefined".
+			const label = labels[row.loopStatus] ?? row.loopStatus;
 			counts.set(label, (counts.get(label) ?? 0) + 1);
 		}
 		return [...counts]

@@ -12,9 +12,10 @@ import {
 	DashboardShell,
 	type StatCard,
 } from "@/components/dashboard/role-dashboard-shell";
+import { SectionContextReset } from "@/components/dashboard/section-context-reset";
 import { navSectionsFor } from "@/config/navigation";
 import type { ApiUser } from "@/lib/api-client";
-import { roleLabel } from "@/lib/roles";
+import { canAccess, roleLabel } from "@/lib/roles";
 
 interface DashboardConfig {
 	title: string;
@@ -99,6 +100,11 @@ export function RoleDashboard({ user }: { user: ApiUser }) {
 	const config = ROLE_DASHBOARDS[user.role] ?? ROLE_DASHBOARDS.user;
 	const Scope = config.component;
 	const stats: StatCard[] = [];
+	// A class section only means something for the capture workflow, so only
+	// capture roles get the section select (dean/AQAU/VPAA operate above it).
+	const needsSectionPicker = canAccess(user.role, "captureClassRecords");
+	const showsSectionPicker =
+		navSectionsFor(user.role).length > 0 && needsSectionPicker;
 
 	return (
 		<DashboardShell
@@ -107,13 +113,17 @@ export function RoleDashboard({ user }: { user: ApiUser }) {
 			description={config.description}
 			stats={stats}
 		>
+			{/* NOTE: without a visible section picker a persisted section would
+          silently scope the dashboard charts. */}
+			<SectionContextReset enabled={!showsSectionPicker} />
 			{/* One shared context picker for every form — preparer roles only
           (pure reviewers like VPAA/AQAU have no catalog to bind it to). */}
-			{navSectionsFor(user.role).length > 0 && <AcademicContextPicker />}
-			{/* Role's ordered duty list with live done/in-progress states
-          (config/role-duties.ts → lib/duty-status.ts). */}
-			<RoleChecklist role={user.role} />
+			{navSectionsFor(user.role).length > 0 && (
+				<AcademicContextPicker hideSectionSelector={!needsSectionPicker} />
+			)}
 			<Scope />
+			{/* Compact collapsed-by-default workflow guide (config/role-duties.ts → lib/duty-status.ts). */}
+			<RoleChecklist role={user.role} />
 		</DashboardShell>
 	);
 }

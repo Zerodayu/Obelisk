@@ -13,6 +13,7 @@ import {
 	type ReportScope,
 	scopeToParams,
 } from "@/components/reports/report-scope-filter-bar";
+import { ScopedRollupTables } from "@/components/reports/scoped-rollup-tables";
 import {
 	Frame,
 	FrameDescription,
@@ -24,13 +25,21 @@ import { Button } from "@/components/ui/button";
 import { toast, toastError } from "@/components/ui/toast";
 import { layoutForCode } from "@/lib/forms/layouts";
 import { saveWithManualData } from "@/lib/forms/manual-persistence";
+import { mergeUnassessedPlos } from "@/lib/forms/merge-unassessed-plos";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import {
+	programsAtom,
 	selectedProgramIdAtom,
 	selectedTermIdAtom,
 } from "@/lib/store/atoms/academic";
 import { refreshPloAttainmentsAtom } from "@/lib/store/atoms/attainments";
-import { generatePloSummary } from "@/server/actions/rollup";
+import { userAtom } from "@/lib/store/atoms/user";
+import { listPlos } from "@/server/actions/plan";
+import {
+	generatePloSummary,
+	getScopedAnalyticsSummary,
+	type ScopedAnalyticsSummary,
+} from "@/server/actions/rollup";
 
 interface PloSummaryRow {
 	ploCode: string;
@@ -44,7 +53,7 @@ interface PloSummaryRow {
 	completenessPct?: number;
 	completeness?: number;
 	rule3Met: boolean;
-	mappedClos: {
+	mappedClos?: {
 		cloCode: string;
 		meanAttainmentPct: number;
 		rule1Met?: boolean;
@@ -63,7 +72,7 @@ interface PloSummaryPayload {
 	summary: {
 		averagePct: number | null;
 		belowCount: number;
-		/** CLO Attainment Rate (% of Students Meeting >=70% Target). */
+		/** CLO Attainment Rate (% of Assessed Students Meeting CLO Target (Default >=70%; equals Enrolled at 100% completeness)). */
 		cloAttainmentRatePct?: number | null;
 	};
 	plos: PloSummaryRow[];
@@ -71,9 +80,18 @@ interface PloSummaryPayload {
 
 export function PloSummaryForm() {
 	const [payload, setPayload] = useState<PloSummaryPayload | null>(null);
+	const [analyticsSummary, setAnalyticsSummary] =
+		useState<ScopedAnalyticsSummary | null>(null);
+	const [scopedRateLimited, setScopedRateLimited] = useState(false);
+	const [courseOptions, setCourseOptions] = useState<
+		{ code: string; title: string }[]
+	>([]);
+	const [instructorOptions, setInstructorOptions] = useState<string[]>([]);
 	// NOTE: academic context comes from the dashboard picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
+	const programs = useAtomValue(programsAtom);
+	const user = useAtomValue(userAtom);
 	const [loading, setLoading] = useState(false);
 	const [dirty, setDirty] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -84,11 +102,60 @@ export function PloSummaryForm() {
 		if (!programId.trim() || !termId.trim()) return;
 		setLoading(true);
 		try {
-			const result = await generatePloSummary({
-				programId: programId.trim(),
-				termId: termId.trim(),
-				...scopeToParams(scope),
-			});
+			const scopeParams = scopeToParams(scope);
+
+			// Secondary scoped rollups must never fail or overwrite the primary PLO summary.
+			const fetchScoped = async () => {
+				try {
+					const scopedRes = await getScopedAnalyticsSummary({
+						programId: programId.trim(),
+						termId: termId.trim(),
+						...scopeParams,
+					});
+					if (scopedRes.ok) {
+						setScopedRateLimited(false);
+						setAnalyticsSummary(scopedRes.data);
+						// Keep full datalist options when unfiltered so narrowing doesn't erase choices.
+						if (
+							!scopeParams.program_code &&
+							!scopeParams.course_code &&
+							!scopeParams.instructor_name
+						) {
+							setCourseOptions(
+								Object.entries(scopedRes.data.by_course ?? {})
+									.map(([code, entry]) => ({
+										code,
+										title: entry.course_title ?? code,
+									}))
+									.sort((a, b) => a.code.localeCompare(b.code)),
+							);
+							setInstructorOptions(
+								Object.keys(scopedRes.data.by_instructor ?? {}).sort((a, b) =>
+									a.localeCompare(b),
+								),
+							);
+						}
+					} else if (scopedRes.rateLimited) {
+						setScopedRateLimited(true);
+					} else {
+						setScopedRateLimited(false);
+					}
+				} catch (err) {
+					const msg = err instanceof Error ? err.message : "";
+					if (/\b429\b|rate.?limit/i.test(msg)) {
+						setScopedRateLimited(true);
+					}
+				}
+			};
+
+			const [result] = await Promise.all([
+				generatePloSummary({
+					programId: programId.trim(),
+					termId: termId.trim(),
+					...scopeParams,
+				}),
+				fetchScoped(),
+			]);
 			if (result.ok) {
 				setPayload(result.data.payload as unknown as PloSummaryPayload);
 				setDirty(false);
@@ -157,36 +224,46 @@ export function PloSummaryForm() {
 
 	const exportMiniReport = async () => {
 		try {
-			const [{ pdf }, { ProgramAttainmentMiniReport }] = await Promise.all([
-				import("@react-pdf/renderer"),
-				import("@/components/pdf/program-attainment-mini-report"),
-			]);
+			const [{ pdf }, { ProgramAttainmentMiniReport }, plosRes] =
+				await Promise.all([
+					import("@react-pdf/renderer"),
+					import("@/components/pdf/program-attainment-mini-report"),
+					listPlos(payload.programId || programId),
+				]);
+			const assessedRows = payload.plos.map((row) => ({
+				ploCode: row.ploCode,
+				ploDescription: row.ploDescription,
+				targetAttainmentPct: row.targetAttainmentPct ?? row.targetPct ?? 70,
+				attainedPct: row.attainedPct,
+				achieved: row.achieved,
+				completenessPct: row.completenessPct ?? row.completeness ?? 0,
+				rule3Met: row.rule3Met,
+				studentsBelowTargetCount:
+					row.studentsBelowTargetCount ?? row.studentsBelow ?? 0,
+				mappedClos: (Array.isArray(row.mappedClos) ? row.mappedClos : []).map(
+					(c) => ({
+						cloCode: c.cloCode,
+						meanAttainmentPct: c.meanAttainmentPct ?? 0,
+					}),
+				),
+			}));
+			const mergedPlos = plosRes.ok
+				? mergeUnassessedPlos(assessedRows, plosRes.data)
+				: assessedRows;
+			const chairName =
+				user?.role === "program_chair" ? user.name : "Program Chair";
 			const blob = await pdf(
 				<ProgramAttainmentMiniReport
 					program={payload.program}
 					term={payload.term}
-					programChairName={"Program Chair"}
+					programChairName={chairName}
 					feed={payload.feed}
 					summary={{
 						averagePct: payload.summary.averagePct,
 						belowCount: payload.summary.belowCount,
 						cloAttainmentRatePct: payload.summary.cloAttainmentRatePct ?? null,
 					}}
-					plos={payload.plos.map((row) => ({
-						ploCode: row.ploCode,
-						ploDescription: row.ploDescription,
-						targetAttainmentPct: row.targetAttainmentPct ?? row.targetPct ?? 70,
-						attainedPct: row.attainedPct,
-						achieved: row.achieved,
-						completenessPct: row.completenessPct ?? row.completeness ?? 0,
-						rule3Met: row.rule3Met,
-						studentsBelowTargetCount:
-							row.studentsBelowTargetCount ?? row.studentsBelow ?? 0,
-						mappedClos: row.mappedClos.map((c) => ({
-							cloCode: c.cloCode,
-							meanAttainmentPct: c.meanAttainmentPct ?? 0,
-						})),
-					}))}
+					plos={mergedPlos}
 					generatedAt={payload.generatedAt}
 				/>,
 			).toBlob();
@@ -217,9 +294,12 @@ export function PloSummaryForm() {
 				scope={scope}
 				onChange={setScope}
 				onApply={auto.retry}
+				programs={programs.map((p) => ({ code: p.code, name: p.name }))}
+				courses={courseOptions}
+				instructors={instructorOptions}
 			/>
 
-			<div className="border-border bg-card flex flex-wrap gap-3 rounded-xl border p-3 text-sm">
+			<div className="border-border bg-card flex flex-wrap gap-3 rounded-2xl border p-3 text-sm">
 				<div>
 					<p className="text-muted-foreground text-xs">
 						Mean Composite Attainment (%)
@@ -232,7 +312,8 @@ export function PloSummaryForm() {
 				</div>
 				<div>
 					<p className="text-muted-foreground text-xs">
-						CLO Attainment Rate (% of Students Meeting &gt;=70% Target)
+						CLO Attainment Rate (% of Assessed Students Meeting CLO Target
+						(Default &gt;=70%; equals Enrolled at 100% completeness))
 					</p>
 					<p className="text-lg font-semibold">
 						{payload.summary.cloAttainmentRatePct != null
@@ -241,38 +322,51 @@ export function PloSummaryForm() {
 					</p>
 				</div>
 			</div>
+
+			<ScopedRollupTables
+				summary={analyticsSummary}
+				loading={loading}
+				rateLimited={scopedRateLimited}
+			/>
+
 			{layout ? (
 				<FormLayoutEditor
 					data={payload}
 					editable={Boolean(payload.formSubmissionId)}
+					includeReviewStep
 					layout={layout}
 					onChange={(next) => {
 						setPayload(next as PloSummaryPayload);
 						setDirty(true);
 					}}
+					reviewStepContent={
+						<SubmissionStatusCard
+							mode="full"
+							submissionId={payload.formSubmissionId}
+						/>
+					}
+					wizardFooter={
+						<div className="flex flex-wrap items-center gap-2">
+							<Button variant="outline" onClick={() => void exportMiniReport()}>
+								Export Mini-Report PDF
+							</Button>
+							<Button
+								variant="outline"
+								onClick={auto.retry}
+								disabled={loading || auto.busy || saving}
+							>
+								Re-generate
+							</Button>
+							<Button
+								onClick={saveManualFields}
+								disabled={!dirty || !payload.formSubmissionId || saving}
+							>
+								Save annotations
+							</Button>
+						</div>
+					}
 				/>
 			) : null}
-
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<Button variant="outline" onClick={() => void exportMiniReport()}>
-					Export Mini-Report PDF (1–2 pages)
-				</Button>
-				<div className="flex justify-end gap-2">
-					<Button
-						variant="outline"
-						onClick={auto.retry}
-						disabled={loading || auto.busy || saving}
-					>
-						Re-generate
-					</Button>
-					<Button
-						onClick={saveManualFields}
-						disabled={!dirty || !payload.formSubmissionId || saving}
-					>
-						Save annotations
-					</Button>
-				</div>
-			</div>
 		</div>
 	);
 }

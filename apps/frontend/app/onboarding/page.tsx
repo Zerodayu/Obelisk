@@ -67,7 +67,7 @@ const Onboarding = async () => {
 	return (
 		<div className="flex h-screen items-center justify-center">
 			<div className="border-border/70 sm:bg-card mx-auto w-full border pb-0 max-sm:border-t-0 sm:max-w-md sm:rounded-xl sm:p-1 sm:shadow-lg/3">
-				<div className="border-border/70 bg-muted/60 border px-10 py-14 max-sm:border-x-0 sm:rounded-lg sm:shadow-sm/2">
+				<div className="border-border/70 bg-muted/60 border px-10 py-14 max-sm:border-x-0 sm:rounded-xl sm:shadow-sm/2">
 					<div className="relative">
 						<ObeliskLogo className="mx-auto size-9" />
 					</div>
@@ -94,7 +94,7 @@ const Onboarding = async () => {
 								</div>
 							</div>
 
-							<dl className="border-border/70 bg-background/60 mx-auto w-full max-w-sm space-y-2.5 rounded-lg border p-4 text-left text-sm">
+							<dl className="border-border/70 bg-background/60 mx-auto w-full max-w-sm space-y-2.5 rounded-xl border p-4 text-left text-sm">
 								<div className="flex items-center justify-between gap-4">
 									<dt className="text-muted-foreground shrink-0">Account</dt>
 									<dd className="truncate font-medium">{user.email}</dd>

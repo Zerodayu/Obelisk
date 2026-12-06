@@ -6,6 +6,8 @@ import {
 	type DataZoomComponentOption,
 	GridComponent,
 	type GridComponentOption,
+	MarkLineComponent,
+	type MarkLineComponentOption,
 	TooltipComponent,
 	type TooltipComponentOption,
 } from "echarts/components";
@@ -76,6 +78,7 @@ export type {
 echarts.use([
 	BarChart,
 	GridComponent,
+	MarkLineComponent,
 	TooltipComponent,
 	DataZoomComponent,
 	CanvasRenderer,
@@ -88,6 +91,7 @@ type EChartsInstance = ReturnType<typeof echarts.init>;
 type EChartsOption = ComposeOption<
 	| BarSeriesOption
 	| GridComponentOption
+	| MarkLineComponentOption
 	| TooltipComponentOption
 	| DataZoomComponentOption
 >;
@@ -202,6 +206,8 @@ export interface EChartsBarChartProps<TData extends Record<string, unknown>> {
 	enableMaxValueHighlight?: boolean;
 	isLoading?: boolean; // shows the animated loading skeleton
 	loadingBars?: number; // number of bars in the loading skeleton
+	/** Optional horizontal (or vertical) threshold reference line drawn on the value axis. */
+	referenceLine?: { value: number; label?: string; color?: string };
 	chartOptions?: Record<string, unknown>; // escape hatch merged over the built ECharts option
 	children?: ReactNode; // declarative config — <Bar>, <XAxis>, <YAxis>, <Grid>, <Tooltip>, <Legend>, <Brush>
 }
@@ -267,6 +273,12 @@ export interface TooltipProps {
 	roundness?: TooltipRoundness; // border-radius of the tooltip
 	defaultIndex?: number; // data index the tooltip shows by default, with no hover
 	position?: TooltipPosition; // "variable" follows the pointer (default); "fixed" pins the tooltip near the top and only tracks the pointer's X
+	/** Optional per-datum value formatter receiving `(value, row, dataKey)`. */
+	valueFormatter?: (
+		value: number,
+		row: Record<string, unknown>,
+		dataKey: string,
+	) => string;
 }
 
 /** Presence enables the hover tooltip. Renders nothing. */
@@ -311,6 +323,11 @@ type TooltipSlot = {
 	roundness: TooltipRoundness;
 	defaultIndex?: number;
 	position: TooltipPosition;
+	valueFormatter?: (
+		value: number,
+		row: Record<string, unknown>,
+		dataKey: string,
+	) => string;
 };
 type LegendSlot = {
 	present: boolean;
@@ -400,6 +417,7 @@ function collectConfig(children: ReactNode): CollectedConfig {
 				roundness: props.roundness ?? "lg",
 				defaultIndex: props.defaultIndex,
 				position: props.position ?? "variable",
+				valueFormatter: props.valueFormatter,
 			};
 		} else if (type === Legend) {
 			const props = child.props as LegendProps;
@@ -767,6 +785,7 @@ type OptionBuildContext = {
 		progress: Map<number, number>;
 	};
 	maxHighlightIndex: number | null; // column to keep colored under enableMaxValueHighlight
+	referenceLine?: { value: number; label?: string; color?: string };
 };
 
 // Grid insets plus the footer band reserved for the brush. ECharts 6 contains axis
@@ -928,7 +947,7 @@ function buildMainAxes(ctx: OptionBuildContext): {
 // Tooltip HTML closed over the build context. Dims by click selection only — the
 // twin's `cursor={false}` means no axis-pointer line and hover never touches it.
 function createTooltipFormatter(ctx: OptionBuildContext) {
-	const { config, selectedDataKey, tooltipSlot } = ctx;
+	const { config, data, selectedDataKey, tooltipSlot } = ctx;
 
 	return (params: unknown): string => {
 		const rows = Array.isArray(params) ? params : [params];
@@ -945,10 +964,16 @@ function createTooltipFormatter(ctx: OptionBuildContext) {
 					seriesId?: string;
 					seriesName?: string;
 					value?: number | string;
+					dataIndex?: number;
 				};
 				// Internal series (the brush mini chart, the skeleton) never surface in tooltips.
 				if (String(p.seriesId ?? "").startsWith("__")) return "";
 				const key = p.seriesId ?? p.seriesName ?? "";
+				const rowObj =
+					typeof p.dataIndex === "number" ? (data[p.dataIndex] ?? {}) : {};
+				// Skip split-series slots whose datum is explicitly null (e.g., MET vs NOT MET).
+				if (key && rowObj[key] === null) return "";
+
 				const item = config[key];
 				const colorsCount = item ? getColorsCount(item) : 1;
 				const labelText =
@@ -959,7 +984,9 @@ function createTooltipFormatter(ctx: OptionBuildContext) {
 						: "";
 				const value =
 					typeof p.value === "number"
-						? p.value.toLocaleString()
+						? tooltipSlot.valueFormatter
+							? tooltipSlot.valueFormatter(p.value, rowObj, key)
+							: p.value.toLocaleString()
 						: String(p.value ?? "");
 
 				return tooltipRow({
@@ -1142,7 +1169,7 @@ function buildBarSeries(ctx: OptionBuildContext): BarSeriesOption[] {
 			)
 		: [];
 
-	const series: BarSeriesOption[] = bars.map((bar) => {
+	const series: BarSeriesOption[] = bars.map((bar, seriesIdx) => {
 		const key = bar.dataKey;
 		const slots = resolved.series[key] ?? [GRAY];
 		const base = slots[0] ?? GRAY;
@@ -1314,6 +1341,33 @@ function buildBarSeries(ctx: OptionBuildContext): BarSeriesOption[] {
 			animationEasing: "cubicOut",
 			animationDelay: (idx: number) =>
 				barStaggerDelay(barAnim, idx, data.length),
+			...(seriesIdx === 0 && ctx.referenceLine
+				? {
+						markLine: {
+							silent: true,
+							symbol: ["none", "none"],
+							lineStyle: {
+								type: "dashed" as const,
+								width: 1.5,
+								color:
+									ctx.referenceLine.color ?? resolved.tokens.mutedForeground,
+							},
+							label: {
+								show: Boolean(ctx.referenceLine.label),
+								formatter: ctx.referenceLine.label ?? "",
+								position: "insideEndTop" as const,
+								fontSize: 11,
+								color:
+									ctx.referenceLine.color ?? resolved.tokens.mutedForeground,
+							},
+							data: [
+								isHorizontal
+									? { xAxis: ctx.referenceLine.value }
+									: { yAxis: ctx.referenceLine.value },
+							],
+						},
+					}
+				: {}),
 		};
 	});
 
@@ -1427,6 +1481,7 @@ export function EChartsBarChart<TData extends Record<string, unknown>>({
 	enableMaxValueHighlight = false,
 	isLoading = false,
 	loadingBars = LOADING_DEFAULT_BARS,
+	referenceLine,
 	chartOptions,
 	children,
 }: EChartsBarChartProps<TData>) {
@@ -1666,6 +1721,7 @@ export function EChartsBarChart<TData extends Record<string, unknown>>({
 			barWidthPx: live.barWidthPx,
 			expand: live.expand,
 			maxHighlightIndex,
+			referenceLine,
 		};
 
 		const { grid, brushBottom } = buildChartLayout(ctx);
@@ -1714,6 +1770,7 @@ export function EChartsBarChart<TData extends Record<string, unknown>>({
 		barGap,
 		barCategoryGap,
 		maxHighlightIndex,
+		referenceLine,
 	]);
 
 	// ── Init + resize + theme observer (once) ────────────────────────────────────

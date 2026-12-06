@@ -103,11 +103,32 @@ export const FORM_LAYOUTS: Record<string, FormLayout> = {
 	institutional_review: institutionalReviewLayout,
 };
 
+/**
+ * Human-readable titles for supporting / operational workflow codes that have
+ * bespoke UI screens without a manual `F01–F41` layout entry.
+ */
+export const SUPPORTING_FORM_TITLES: Record<string, string> = {
+	target_setting_matrix: "Target Setting Matrix",
+	assessment_budget: "Assessment Budget",
+	resource_monitoring: "Resource Monitoring",
+	peer_observation: "Peer Observation Record",
+	exhibition_feedback: "Portfolio Exhibition Feedback",
+	action_taken: "Action-Taken Record (At-Risk Students)",
+	plo_management: "PLO Management",
+	stakeholder_consultation: "Stakeholder Consultation Records",
+};
+
 /** `undefined` = no layout yet; the caller falls back to the generic dump. */
 export function layoutForCode(
 	code: string | undefined | null,
 ): FormLayout | undefined {
 	return code ? FORM_LAYOUTS[code] : undefined;
+}
+
+/** Resolve a human-readable title for any canonical or supporting form code. */
+export function titleForCode(code: string | undefined | null): string {
+	if (!code) return "";
+	return FORM_LAYOUTS[code]?.title ?? SUPPORTING_FORM_TITLES[code] ?? code;
 }
 
 export type {

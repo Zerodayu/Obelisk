@@ -7,8 +7,11 @@ import {
 	type CohortPloEntryInput,
 	cohortCqiTriggered,
 	cohortMeanPct,
+	resolveRunCloPloMapping,
+	resolveRunCloTargets,
 	SCORE_BANDS,
 	scoreBandOf,
+	summarizeRunAtRiskFlags,
 	trendBetween,
 } from "@v1/rollup/compute";
 
@@ -255,6 +258,81 @@ describe("buildCohortLines", () => {
 			);
 			expect(lines).toHaveLength(1);
 			expect(lines[0].terms[0].plos).toEqual([]);
+		});
+	});
+});
+
+describe("summarizeRunAtRiskFlags", () => {
+	it("counts distinct students separately from total at-risk flags", () => {
+		const summary = summarizeRunAtRiskFlags([
+			{ studentId: "s1" },
+			{ studentId: "s1" },
+			{ studentId: "s2" },
+			{ studentId: "s3" },
+			{ studentId: "s3" },
+		]);
+		expect(summary).toEqual({
+			atRiskStudentsCount: 3,
+			atRiskFlagsCount: 5,
+		});
+	});
+});
+
+describe("resolveRunCloPloMapping", () => {
+	it("prefers run.etlSnapshotJson.effectiveCloPloMapping over canonical course maps for cross-term isolation", () => {
+		const canonicalNextYear = [
+			{ clo_code: "CLO1", plo_code: "PLO4", correlation_strength: 1 },
+		];
+		const runSnapshot = {
+			effectiveCloPloMapping: [
+				{
+					clo_code: "CLO1",
+					plo_code: "PLO1",
+					correlation_strength: 0.9,
+					target_pct: 75,
+				},
+			],
+		};
+
+		expect(resolveRunCloPloMapping(runSnapshot, canonicalNextYear)).toEqual([
+			{
+				clo_code: "CLO1",
+				plo_code: "PLO1",
+				correlation_strength: 0.9,
+				target_pct: 75,
+			},
+		]);
+	});
+
+	it("falls back to canonical course CloToPloMap only for legacy runs without an effective snapshot", () => {
+		const canonical = [
+			{ clo_code: "CLO1", plo_code: "PLO2", correlation_strength: 1 },
+		];
+		expect(resolveRunCloPloMapping({}, canonical)).toEqual(canonical);
+		expect(resolveRunCloPloMapping(null, canonical)).toEqual(canonical);
+	});
+});
+
+describe("resolveRunCloTargets", () => {
+	it("overlays run-level setup_clos target_pct onto canonical course targets", () => {
+		const targets = resolveRunCloTargets(
+			{
+				effectiveCloTargets: { CLO1: 75 },
+				setup_clos: [
+					{
+						clo_code: "CLO2",
+						clo_statement: "S2",
+						mapped_plos: [],
+						target_pct: 80,
+					},
+				],
+			},
+			{ CLO1: 70, CLO3: 72 },
+		);
+		expect(targets).toEqual({
+			CLO1: 75,
+			CLO2: 80,
+			CLO3: 72,
 		});
 	});
 });

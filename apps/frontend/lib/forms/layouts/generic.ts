@@ -25,6 +25,8 @@ const SKIP_KEYS = new Set([
 	"__sourceSignatureKeys",
 	"__sourceSignatureNames",
 	"__sourcesSeeded",
+	"__digitalSignatures",
+	"__signatures",
 ]);
 
 function labelOf(key: string): string {
@@ -97,15 +99,22 @@ export function genericFiledLayout(title: string, data: unknown): FormLayout {
 	return { title, sections: sections.length > 0 ? sections : [{ title }] };
 }
 
+function isCarriedReadOnly(spec: {
+	readOnly?: boolean;
+	source?: string;
+}): boolean {
+	if (spec.readOnly === false) return false;
+	return spec.readOnly === true || Boolean(sourceFormCode(spec.source));
+}
+
 function editableBlock(block: LayoutBlock): LayoutBlock {
 	if (block.type === "fields") {
 		return {
 			...block,
-			// NOTE: carried (`↪ Fxx`) values stay read-only here — the source form
-			// is the single place to edit them.
+			// NOTE: carried (`↪ Fxx`) values stay read-only unless explicitly unlocked.
 			fields: block.fields.map((field) => ({
 				...field,
-				readOnly: field.readOnly || Boolean(sourceFormCode(field.source)),
+				readOnly: isCarriedReadOnly(field),
 			})),
 		};
 	}
@@ -120,7 +129,7 @@ function editableBlock(block: LayoutBlock): LayoutBlock {
 			removable: table.removable ?? !table.staticRows,
 			columns: table.columns.map((column) => ({
 				...column,
-				readOnly: column.readOnly || Boolean(sourceFormCode(column.source)),
+				readOnly: isCarriedReadOnly(column),
 			})),
 		},
 	};
@@ -135,7 +144,7 @@ export function genericEditableLayout(layout: FormLayout): FormLayout {
 			// NOTE: legacy `fields`/`tables` sections get the same carried-field guard.
 			fields: section.fields?.map((field) => ({
 				...field,
-				readOnly: field.readOnly || Boolean(sourceFormCode(field.source)),
+				readOnly: isCarriedReadOnly(field),
 			})),
 			tables: section.tables?.map((table) => ({
 				...table,
@@ -144,7 +153,7 @@ export function genericEditableLayout(layout: FormLayout): FormLayout {
 				removable: table.removable ?? !table.staticRows,
 				columns: table.columns.map((column) => ({
 					...column,
-					readOnly: column.readOnly || Boolean(sourceFormCode(column.source)),
+					readOnly: isCarriedReadOnly(column),
 				})),
 			})),
 			...(section.blocks ? { blocks: section.blocks.map(editableBlock) } : {}),

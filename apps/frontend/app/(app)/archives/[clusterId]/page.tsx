@@ -89,7 +89,7 @@ export default async function ClusterDetailPage({
 					["Archived", formatDate(cluster.archivedAt)],
 				].map(([label, value]) => (
 					<div
-						className="border-border rounded-lg border px-4 py-3"
+						className="border-border rounded-xl border px-4 py-3"
 						key={String(label)}
 					>
 						<dt className="text-muted-foreground text-xs uppercase">{label}</dt>
@@ -99,7 +99,7 @@ export default async function ClusterDetailPage({
 			</dl>
 
 			{compiled ? (
-				<div className="border-border rounded-lg border">
+				<div className="border-border rounded-xl border">
 					<table className="w-full text-sm">
 						<thead className="border-border bg-muted/50 border-b">
 							<tr>

@@ -38,12 +38,15 @@ async function sourceValuesFor(
 
 	try {
 		const [entities, sections, roleNames, departments] = await Promise.all([
-			actionApi.get<{
-				clos: Array<{ code: string; description: string }>;
-				plos: Array<{ code: string; description: string }>;
-			}>(
-				`/plan/clo-plo-map/entities${submission.programId ? `?programId=${encodeURIComponent(submission.programId)}` : ""}`,
-			),
+			submission.programId
+				? actionApi.get<{
+						clos: Array<{ code: string; description: string }>;
+						plos: Array<{ code: string; description: string }>;
+						peos?: Array<{ code: string; description: string }>;
+					}>(
+						`/plan/clo-plo-map/entities?programId=${encodeURIComponent(submission.programId)}`,
+					)
+				: Promise.resolve({ clos: [], plos: [], peos: [] }),
 			submission.classSectionId
 				? actionApi.get<
 						Array<{
@@ -86,6 +89,7 @@ async function sourceValuesFor(
 		}
 		values.plos = entities.plos;
 		values.clos = entities.clos;
+		values.peos = entities.peos ?? [];
 		const section = sections.find(
 			(item) => item.id === submission.classSectionId,
 		);
@@ -227,7 +231,8 @@ export async function hydrateFormPayload<T>(
 			`/forms/${id}`,
 		);
 		const formData = await seedFormSnapshot(submission);
-		return applyManualData(payload, formData);
+		const layout = layoutForCode(submission.formType?.code);
+		return applyManualData(payload, formData, layout);
 	} catch {
 		return payload;
 	}

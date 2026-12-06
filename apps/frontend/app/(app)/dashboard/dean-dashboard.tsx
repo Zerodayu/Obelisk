@@ -8,6 +8,7 @@ import {
 	BudgetPhaseDonut,
 	BudgetVsActualBars,
 } from "@/components/charts/plan-charts";
+import { ExecutiveKpiStrip } from "@/components/dashboard/executive-kpi-strip";
 import {
 	Frame,
 	FrameDescription,
@@ -25,6 +26,7 @@ import {
 export function DeanDashboard() {
 	return (
 		<section className="space-y-6">
+			<ExecutiveKpiStrip />
 			<div className="grid gap-4 sm:grid-cols-2">
 				<Frame className="w-full">
 					<FrameHeader>

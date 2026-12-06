@@ -15,11 +15,12 @@ import type {
 } from "@/components/charts/obe-sample-data";
 import { api } from "@/lib/api-client";
 import { atomWithAsyncData } from "@/lib/store/async-atom";
+import { selectedClassSectionIdAtom } from "@/lib/store/atoms/academic";
 
 // NOTE: the target class section moved to the global academic context
 // (`atoms/academic.ts` — localStorage-backed, shared with the sidebar
 // selector); re-exported here so ingest call-sites keep one import path.
-export { selectedClassSectionIdAtom } from "@/lib/store/atoms/academic";
+export { selectedClassSectionIdAtom };
 
 export type IngestStatus =
 	| "idle"
@@ -45,12 +46,18 @@ export interface PersistenceSummary {
 	studentsCreated: number;
 	cloAttainmentsCreated: number;
 	atRiskFlagsCreated: number;
+	atRiskStudentsCount?: number;
+	atRiskFlagsCount?: number;
 	cloMatchFailures: {
 		cloCode: string;
 		studentName: string;
 		reason: string;
 	}[];
 	verification?: SectionComparisonResult;
+	/** Soft F01 variances vs stored baseline — for Program Chair review/approval. */
+	f01Variances?: F01Variance[];
+	/** `CloToPloMap` rows upserted from `loaded.clo_plo_mapping`. */
+	cloPloMapsUpserted?: number;
 }
 
 /**
@@ -72,6 +79,15 @@ export interface SetupCloDefinition {
 	blooms_level?: string | null;
 	mapped_plos: string[];
 	target_pct?: number | null;
+}
+
+/** Approved F01 row mirrored for the SETUP diff view. */
+export interface SetupBaselineClo {
+	cloCode: string;
+	statement: string;
+	bloomsLevel: string | null;
+	targetPct: number | null;
+	mappedPlos: string[];
 }
 
 export interface SetupAutomationSummary {
@@ -115,6 +131,9 @@ export interface AutoPreviewResponse {
 	students: number;
 	rows: number;
 	atRisk: number;
+	atRiskStudentsCount?: number;
+	atRiskFlagsCount?: number;
+	cloAttainmentRatePct?: number;
 	header: {
 		course?: string | null;
 		term?: string | null;
@@ -140,6 +159,7 @@ export interface AutoPreviewResponse {
 	setup_automation_summary: SetupAutomationSummary | null;
 	identity_warnings?: IdentityWarning[];
 	f01Variances?: F01Variance[];
+	baselineClos?: SetupBaselineClo[];
 	matchedSection: {
 		id: string;
 		sectionCode: string;
@@ -153,6 +173,9 @@ export interface UploadPreview {
 	students: number;
 	rows: number;
 	atRisk: number;
+	atRiskStudentsCount?: number;
+	atRiskFlagsCount?: number;
+	cloAttainmentRatePct?: number;
 	/** CLO codes the course doesn't define yet — created on save. */
 	newClos: { cloCode: string; rows: number }[];
 	setup: {
@@ -167,6 +190,7 @@ export interface UploadPreview {
 	clo_plo_mapping?: SetupCloMappingEntry[];
 	identity_warnings?: IdentityWarning[];
 	f01Variances?: F01Variance[];
+	baselineClos?: SetupBaselineClo[];
 }
 
 /** Mirrors the backend `UploadRecord` JSON contract from `GET /ingest/history`. */
@@ -301,11 +325,14 @@ export const refreshUploadStatusesAtom = refreshUploadHistoryAtom;
 export const {
 	dataAtom: computationRunsDataAtom,
 	refreshAtom: refreshComputationRunsAtom,
-} = atomWithAsyncData<ComputationRunDatum[]>([], (_get, signal) =>
-	api
+} = atomWithAsyncData<ComputationRunDatum[]>([], (get, signal) => {
+	// NOTE: the run-volume chart follows the picked section like the rest of
+	// the dashboard; with none picked it stays unit-wide.
+	const classSectionId = get(selectedClassSectionIdAtom).trim();
+	return api
 		.get<{ term: string; runCount: number; formulaVersion: string }[]>(
 			"/ingest/computation-runs",
-			{ signal },
+			{ signal, query: classSectionId ? { classSectionId } : undefined },
 		)
-		.then((rows) => rows.map((r) => ({ ...r }))),
-);
+		.then((rows) => rows.map((r) => ({ ...r })));
+});

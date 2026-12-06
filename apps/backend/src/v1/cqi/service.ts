@@ -79,6 +79,9 @@ type CtlRowRow = Prisma.CtlRowGetPayload<{
 			select: {
 				plo: { select: { code: true; description: true } };
 				cohortYearLevel: true;
+				evidenceSource: true;
+				rootCauseCategory: true;
+				intervention: true;
 				interventionImplemented: true;
 			};
 		};
@@ -943,10 +946,11 @@ export class ClosingTheLoopService {
 			where: {
 				cqiActionPlan: { programId, termId },
 				ctlRow: null,
-				status: "tracked",
 			},
 			select: {
 				id: true,
+				evidenceSource: true,
+				intervention: true,
 				priorAttainmentPct: true,
 				currentAttainmentPct: true,
 			},
@@ -959,6 +963,8 @@ export class ClosingTheLoopService {
 					id: crypto.randomUUID(),
 					closingTheLoopId: submission.id,
 					cqiEntryId: entry.id,
+					gapFindingAndEvidence: entry.evidenceSource,
+					interventionImplementedText: entry.intervention,
 					priorAttainmentPct: Number(entry.priorAttainmentPct),
 					currentAttainmentPct: entry.currentAttainmentPct
 						? Number(entry.currentAttainmentPct)
@@ -1000,6 +1006,7 @@ export class ClosingTheLoopService {
 			generatedAt: new Date().toISOString(),
 			program: { code: program.code, name: program.name },
 			term: { schoolYear: term.schoolYear, semester: term.semester },
+			sectionA: { entriesDue: rows.length },
 			rows,
 			identify,
 		};
@@ -1042,6 +1049,7 @@ export class ClosingTheLoopService {
 		}
 
 		for (const edit of body.rows) {
+			if (edit.id.startsWith("manual-")) continue;
 			const row = await prisma.ctlRow.findUnique({
 				where: { id: edit.id },
 				include: { cqiEntry: { select: { interventionImplemented: true } } },
@@ -1130,6 +1138,9 @@ export class ClosingTheLoopService {
 					select: {
 						plo: { select: { code: true, description: true } },
 						cohortYearLevel: true,
+						evidenceSource: true,
+						rootCauseCategory: true,
+						intervention: true,
 						interventionImplemented: true,
 					},
 				},
@@ -1360,25 +1371,64 @@ export class AnnualProgramReportService {
 			};
 		});
 
-		const submission = await this.findProgramSubmission(programId, termId);
-		if (submission && userId) {
-			await snapshotFormData(submission.id, "computed", {
-				generatedAt: new Date().toISOString(),
-				termId: reportingTermId,
-				kpis,
-			});
-			await cqiAudit(userId, "annual_program_report.generated", {
-				targetRecordId: submission.id,
-				programId,
-				termId: reportingTermId,
-			});
-		}
+		const [submission, cohortType] = await Promise.all([
+			this.findProgramSubmission(programId, termId),
+			prisma.formType.findUnique({
+				where: { code: "cohort_tracking" },
+				select: { id: true },
+			}),
+		]);
+		const approvedCohort = cohortType
+			? ((await prisma.formSubmission.findFirst({
+					where: {
+						formTypeId: cohortType.id,
+						programId,
+						termId: reportingTermId,
+						status: "approved",
+					},
+					orderBy: { updatedAt: "desc" },
+					select: { id: true },
+				})) ??
+				(await prisma.formSubmission.findFirst({
+					where: {
+						formTypeId: cohortType.id,
+						programId,
+						status: "approved",
+					},
+					orderBy: { updatedAt: "desc" },
+					select: { id: true },
+				})))
+			: null;
 
 		const savedFormData = (submission?.formData ?? {}) as {
 			attachments?: Record<string, boolean>;
 			narratives?: Record<string, string>;
 			dashboard?: { code: string; value: number | null }[];
 		};
+		const resolvedAttachments: Record<string, boolean> = {
+			...(savedFormData.attachments ?? {}),
+			...(approvedCohort ? { cohort_tracking: true } : {}),
+		};
+
+		if (submission && userId) {
+			await snapshotFormData(submission.id, "computed", {
+				generatedAt: new Date().toISOString(),
+				termId: reportingTermId,
+				kpis,
+			});
+			if (approvedCohort && !savedFormData.attachments?.cohort_tracking) {
+				await snapshotFormData(
+					submission.id,
+					"attachments",
+					resolvedAttachments,
+				);
+			}
+			await cqiAudit(userId, "annual_program_report.generated", {
+				targetRecordId: submission.id,
+				programId,
+				termId: reportingTermId,
+			});
+		}
 
 		const endSchoolYear = term.schoolYear.split("-").pop() ?? term.schoolYear;
 
@@ -1390,7 +1440,8 @@ export class AnnualProgramReportService {
 			program: { code: program.code, name: program.name },
 			term: { schoolYear: term.schoolYear, semester: term.semester },
 			kpis,
-			attachments: savedFormData.attachments ?? {},
+			attachments: resolvedAttachments,
+			approvedCohortTrackingId: approvedCohort?.id ?? null,
 			narratives: (savedFormData.narratives ?? {}) as Record<
 				string,
 				string | null
@@ -1710,20 +1761,28 @@ function toCqiEntryDto(entry: CqiEntryRow) {
 }
 
 function toCtlRowDto(row: CtlRowRow) {
+	const prior =
+		row.priorAttainmentPct !== null ? Number(row.priorAttainmentPct) : null;
+	const current =
+		row.currentAttainmentPct !== null ? Number(row.currentAttainmentPct) : null;
+	const delta =
+		prior !== null && current !== null
+			? Math.round((current - prior) * 100) / 100
+			: null;
 	return {
 		id: row.id,
 		cqiEntryId: row.cqiEntryId,
 		ploCode: row.cqiEntry.plo.code,
 		ploDescription: row.cqiEntry.plo.description,
 		cohortYearLevel: row.cqiEntry.cohortYearLevel,
-		gapFindingAndEvidence: row.gapFindingAndEvidence,
-		interventionImplementedText: row.interventionImplementedText,
-		priorAttainmentPct: row.priorAttainmentPct
-			? Number(row.priorAttainmentPct)
-			: null,
-		currentAttainmentPct: row.currentAttainmentPct
-			? Number(row.currentAttainmentPct)
-			: null,
+		rootCauseCategory: row.cqiEntry.rootCauseCategory,
+		gapFindingAndEvidence:
+			row.gapFindingAndEvidence || row.cqiEntry.evidenceSource,
+		interventionImplementedText:
+			row.interventionImplementedText || row.cqiEntry.intervention,
+		priorAttainmentPct: prior,
+		currentAttainmentPct: current,
+		changePp: delta !== null ? `${delta > 0 ? "+" : ""}${delta} pp` : null,
 		conditions12Met: row.conditions12Met,
 		condition3Met: row.condition3Met,
 		condition4Met: row.condition4Met,
