@@ -1,23 +1,35 @@
-import { CloManagementPanel } from "@/components/outcomes/clo-management-panel";
+"use client";
+
+import { useAtomValue } from "jotai";
+
+import { CloVerifyTabs } from "@/components/outcomes/clo-verify-tabs";
+import {
+	selectedProgramIdAtom,
+	selectedTermIdAtom,
+} from "@/lib/store/atoms/academic";
 
 /**
  * `/clo-management` — Course Learning Outcome management for capture roles
- * (faculty / program_chair / system_admin). CLOs auto-created from a
- * class-record upload carry a "(no description)" placeholder; faculty add the
- * real statement here.
+ * (faculty / program_chair / system_admin), split into the same two tabs as the
+ * kiosk's "Verify CLOs & Map" step: the CLO list and the CLO→PLO connections.
+ * CLOs auto-created from a class-record upload carry a "(no description)"
+ * placeholder; faculty add the real statement here.
  */
 export default function CloManagementPage() {
+	const programId = useAtomValue(selectedProgramIdAtom);
+	const termId = useAtomValue(selectedTermIdAtom);
+
 	return (
 		<div className="space-y-6 px-4 lg:px-6">
 			<div className="space-y-1">
 				<h2 className="text-xl font-semibold tracking-tight">CLO Management</h2>
 				<p className="text-muted-foreground text-sm">
-					Manage Course Learning Outcomes for your program's courses. CLOs
-					created from a class-record upload start with no description — add one
-					here.
+					Manage Course Learning Outcomes and their PLO connections for your
+					program's courses. CLOs created from a class-record upload start with
+					no description — add one here.
 				</p>
 			</div>
-			<CloManagementPanel />
+			<CloVerifyTabs programId={programId} termId={termId} />
 		</div>
 	);
 }

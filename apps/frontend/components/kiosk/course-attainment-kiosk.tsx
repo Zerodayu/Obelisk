@@ -19,9 +19,7 @@ import { AddClassSectionDialog } from "@/components/dashboard/add-class-section-
 import { ActionTakenForm } from "@/components/forms/action-taken-form";
 import { CarForm } from "@/components/forms/car-form";
 import { ClassRecordUpload } from "@/components/forms/class-record-upload";
-import { CloPloMapPanel } from "@/components/forms/clo-plo-map-panel";
 import { CloSummaryForm } from "@/components/forms/clo-summary-form";
-import { ContextRequired } from "@/components/forms/context-required";
 import {
 	type EvidenceGroupDef,
 	KioskShell,
@@ -33,7 +31,7 @@ import {
 	getOrFetchCourseStatus,
 	invalidateCourseStatus,
 } from "@/components/kiosk/workflow-status-cache";
-import { CloManagementPanel } from "@/components/outcomes/clo-management-panel";
+import { CloVerifyTabs } from "@/components/outcomes/clo-verify-tabs";
 import { Badge } from "@/components/reui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { toast, toastError } from "@/components/ui/toast";
@@ -207,10 +205,6 @@ export function CourseAttainmentKiosk() {
 	const [addSectionOpen, setAddSectionOpen] = useState(false);
 
 	const [activeStepId, setActiveStepId] = useState("upload-record");
-	const [step1Tab, setStep1Tab] = useState<"clos" | "map">("clos");
-	const [step1VisitedMap, setStep1VisitedMap] = useState<Set<string>>(
-		() => new Set(["clos"]),
-	);
 	const [step3Tab, setStep3Tab] = useState<"summary" | "car">("summary");
 	const [step3VisitedMap, setStep3VisitedMap] = useState<Set<string>>(
 		() => new Set(["summary"]),
@@ -228,7 +222,6 @@ export function CourseAttainmentKiosk() {
 	const visitedSteps = useVisitedSteps(activeStepId, contextKey);
 
 	useEffect(() => {
-		setStep1VisitedMap(new Set(["clos"]));
 		setStep3VisitedMap(new Set(["summary"]));
 	}, [contextKey]);
 
@@ -342,7 +335,6 @@ export function CourseAttainmentKiosk() {
 						? "at-risk"
 						: "verify-clos",
 			);
-			setStep1Tab("clos");
 		},
 		[resetIngest, sectionAtUpload, sectionStatuses, setSectionContext],
 	);
@@ -815,88 +807,46 @@ export function CourseAttainmentKiosk() {
 								</p>
 							</div>
 						</div>
-
-						<div className="flex flex-wrap items-center gap-2">
-							<div className="bg-card/90 inline-flex items-center rounded-lg border p-0.5">
-								<button
-									type="button"
-									onClick={() => {
-										setStep1Tab("clos");
-										setStep1VisitedMap((prev) => new Set([...prev, "clos"]));
-									}}
-									className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-										step1Tab === "clos"
-											? "bg-blue-50 text-blue-950 shadow-xs dark:bg-blue-900/50 dark:text-blue-100"
-											: "text-muted-foreground hover:text-foreground"
-									}`}
-								>
-									Course CLOs{cloCount !== null ? ` (${cloCount})` : ""}
-								</button>
-								<button
-									type="button"
-									onClick={() => {
-										setStep1Tab("map");
-										setStep1VisitedMap((prev) => new Set([...prev, "map"]));
-									}}
-									className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-										step1Tab === "map"
-											? "bg-blue-50 text-blue-950 shadow-xs dark:bg-blue-900/50 dark:text-blue-100"
-											: "text-muted-foreground hover:text-foreground"
-									}`}
-								>
-									CLO–PLO Connections
-									{mapCount !== null ? ` (${mapCount})` : ""}
-								</button>
-							</div>
-							<Link
-								href="/clo-management"
-								className={buttonVariants({ size: "sm", variant: "outline" })}
-							>
-								Full Page
-								<ExternalLinkIcon className="ml-1.5 size-3.5" />
-							</Link>
-						</div>
 					</div>
 
-					<div className="space-y-5 p-5">
-						<Fragment key={contextKey}>
-							<StepPanel
-								active={step1Tab === "clos"}
-								visited={step1VisitedMap.has("clos")}
-							>
-								<CloManagementPanel />
-							</StepPanel>
-							<StepPanel
-								active={step1Tab === "map"}
-								visited={step1VisitedMap.has("map")}
-							>
-								{programId.trim() && termId.trim() ? (
-									<CloPloMapPanel programId={programId} termId={termId} />
-								) : (
-									<ContextRequired scope="program-term" />
-								)}
-							</StepPanel>
-						</Fragment>
-
-						<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-							<Button
-								type="button"
-								variant="outline"
-								onClick={() => setActiveStepId("upload-record")}
-							>
-								<ChevronLeftIcon className="mr-1.5 size-4" />
-								Previous: Download &amp; Upload Record
-							</Button>
-							{hasComputationRun ? (
-								<Button
-									type="button"
-									onClick={() => setActiveStepId("section-car")}
+					<div className="p-5">
+						<CloVerifyTabs
+							key={contextKey}
+							programId={programId}
+							termId={termId}
+							cloCount={cloCount}
+							mapCount={mapCount}
+							headerExtra={
+								<Link
+									href="/clo-management"
+									className={buttonVariants({ variant: "outline" })}
 								>
-									Next: Attainment &amp; CAR
-									<ChevronRightIcon className="ml-1.5 size-4" />
-								</Button>
-							) : null}
-						</div>
+									Full Page
+									<ExternalLinkIcon className="ml-1.5 size-3.5" />
+								</Link>
+							}
+							footer={
+								<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+									<Button
+										type="button"
+										variant="outline"
+										onClick={() => setActiveStepId("upload-record")}
+									>
+										<ChevronLeftIcon className="mr-1.5 size-4" />
+										Previous: Download &amp; Upload Record
+									</Button>
+									{hasComputationRun ? (
+										<Button
+											type="button"
+											onClick={() => setActiveStepId("section-car")}
+										>
+											Next: Attainment &amp; CAR
+											<ChevronRightIcon className="ml-1.5 size-4" />
+										</Button>
+									) : null}
+								</div>
+							}
+						/>
 					</div>
 				</div>
 			</StepPanel>
