@@ -37,6 +37,74 @@ Obelisk's interface applies seven core UX & governance patterns across every rol
 
 ---
 
+## End-to-End OBELISK Institutional Process Flow (PDCA & Approval Chain)
+
+```text
++--------------------------------------------------------------------------------------+
+| [1. Program Setup (Program Chair)] — PLAN                                            |
+| Route: /workflow/program-setup (program_chair@jmcfi.edu.ph)                          |
+| Context Gate: Program + Term required (hasProgramTerm)                               |
+| Steps: 1. PLOs (>=70% floor) -> 2. Curriculum Map -> 3. Targets/Rubrics -> 4. Cal.   |
+| Approval Gate: PLO structural edits gated to Dean; Curriculum Map approved by Chair. |
++--------------------------------------------------------------------------------------+
+                                           |
+                                           v
++--------------------------------------------------------------------------------------+
+| [2. Course Execution (Faculty)] — DO / CHECK / ACT                                   |
+| Route: /workflow/course-attainment (faculty1@... / faculty@...)                      |
+| Slow-Unravel Gate: Select Assigned Class Section Card (strict per-faculty isolation) |
+| Steps: 1. Verify CLOs & PLO Map                                                      |
+|        2. Download .xlsx Template -> Upload Workbook (rejects PLO99 HTTP 400;        |
+|           snapshots effectiveCloPloMapping per ComputationRun, flags F01 variances)  |
+|   [LOCK: Steps 3 & 4 locked until ComputationRun exists]                             |
+|        3. Attainment & CAR (Assessed Students formula; Faculty sign-off -> Chair)    |
+|        4. At-Risk Remediation (named students; flags clear ONLY when fully approved)  |
++--------------------------------------------------------------------------------------+
+                                           |
+                                           v
++--------------------------------------------------------------------------------------+
+| [3. Program PLO & CQI Cycle (Program Chair)] — CHECK / ACT                           |
+| Route: /workflow/program-cqi (program_chair@jmcfi.edu.ph)                            |
+| Run Gate: Step 1 locked ("No course runs yet") until >=1 ComputationRun uploaded     |
+| Steps: 1. Program PLO Summary (0.70*Direct + 0.30*Indirect + Student Breakdown)      |
+|        2. Year-Level Cohort Tracking (Y1-Y4)  <--- APPROVAL PREREQUISITE             |
+|        3. PLO Gap Analysis   4. CQI Action Plan & AI   5. CTL Review                 |
+|   [GATE: Step 6 APAR shows "Needs Cohort Approval" until Step 2 is Approved]         |
+|        6. Annual Program Assessment Report (APAR) (Chair -> Dean -> VPAA)            |
++--------------------------------------------------------------------------------------+
+                                           |
+                                           v
++--------------------------------------------------------------------------------------+
+| [4. College Escalation (Dean)] — ACT                                                 |
+| Route: /workflow/escalation (dean@jmcfi.edu.ph)                                      |
+| Steps: 1. College PAC PEO Validation ("Pull Upstream Data" + Dean Digital Sign-Off)  |
+|        2. Systemic Gap Escalation (3/3 approved cohort cycles trigger)               |
+|   [GATE: Step 3 CAPA Plan locked until Step 2 Systemic Gap Escalation is Approved]   |
+|        3. CAPA Plan   4. Assessment Budget   5. Resource Monitoring                  |
++--------------------------------------------------------------------------------------+
+                                           |
+                                           v
++--------------------------------------------------------------------------------------+
+| [5. Institutional Assurance (AQAU)] — AUDIT & QMR REVIEW                             |
+| Route: /forms/periodic/institutional-review (aqau@jmcfi.edu.ph)                      |
+| Pull Gate: "Pull Program Reviews" aggregates APAR, CTL & CAPA (read-only upstream)   |
+| UI: 4-Card Exception KPI Strip + 3 Tabs (Needs Attention Only sorting)               |
+| Approval Gate: AQAU Digital Sign-Off -> VPAA Final Approval                          |
++--------------------------------------------------------------------------------------+
+                                           |
+                                           v
++--------------------------------------------------------------------------------------+
+| [6. Executive Governance (VPAA)] — EXECUTIVE REPORTING                               |
+| Route: /reports/cqi-institutional (vpaa@jmcfi.edu.ph)                                |
+| UI: Unified 4-Select Filter Bar (Term / Program / Subject / Instructor)              |
+|     + 4-Card KPI Strip + 0-100% Grouped CLO/PLO Charts (70% floor) + Cycle Deltas    |
+| Governance Lock: Deterministic stats always DB-backed; AI Narrative = VPAA-ONLY        |
+| Output: Board / Accreditation Export PDF                                             |
++--------------------------------------------------------------------------------------+
+```
+
+---
+
 ## Section 2 — Step-by-Step Walkthrough by Role (`Faculty -> Program Chair -> Dean -> AQAU -> VPAA`)
 
 ### Step 01 — Authentication & Role Entry
