@@ -61,9 +61,15 @@ const weightItems: WeightOption[] = WEIGHT_OPTIONS.map((w) => ({
 interface CloPloMapPanelProps {
 	programId: string;
 	termId?: string;
+	// NOTE: false while the tab is hidden — refetch on activation instead of mount-only.
+	active?: boolean;
 }
 
-export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
+export function CloPloMapPanel({
+	programId,
+	termId,
+	active = true,
+}: CloPloMapPanelProps) {
 	// NOTE: a CLO belongs to a course, so the picked section narrows this panel
 	// to that course; two sections of one course still share the same mappings.
 	const section = useAtomValue(selectedClassSectionAtom);
@@ -124,9 +130,10 @@ export function CloPloMapPanel({ programId, termId }: CloPloMapPanelProps) {
 		setLoading(false);
 	}, [programId, termId, selectedCourseId]);
 
+	// NOTE: refetch on tab activation — panels stay mounted, so a mount-only fetch goes stale after upload.
 	useEffect(() => {
-		fetchData();
-	}, [fetchData]);
+		if (active) void fetchData();
+	}, [active, fetchData]);
 
 	const openCreateDialog = () => {
 		setEditingMap(null);

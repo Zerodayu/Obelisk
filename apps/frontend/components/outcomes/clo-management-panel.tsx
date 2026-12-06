@@ -53,7 +53,7 @@ const BLOOMS_OPTIONS = [
  * delete is blocked server-side when the CLO is mapped to a PLO or has
  * attainment history.
  */
-export function CloManagementPanel() {
+export function CloManagementPanel({ active = true }: { active?: boolean }) {
 	const selectedSectionId = useAtomValue(selectedClassSectionIdAtom);
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
@@ -120,9 +120,10 @@ export function CloManagementPanel() {
 		setLoading(false);
 	}, [selectedSectionId, programId, termId]);
 
+	// NOTE: refetch on tab activation — panels stay mounted, so a mount-only fetch goes stale after upload.
 	useEffect(() => {
-		fetchData();
-	}, [fetchData]);
+		if (active) void fetchData();
+	}, [active, fetchData]);
 
 	const openCreateDialog = () => {
 		setEditing(null);
