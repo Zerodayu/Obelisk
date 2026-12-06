@@ -15,8 +15,9 @@ import {
 	Sparkles,
 	X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { AddClassSectionDialog } from "@/components/dashboard/add-class-section-dialog";
 import { ContextRequired } from "@/components/forms/context-required";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -212,6 +213,7 @@ export function ClassRecordUpload({
 	const [templateDownloaded, setTemplateDownloaded] = useState(false);
 	const [autoPreviewData, setAutoPreviewData] =
 		useState<AutoPreviewResponse | null>(null);
+	const [addSectionOpen, setAddSectionOpen] = useState(false);
 
 	const status = useAtomValue(ingestStatusAtom);
 	const jobId = useAtomValue(ingestJobIdAtom);
@@ -248,6 +250,35 @@ export function ClassRecordUpload({
 	const file = items[0]?.file;
 	const isWorking =
 		status === "uploading" || status === "processing" || status === "saving";
+
+	// NOTE: the workbook belongs to another existing section → block this upload.
+	const matchedElsewhere =
+		!!autoPreviewData?.matchedSection &&
+		autoPreviewData.matchedSection.id !== classSectionId;
+
+	// Prefill for the "new section" path: the workbook matched nothing.
+	const newSectionPrefill = useMemo(() => {
+		if (!autoPreviewData || autoPreviewData.matchedSection) return null;
+		const summary = autoPreviewData.setup_automation_summary;
+		return {
+			sectionCode:
+				summary?.detected_section ?? autoPreviewData.section?.code ?? "",
+			courseCode:
+				summary?.detected_course_code ??
+				autoPreviewData.setup?.course_code ??
+				"",
+			courseTitle:
+				summary?.detected_course_title ??
+				autoPreviewData.setup?.course_title ??
+				"",
+			programCode:
+				summary?.detected_program ?? autoPreviewData.section?.program ?? "",
+			clos: autoPreviewData.setup_clos.map((clo) => ({
+				code: clo.clo_code,
+				description: clo.clo_statement ?? "",
+			})),
+		};
+	}, [autoPreviewData]);
 
 	const patchItem = useCallback((patch: Partial<FileUploadItem>) => {
 		setItems((prev) =>
@@ -517,13 +548,23 @@ export function ClassRecordUpload({
 				);
 				setAutoPreviewData(previewRes);
 				const summary = previewRes.setup_automation_summary;
-				toast.success({
-					id: "ingest:auto-detect",
-					title: "SETUP Sheet Detected",
-					description: summary
-						? `${summary.detected_course_code ?? "Course"} · ${summary.clo_count} CLOs · ${summary.auto_mapped_plo_pairs_count} CLO-PLO mappings`
-						: `${previewRes.students} students · ${previewRes.rows} attainment rows`,
-				});
+				const matched = previewRes.matchedSection;
+				if (matched && matched.id !== classSectionId) {
+					toast.create({
+						id: "ingest:section-mismatch",
+						title: "Class section mismatch",
+						description: `This class record belongs to ${matched.course.code} · ${matched.sectionCode}. Switch to Existing Class for this upload.`,
+						type: "warning",
+					});
+				} else {
+					toast.success({
+						id: "ingest:auto-detect",
+						title: "SETUP Sheet Detected",
+						description: summary
+							? `${summary.detected_course_code ?? "Course"} · ${summary.clo_count} CLOs · ${summary.auto_mapped_plo_pairs_count} CLO-PLO mappings`
+							: `${previewRes.students} students · ${previewRes.rows} attainment rows`,
+					});
+				}
 			} catch (error) {
 				const message = isApiError(error)
 					? error.payload?.error || error.payload?.message || error.message
@@ -538,7 +579,7 @@ export function ClassRecordUpload({
 				setAutoDetecting(false);
 			}
 		},
-		[file, autoDetecting, isWorking],
+		[file, autoDetecting, isWorking, classSectionId],
 	);
 
 	function handleAutoDetect() {
@@ -559,6 +600,16 @@ export function ClassRecordUpload({
 		endpoint: "/ingest/upload" | "/ingest/upload-auto",
 	) {
 		if (!file || !classSectionId.trim()) return;
+		const matched = autoPreviewData?.matchedSection;
+		if (matched && matched.id !== classSectionId) {
+			toast.create({
+				id: "ingest:section-mismatch",
+				title: "Class section mismatch",
+				description: `This class record belongs to ${matched.course.code} · ${matched.sectionCode}. Switch to Existing Class for this upload.`,
+				type: "warning",
+			});
+			return;
+		}
 
 		setSectionAtUpload(classSectionId.trim());
 		setStartUpload();
@@ -684,7 +735,12 @@ export function ClassRecordUpload({
 				? "Processing..."
 				: "Upload & Process";
 
-	const isUploadDisabled = isWorking || !file || !classSectionId.trim();
+	const isUploadDisabled =
+		isWorking ||
+		autoDetecting ||
+		matchedElsewhere ||
+		!file ||
+		!classSectionId.trim();
 	const isUploadStepDone =
 		status === "review" || status === "saving" || status === "completed";
 	const isSaveStepDone = status === "completed";
@@ -919,9 +975,24 @@ export function ClassRecordUpload({
 											<Sparkles className="text-primary size-4" />
 											Auto-Detected from SETUP Sheet
 										</div>
+									</div>
 
-										{autoPreviewData.matchedSection &&
-										autoPreviewData.matchedSection.id !== classSectionId ? (
+									{matchedElsewhere && autoPreviewData.matchedSection ? (
+										<div className="border-destructive/30 bg-destructive/10 dark:bg-destructive/20 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+											<div className="flex items-start gap-2">
+												<AlertTriangle className="text-destructive mt-0.5 size-4 shrink-0" />
+												<div className="space-y-0.5">
+													<p className="text-foreground text-xs font-semibold">
+														Class section mismatch
+													</p>
+													<p className="text-muted-foreground text-xs">
+														This class record belongs to{" "}
+														{autoPreviewData.matchedSection.course.code} ·{" "}
+														{autoPreviewData.matchedSection.sectionCode}. Switch
+														to Existing Class for this upload.
+													</p>
+												</div>
+											</div>
 											<Button
 												size="sm"
 												variant="outline"
@@ -937,12 +1008,34 @@ export function ClassRecordUpload({
 													});
 												}}
 											>
-												Apply Matched Section (
+												Use Existing Class (
 												{autoPreviewData.matchedSection.course.code} ·{" "}
 												{autoPreviewData.matchedSection.sectionCode})
 											</Button>
-										) : null}
-									</div>
+										</div>
+									) : !autoPreviewData.matchedSection ? (
+										<div className="border-info/30 bg-info/10 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+											<div className="flex items-start gap-2">
+												<Info className="text-info mt-0.5 size-4 shrink-0" />
+												<div className="space-y-0.5">
+													<p className="text-foreground text-xs font-semibold">
+														New class section detected
+													</p>
+													<p className="text-muted-foreground text-xs">
+														No existing section matches this workbook. Add it,
+														or continue uploading under the selected section.
+													</p>
+												</div>
+											</div>
+											<Button
+												size="sm"
+												variant="outline"
+												onClick={() => setAddSectionOpen(true)}
+											>
+												Add class section
+											</Button>
+										</div>
+									) : null}
 
 									<dl className="border-border bg-card grid grid-cols-1 gap-3 rounded-xl border p-4 sm:grid-cols-3">
 										<div>
@@ -1473,6 +1566,22 @@ export function ClassRecordUpload({
 					) : null}
 				</div>
 			</div>
+
+			<AddClassSectionDialog
+				open={addSectionOpen}
+				onOpenChange={setAddSectionOpen}
+				initialValues={newSectionPrefill}
+				onCreated={(section) => {
+					setSectionContext(section);
+					setAddSectionOpen(false);
+					// NOTE: drop the stale "new section" prefill so it can't be added twice.
+					setAutoPreviewData(null);
+					toast.success({
+						title: `Section ${section.sectionCode} added`,
+						description: "Continue the upload with this section.",
+					});
+				}}
+			/>
 		</section>
 	);
 }

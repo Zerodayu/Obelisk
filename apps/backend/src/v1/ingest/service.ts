@@ -44,6 +44,7 @@ import {
 } from "./f01-variance";
 import {
 	compareSectionToWorkbook,
+	findWorkbookSection,
 	type SectionComparisonResult,
 } from "./section-verifier";
 
@@ -310,6 +311,36 @@ export class AttainmentService {
 				`Workbook verification failed: ${detail}`,
 				verification,
 			);
+		}
+
+		// NOTE: the workbook may belong to another existing section while the
+		// selected section code happens to match (same code, different course).
+		const workbookCourse = etlLoadedData.setup?.course_code;
+		const workbookSection = etlLoadedData.section?.code;
+		if (workbookCourse && workbookSection) {
+			const candidates = await prisma.classSection.findMany({
+				where: { course: { programId } },
+				select: {
+					id: true,
+					sectionCode: true,
+					termId: true,
+					course: {
+						select: { code: true, program: { select: { code: true } } },
+					},
+				},
+			});
+			const owner = findWorkbookSection(candidates, {
+				courseCode: workbookCourse,
+				sectionCode: workbookSection,
+				termId,
+			});
+			if (owner && owner.id !== classSectionId) {
+				const detail = `Workbook belongs to existing class section "${owner.course.code} · ${owner.sectionCode}"; switch to that section.`;
+				throw new SectionMismatchError(
+					`Workbook verification failed: ${detail}`,
+					{ status: "mismatch", mismatches: [detail], warnings: [] },
+				);
+			}
 		}
 
 		// NOTE: F01 check before any write — invalid PLOs hard-reject; variances are soft.
