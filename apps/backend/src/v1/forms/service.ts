@@ -248,7 +248,41 @@ export interface SubmissionEvidence {
 	 * Students named by an `action_taken` payload (`formData.studentIds`), resolved
 	 * to display names so approvers never see raw UUIDs. Null on every other code.
 	 */
-	studentsCovered: { id: string; name: string; studentNumber: string }[] | null;
+	studentsCovered: StudentsCoveredEntry[] | null;
+}
+
+/** One student named by an `action_taken` payload, resolved for display. */
+export interface StudentsCoveredEntry {
+	id: string;
+	name: string;
+	studentNumber: string;
+}
+
+/** NOTE: action_taken stores student UUIDs — resolve to names for display reads. */
+async function resolveStudentsCovered(
+	formData: Record<string, unknown>,
+): Promise<StudentsCoveredEntry[] | null> {
+	const coveredIds = Array.isArray(formData.studentIds)
+		? formData.studentIds.filter((v): v is string => typeof v === "string")
+		: [];
+	if (coveredIds.length === 0) return null;
+	const rows = await prisma.student.findMany({
+		where: { id: { in: coveredIds } },
+		select: { id: true, firstName: true, lastName: true, studentNumber: true },
+	});
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	return coveredIds.flatMap((id) => {
+		const s = byId.get(id);
+		return s
+			? [
+					{
+						id,
+						name: `${s.lastName}, ${s.firstName}`,
+						studentNumber: s.studentNumber,
+					},
+				]
+			: [];
+	});
 }
 
 /**
@@ -405,7 +439,17 @@ export class SubmissionService {
 			throw new SubmissionForbiddenError();
 		}
 		await assertSubmissionInScope(unitScopeOf(c), id);
-		return submission;
+		// NOTE: display-only augmentation — action_taken approvers see names, never raw student UUIDs.
+		const rawFormData = (submission.formData ?? {}) as Record<string, unknown>;
+		const covered = await resolveStudentsCovered(rawFormData);
+		if (!covered) return submission;
+		return {
+			...submission,
+			formData: {
+				...rawFormData,
+				studentsCovered: covered,
+			} as unknown as typeof submission.formData,
+		};
 	}
 
 	/**
@@ -513,35 +557,12 @@ export class SubmissionService {
 			};
 		}
 
-		// NOTE: action_taken stores student UUIDs — resolve to names for the approval screen.
-		let studentsCovered: SubmissionEvidence["studentsCovered"] = null;
-		const coveredIds = Array.isArray(formData.studentIds)
-			? formData.studentIds.filter((v): v is string => typeof v === "string")
-			: [];
-		if (coveredIds.length > 0) {
-			const rows = await prisma.student.findMany({
-				where: { id: { in: coveredIds } },
-				select: {
-					id: true,
-					firstName: true,
-					lastName: true,
-					studentNumber: true,
-				},
-			});
-			const byId = new Map(rows.map((row) => [row.id, row]));
-			studentsCovered = coveredIds.flatMap((id) => {
-				const s = byId.get(id);
-				return s
-					? [
-							{
-								id,
-								name: `${s.lastName}, ${s.firstName}`,
-								studentNumber: s.studentNumber,
-							},
-						]
-					: [];
-			});
-		}
+		// NOTE: getForViewer already resolved action_taken student ids to names.
+		const coveredField = formData.studentsCovered;
+		const studentsCovered: SubmissionEvidence["studentsCovered"] =
+			Array.isArray(coveredField)
+				? (coveredField as StudentsCoveredEntry[])
+				: null;
 
 		return {
 			code: submission.formType.code,

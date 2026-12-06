@@ -62,6 +62,7 @@ export function SubmissionEvidence({ submissionId }: { submissionId: string }) {
 	const filedData = { ...(evidence?.formData ?? {}) };
 	// NOTE: action_taken stores student UUIDs — show resolved names, never raw ids.
 	delete filedData.studentIds;
+	delete filedData.studentsCovered;
 	const view: Record<string, unknown> = {
 		...(evidence?.classSection
 			? {
