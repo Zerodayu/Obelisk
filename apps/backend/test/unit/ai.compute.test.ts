@@ -5,6 +5,7 @@ import {
 	buildSectionAlignment,
 	buildSubmission,
 	hasAnalyzableSnapshot,
+	recommendationToMarkdown,
 	type SectionAlignment,
 	toRecommendationPayload,
 	withAlignment,
@@ -264,6 +265,66 @@ describe("toRecommendationPayload", () => {
 		});
 		expect(payload.alignmentContext).toHaveLength(1);
 		expect(payload.alignmentContext[0]?.bloomsLevel).toBe("Analyze");
+	});
+
+	it("expands a JSON narrative stored in recommendationText into markdown", () => {
+		const payload = toRecommendationPayload({
+			id: "rec-4",
+			summary: "Overall summary.",
+			recommendationText: JSON.stringify({
+				status: "ok",
+				summary: "Overall summary.",
+				recommendations: [
+					{
+						title: "Strengthen PLO3",
+						explanation: "Fewer students met the target.",
+						recommendedFor: "Program Chair",
+					},
+				],
+			}),
+			sourceDataSnapshot: null,
+			status: "pending_review",
+			generatedAt: new Date("2026-09-27T00:00:00.000Z"),
+			term: null,
+		});
+
+		expect(payload.recommendationText).not.toContain("{");
+		expect(payload.recommendationText).toContain("### Summary");
+		expect(payload.recommendationText).toContain("Overall summary.");
+		expect(payload.recommendationText).toContain(
+			"- **Title:** Strengthen PLO3",
+		);
+		expect(payload.recommendationText).toContain(
+			"  - Recommended For: Program Chair",
+		);
+	});
+});
+
+describe("recommendationToMarkdown", () => {
+	it("leaves plain markdown untouched", () => {
+		const text = "## Summary\n\n- Find one\n- Find two";
+		expect(recommendationToMarkdown(text)).toBe(text);
+	});
+
+	it("leaves malformed JSON untouched", () => {
+		const text = '{ "summary": "broken"';
+		expect(recommendationToMarkdown(text)).toBe(text);
+	});
+
+	it("renders nested arrays and scalars readably", () => {
+		const markdown = recommendationToMarkdown(
+			JSON.stringify({
+				factors: [{ hypothesis: "Too few lab hours" }],
+				data_limitations: ["No indirect data"],
+				facts_used: 3,
+				pattern: { description: "Y3 lags Y1", evidence_fact_ids: ["F1"] },
+			}),
+		);
+		expect(markdown).toContain("### Factors");
+		expect(markdown).toContain("- **Hypothesis:** Too few lab hours");
+		expect(markdown).toContain("- No indirect data");
+		expect(markdown).toContain("- **Facts Used:** 3");
+		expect(markdown).toContain("### Pattern");
 	});
 });
 
