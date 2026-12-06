@@ -12,6 +12,7 @@ import { InvalidPloCodeError } from "./f01-variance";
 import {
 	AutoPreviewSchema,
 	CloRawDataSubmissionSchema,
+	ComputationRunsQuerySchema,
 	InitCloRawDataSchema,
 	ListAttainmentsSchema,
 	ReimportScoresSchema,
@@ -250,16 +251,26 @@ export const ingestPlugin = new Elysia({
 	)
 	.get(
 		"/computation-runs",
-		async ({ user }) => {
+		async ({ query, user }) => {
 			assertCanCaptureClassRecords(callerRole(user));
-			return ingestService.listComputationRuns(unitScopeOf(user));
+			if (query.classSectionId) {
+				await assertClassSectionInScope(
+					unitScopeOf(user),
+					query.classSectionId,
+				);
+			}
+			return ingestService.listComputationRuns(
+				unitScopeOf(user),
+				query.classSectionId,
+			);
 		},
 		{
 			auth: true,
+			query: ComputationRunsQuerySchema,
 			detail: {
 				summary: "Count 70/30 computation runs per term",
 				description:
-					"Unit-scoped volume of ComputationRun rows grouped by the academic term of the sections they scored. Powers the per-term run-volume chart.",
+					"Unit-scoped volume of ComputationRun rows grouped by the academic term of the sections they scored. A `classSectionId` narrows it to that section's runs. Powers the per-term run-volume chart.",
 				security: [{ bearerAuth: [] }, { apiKeyCookie: [] }],
 				responses: {
 					200: { description: "Term -> run count + formula version" },

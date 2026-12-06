@@ -198,6 +198,18 @@ describe.skipIf(!db)("ingest attainment persistence (integration)", () => {
 			});
 			expect(enrollments).toHaveLength(2);
 			expect(new Set(enrollments.map((e) => e.studentId)).size).toBe(2);
+
+			// NOTE: the section-scoped run volume counts only this section's runs.
+			const sectionRuns = await ingestService.listComputationRuns(
+				{ kind: "institution", userId: IDS.userA },
+				IDS.classSection,
+			);
+			expect(sectionRuns.reduce((sum, row) => sum + row.runCount, 0)).toBe(1);
+			const foreignRuns = await ingestService.listComputationRuns(
+				{ kind: "institution", userId: IDS.userA },
+				"no-such-section",
+			);
+			expect(foreignRuns).toEqual([]);
 		} finally {
 			await prisma.atRiskFlag.deleteMany({
 				where: {

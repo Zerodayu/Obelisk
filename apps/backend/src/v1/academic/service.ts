@@ -74,11 +74,19 @@ export async function listTerms() {
  * Students per year level, unit-scoped (`studentUnitWhere`). NULL yearLevel
  * (a student with no level on file) is reported as `null` rather than dropped,
  * so the client can show it instead of silently under-counting the roster.
+ *
+ * A `classSectionId` narrows the count to that section's enrolled students —
+ * the dashboard's at-risk donut needs the same denominator as its flags.
  */
-export async function listStudentYearLevels(unit: UnitScope) {
+export async function listStudentYearLevels(
+	unit: UnitScope,
+	classSectionId?: string,
+) {
 	const rows = await prisma.student.groupBy({
 		by: ["yearLevel"],
-		where: studentUnitWhere(unit),
+		where: classSectionId
+			? { enrollments: { some: { classSectionId } } }
+			: studentUnitWhere(unit),
 		_count: { _all: true },
 	});
 	return rows.map((row) => ({

@@ -15,11 +15,12 @@ import type {
 } from "@/components/charts/obe-sample-data";
 import { api } from "@/lib/api-client";
 import { atomWithAsyncData } from "@/lib/store/async-atom";
+import { selectedClassSectionIdAtom } from "@/lib/store/atoms/academic";
 
 // NOTE: the target class section moved to the global academic context
 // (`atoms/academic.ts` — localStorage-backed, shared with the sidebar
 // selector); re-exported here so ingest call-sites keep one import path.
-export { selectedClassSectionIdAtom } from "@/lib/store/atoms/academic";
+export { selectedClassSectionIdAtom };
 
 export type IngestStatus =
 	| "idle"
@@ -313,11 +314,14 @@ export const refreshUploadStatusesAtom = refreshUploadHistoryAtom;
 export const {
 	dataAtom: computationRunsDataAtom,
 	refreshAtom: refreshComputationRunsAtom,
-} = atomWithAsyncData<ComputationRunDatum[]>([], (_get, signal) =>
-	api
+} = atomWithAsyncData<ComputationRunDatum[]>([], (get, signal) => {
+	// NOTE: the run-volume chart follows the picked section like the rest of
+	// the dashboard; with none picked it stays unit-wide.
+	const classSectionId = get(selectedClassSectionIdAtom).trim();
+	return api
 		.get<{ term: string; runCount: number; formulaVersion: string }[]>(
 			"/ingest/computation-runs",
-			{ signal },
+			{ signal, query: classSectionId ? { classSectionId } : undefined },
 		)
-		.then((rows) => rows.map((r) => ({ ...r }))),
-);
+		.then((rows) => rows.map((r) => ({ ...r })));
+});

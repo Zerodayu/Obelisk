@@ -215,9 +215,12 @@ export const {
 	{ total: 0, atRisk: 0 },
 	async (get, signal) => {
 		const flags = get(atRiskFlagsBundle.dataAtom);
+		// NOTE: same section denominator as the flags — a unit-wide total
+		// against section-scoped flags would mix two populations.
+		const classSectionId = get(selectedClassSectionIdAtom).trim();
 		const yearLevels = await api.get<StudentYearLevelDto[]>(
 			"/academic/students/year-levels",
-			{ signal },
+			{ signal, query: classSectionId ? { classSectionId } : undefined },
 		);
 		const total = yearLevels.reduce((sum, row) => sum + row.studentCount, 0);
 		const atRisk = new Set(flags.map((f) => f.student.id)).size;

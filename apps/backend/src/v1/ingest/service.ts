@@ -1706,12 +1706,19 @@ export class IngestService {
 	/**
 	 * `GET /ingest/computation-runs` — how many 70/30 computation runs each
 	 * term has, unit-scoped through the sections the runs' attainment rows
-	 * belong to. Terms with zero runs are not invented; the chart simply has
-	 * no bar for them.
+	 * belong to. A `classSectionId` narrows it to that section's runs. Terms
+	 * with zero runs are not invented; the chart simply has no bar for them.
 	 */
-	async listComputationRuns(unit: UnitScope) {
+	async listComputationRuns(unit: UnitScope, classSectionId?: string) {
+		const attainmentWhere = cloAttainmentUnitWhere(unit);
 		const runs = await prisma.computationRun.findMany({
-			where: { cloAttainments: { some: cloAttainmentUnitWhere(unit) } },
+			where: {
+				cloAttainments: {
+					some: classSectionId
+						? { ...attainmentWhere, classSectionId }
+						: attainmentWhere,
+				},
+			},
 			select: {
 				formulaVersion: true,
 				cloAttainments: {

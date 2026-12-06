@@ -7,6 +7,11 @@ export const ClassSectionQuerySchema = t.Object({
 
 export type ClassSectionQuery = typeof ClassSectionQuerySchema.static;
 
+/** `GET /academic/students/year-levels` — optional section narrows the count. */
+export const StudentYearLevelsQuerySchema = t.Object({
+	classSectionId: t.Optional(t.String()),
+});
+
 /** Create a department (college) — system admin only. */
 export const CreateDepartmentSchema = t.Object({
 	code: t.String({ minLength: 1, description: "Unique department code" }),

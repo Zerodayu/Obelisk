@@ -7,6 +7,7 @@ import {
 	createClassSection,
 	deleteDepartment,
 	deleteProgram,
+	listStudentYearLevels,
 	ReferenceDataError,
 	updateDepartment,
 	updateProgram,
@@ -246,6 +247,67 @@ describe.skipIf(!db)("class-section creation (integration)", () => {
 			expect(section).toBeTruthy();
 			expect(section.sectionCode).toBe("1A");
 		} finally {
+			await cleanup();
+		}
+	}, 60000);
+
+	it("scopes the year-level headcount to an enrolled section", async () => {
+		await seed();
+		const studentIds = ["acad-create-student-a", "acad-create-student-b"];
+		try {
+			const course = await prisma.course.create({
+				data: {
+					id: crypto.randomUUID(),
+					programId: IDS.progA,
+					code: "AC 103",
+					title: "Headcount Course",
+				},
+			});
+			const section = await createClassSection(
+				unitScopeOf(FACULTY_A),
+				{ sectionCode: "1A", courseCode: course.code, termId: IDS.term },
+				FACULTY_A,
+			);
+			await prisma.student.createMany({
+				data: [
+					{
+						id: studentIds[0],
+						studentNumber: "ACAD-0001",
+						anonymizedId: "acad-anon-0001",
+						programId: IDS.progA,
+						yearLevel: 1,
+						firstName: "Enrolled",
+						lastName: "Student",
+					},
+					{
+						id: studentIds[1],
+						studentNumber: "ACAD-0002",
+						anonymizedId: "acad-anon-0002",
+						programId: IDS.progA,
+						yearLevel: 2,
+						firstName: "Other",
+						lastName: "Student",
+					},
+				],
+			});
+			await prisma.enrollment.create({
+				data: {
+					id: crypto.randomUUID(),
+					studentId: studentIds[0],
+					classSectionId: section.id,
+				},
+			});
+
+			const institution = { kind: "institution" as const, userId: IDS.admin };
+			const unitWide = await listStudentYearLevels(institution);
+			expect(
+				unitWide.find((row) => row.yearLevel === 2)?.studentCount,
+			).toBeGreaterThanOrEqual(1);
+
+			const sectionOnly = await listStudentYearLevels(institution, section.id);
+			expect(sectionOnly).toEqual([{ yearLevel: 1, studentCount: 1 }]);
+		} finally {
+			await prisma.student.deleteMany({ where: { id: { in: studentIds } } });
 			await cleanup();
 		}
 	}, 60000);
