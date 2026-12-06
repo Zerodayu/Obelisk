@@ -1,3 +1,4 @@
+import { codeOrder } from "@lib/code-order";
 import { prisma } from "@lib/prisma";
 import {
 	assertProgramInScope,
@@ -224,7 +225,7 @@ export async function listClos(
 		await assertCourseInCloScope(unit, role, courseId);
 	}
 
-	return prisma.clo.findMany({
+	const rows = await prisma.clo.findMany({
 		where: {
 			course: cloCourseWhere(unit, role),
 			...(courseId ? { courseId } : {}),
@@ -249,9 +250,15 @@ export async function listClos(
 		orderBy: [
 			{ course: { program: { code: "asc" } } },
 			{ course: { code: "asc" } },
-			{ code: "asc" },
 		],
 	});
+	// NOTE: Prisma sorts codes lexicographically (CLO1, CLO10, CLO2) — re-sort naturally.
+	return rows.sort(
+		(a, b) =>
+			a.course.program.code.localeCompare(b.course.program.code) ||
+			a.course.code.localeCompare(b.course.code) ||
+			codeOrder(a.code, b.code),
+	);
 }
 
 /** Load a CLO and 403 when its course is outside the caller's CLO scope. */

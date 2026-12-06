@@ -1,3 +1,4 @@
+import { codeOrder } from "@lib/code-order";
 import { registerApprovalEffect } from "@lib/forms/approval-effects";
 import {
 	curriculumJustification,
@@ -1075,10 +1076,9 @@ export class PloService {
 	async list(programId: string, unit: UnitScope): Promise<PloEntityDto[]> {
 		await assertProgramInScope(unit, programId);
 		await assertPloProgramExists(programId);
-		const plos = await prisma.plo.findMany({
-			where: { programId },
-			orderBy: { code: "asc" },
-		});
+		const plos = await prisma.plo.findMany({ where: { programId } });
+		// NOTE: natural order so PLO10 follows PLO9 (Prisma sorts lexicographically).
+		plos.sort((a, b) => codeOrder(a.code, b.code));
 		return plos.map(toPloEntity);
 	}
 
@@ -1390,8 +1390,12 @@ export class CloToPloMapService {
 				clo: { select: { code: true, description: true, courseId: true } },
 				plo: { select: { code: true, description: true } },
 			},
-			orderBy: [{ plo: { code: "asc" } }, { clo: { code: "asc" } }],
 		});
+		// NOTE: natural order so PLO10/CLO10 follow 9 instead of 1.
+		maps.sort(
+			(a, b) =>
+				codeOrder(a.plo.code, b.plo.code) || codeOrder(a.clo.code, b.clo.code),
+		);
 
 		return maps.map((m) => ({
 			id: m.id,
@@ -1438,10 +1442,12 @@ export class CloToPloMapService {
 			orderBy: [{ plo: { code: "asc" } }, { peo: { code: "asc" } }],
 		});
 
-		return maps.map((m) => ({
-			ploCode: m.plo.code,
-			peoCode: m.peo.code,
-		}));
+		return maps
+			.map((m) => ({
+				ploCode: m.plo.code,
+				peoCode: m.peo.code,
+			}))
+			.sort((a, b) => codeOrder(a.ploCode, b.ploCode));
 	}
 
 	async listEntities(
@@ -1475,22 +1481,30 @@ export class CloToPloMapService {
 			);
 		}
 
-		const clos: CloDto[] = program.courses.flatMap((course) =>
-			course.clos.map((clo) => ({
-				id: clo.id,
-				code: clo.code,
-				description: clo.description,
-				courseId: course.id,
-				courseCode: course.code,
-				courseTitle: course.title,
-			})),
-		);
+		const clos: CloDto[] = program.courses
+			.flatMap((course) =>
+				course.clos.map((clo) => ({
+					id: clo.id,
+					code: clo.code,
+					description: clo.description,
+					courseId: course.id,
+					courseCode: course.code,
+					courseTitle: course.title,
+				})),
+			)
+			// NOTE: natural order so CLO10 follows CLO9 in the mapping dropdowns.
+			.sort(
+				(a, b) =>
+					a.courseCode.localeCompare(b.courseCode) || codeOrder(a.code, b.code),
+			);
 
-		const plos: PloDto[] = program.plos.map((plo) => ({
-			id: plo.id,
-			code: plo.code,
-			description: plo.description,
-		}));
+		const plos: PloDto[] = program.plos
+			.map((plo) => ({
+				id: plo.id,
+				code: plo.code,
+				description: plo.description,
+			}))
+			.sort((a, b) => codeOrder(a.code, b.code));
 
 		const peos: PeoDto[] = program.peos.map((peo) => ({
 			id: peo.id,
