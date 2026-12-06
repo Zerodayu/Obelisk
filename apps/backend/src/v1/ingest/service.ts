@@ -531,7 +531,7 @@ export class AttainmentService {
 			} else {
 				// NOTE: upsert — a workbook CLO code the course doesn't define yet
 				// is created instead of skipping rows; existing canonical CLOs are
-				// never overwritten until Program Chair approval.
+				// is created instead of skipping rows; existing canonical CLOs are never overwritten here (the post-loop F01 sync fills in SETUP metadata).
 				const setupMeta = setupCloByCode.get(
 					String(record.clo_code).trim().toUpperCase(),
 				);
@@ -597,8 +597,19 @@ export class AttainmentService {
 		summary.studentsProcessed = studentCache.size;
 		summary.atRiskStudentsCount = atRiskStudentIds.size;
 		summary.atRiskFlagsCount = summary.atRiskFlagsCreated;
-		// NOTE: effectiveCloPloMapping is snapshotted per ComputationRun above;
-		// canonical `CloToPloMap` rows are promoted only on Program Chair approval.
+		// NOTE: uploaded SETUP mapping becomes canonical CloToPloMap rows on save;
+		// the per-run effectiveCloPloMapping snapshot stays above for rollups/audit.
+		// NOTE: skip without an uploaded mapping — sync deletes maps outside the
+		// approved set, so an empty mapping would wipe existing canonical maps.
+		if (hasUploadedSetup && effectiveCloPloMapping.length > 0) {
+			const mapSync = await syncApprovedCourseF01(prisma, {
+				programId,
+				courseId,
+				setupClos: etlLoadedData.setup_clos ?? [],
+				cloPloMapping: effectiveCloPloMapping,
+			});
+			summary.cloPloMapsUpserted = mapSync.f01MapsSynced;
+		}
 
 		return summary;
 	}
@@ -2272,7 +2283,7 @@ registerSubmitGate(CLO_RAW_DATA_CODE, async (submission) => {
  * deleting stale mappings that are no longer present.
  */
 export async function syncApprovedCourseF01(
-	tx: Prisma.TransactionClient,
+	tx: Prisma.TransactionClient | typeof prisma,
 	input: {
 		programId: string;
 		courseId: string;

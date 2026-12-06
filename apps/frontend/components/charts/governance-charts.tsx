@@ -260,6 +260,8 @@ export function AtRiskBars({ data: override }: { data?: AtRiskDatum[] }) {
 	const state = useAtomValue(atRiskStateAtom);
 	const atomData = useAtomValue(atRiskDataAtom);
 	const studentDetails = useAtomValue(atRiskStudentDetailsAtom);
+	// NOTE: enrolled denominator so the watchlist shows at-risk share, not just flagged rows.
+	const enrolledTotal = useAtomValue(studentsVsAtRiskAtom).total;
 	const [expanded, setExpanded] = useState(false);
 
 	if (state.status === "loading") return <ChartLoadingState />;
@@ -293,7 +295,18 @@ export function AtRiskBars({ data: override }: { data?: AtRiskDatum[] }) {
 							<span className="text-foreground font-semibold">
 								{studentCount}
 							</span>{" "}
-							at-risk {studentCount === 1 ? "student" : "students"} (
+							at-risk {studentCount === 1 ? "student" : "students"}
+							{!override && enrolledTotal > 0 ? (
+								<>
+									{" "}
+									of{" "}
+									<span className="text-foreground font-semibold">
+										{enrolledTotal}
+									</span>{" "}
+									enrolled
+								</>
+							) : null}{" "}
+							(
 							<span className="text-foreground font-semibold">
 								{totalFlags}
 							</span>{" "}
@@ -384,9 +397,9 @@ export function StudentsAtRiskDonut({
 }) {
 	const atomData = useAtomValue(studentsVsAtRiskAtom);
 	const state = useAtomValue(studentsVsAtRiskStateAtom);
+	const flagsState = useAtomValue(atRiskStateAtom);
 	// NOTE: the flags list folds into this atom as `[]` on error, which would
 	// render a misleading all-green "0 at risk" ring.
-	const flagsState = useAtomValue(atRiskStateAtom);
 	if (!override && flagsState.status === "error") {
 		return (
 			<ChartEmptyState
