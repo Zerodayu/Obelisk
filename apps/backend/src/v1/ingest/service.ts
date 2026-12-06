@@ -2324,27 +2324,37 @@ export async function syncApprovedCourseF01(
 	for (const clo of input.setupClos) {
 		const code = String(clo.clo_code ?? "").trim();
 		if (!code) continue;
-		const upsertedClo = await tx.clo.upsert({
+		// NOTE: find+write, not upsert — deployed DB lacks the clo (course_id, code) unique index (42P10).
+		// NOTE: without that index, concurrent saves could duplicate a CLO; uploads are one faculty per section.
+		const existingClo = await tx.clo.findUnique({
 			where: { courseId_code: { courseId: input.courseId, code } },
-			create: {
-				id: crypto.randomUUID(),
-				courseId: input.courseId,
-				code,
-				description: clo.clo_statement?.trim() || "(no description)",
-				bloomsLevel: clo.blooms_level ?? null,
-				targetAttainmentPct: clo.target_pct == null ? null : clo.target_pct,
-			},
-			update: {
-				...(clo.clo_statement?.trim()
-					? { description: clo.clo_statement.trim() }
-					: {}),
-				bloomsLevel: clo.blooms_level ?? null,
-				...(clo.target_pct == null
-					? {}
-					: { targetAttainmentPct: clo.target_pct }),
-			},
-			select: { id: true, code: true },
+			select: { id: true },
 		});
+		const upsertedClo = existingClo
+			? await tx.clo.update({
+					where: { id: existingClo.id },
+					data: {
+						...(clo.clo_statement?.trim()
+							? { description: clo.clo_statement.trim() }
+							: {}),
+						bloomsLevel: clo.blooms_level ?? null,
+						...(clo.target_pct == null
+							? {}
+							: { targetAttainmentPct: clo.target_pct }),
+					},
+					select: { id: true, code: true },
+				})
+			: await tx.clo.create({
+					data: {
+						id: crypto.randomUUID(),
+						courseId: input.courseId,
+						code,
+						description: clo.clo_statement?.trim() || "(no description)",
+						bloomsLevel: clo.blooms_level ?? null,
+						targetAttainmentPct: clo.target_pct == null ? null : clo.target_pct,
+					},
+					select: { id: true, code: true },
+				});
 		cloIdByCode.set(upsertedClo.code.trim().toUpperCase(), upsertedClo.id);
 		f01ClosSynced++;
 	}
