@@ -206,7 +206,7 @@ export function CourseAttainmentKiosk() {
 	>({});
 	const [addSectionOpen, setAddSectionOpen] = useState(false);
 
-	const [activeStepId, setActiveStepId] = useState("verify-clos");
+	const [activeStepId, setActiveStepId] = useState("upload-record");
 	const [step1Tab, setStep1Tab] = useState<"clos" | "map">("clos");
 	const [step1VisitedMap, setStep1VisitedMap] = useState<Set<string>>(
 		() => new Set(["clos"]),
@@ -332,7 +332,7 @@ export function CourseAttainmentKiosk() {
 				resetIngest();
 			}
 			setSectionContext(section);
-			setActiveStepId("verify-clos");
+			setActiveStepId("upload-record");
 			setStep1Tab("clos");
 		},
 		[resetIngest, sectionAtUpload, setSectionContext],
@@ -340,7 +340,7 @@ export function CourseAttainmentKiosk() {
 
 	const handleSwitchClass = useCallback(() => {
 		setSectionContext(null);
-		setActiveStepId("verify-clos");
+		setActiveStepId("upload-record");
 	}, [setSectionContext]);
 
 	const cacheKey = `${classSectionId.trim()}|${selectedSection?.course.id ?? ""}|${
@@ -511,9 +511,16 @@ export function CourseAttainmentKiosk() {
 
 	const steps: KioskStepDef[] = [
 		{
+			id: "upload-record",
+			title: "Download & Upload Record",
+			subtitle: "Download F01 template, upload workbook & save",
+			status: hasComputationRun ? "completed" : "ready",
+			statusLabel: hasComputationRun ? "Saved" : "Ready",
+		},
+		{
 			id: "verify-clos",
 			title: "Verify CLOs & Map",
-			subtitle: "Confirm course outcomes & CLO–PLO connections",
+			subtitle: "Review auto-filled course outcomes & CLO–PLO connections",
 			status:
 				hasSection && (cloCount ?? 0) > 0 && (mapCount ?? 0) > 0
 					? "completed"
@@ -521,13 +528,6 @@ export function CourseAttainmentKiosk() {
 			statusLabel: hasSection
 				? `${cloCount ?? 0} CLOs · ${mapCount ?? 0} maps`
 				: "Select class",
-		},
-		{
-			id: "upload-record",
-			title: "Download & Upload Record",
-			subtitle: "Download F01 template, upload workbook & save",
-			status: hasComputationRun ? "completed" : "ready",
-			statusLabel: hasComputationRun ? "Saved" : "Ready",
 		},
 		{
 			id: "section-car",
@@ -540,8 +540,8 @@ export function CourseAttainmentKiosk() {
 					: "locked",
 			statusLabel: hasComputationRun ? "Unlocked" : "Needs Upload",
 			lockReason: !hasSection
-				? "Select a class section first, then upload and save your class record in Step 2."
-				: "Upload and save a class record workbook in Step 2 to unlock Section Attainment Summary and Course Assessment Report.",
+				? "Select a class section first, then upload and save your class record in Step 1."
+				: "Upload and save a class record workbook in Step 1 to unlock Section Attainment Summary and Course Assessment Report.",
 			unlockStepId: "upload-record",
 		},
 		{
@@ -559,7 +559,7 @@ export function CourseAttainmentKiosk() {
 					? `${uniqueAtRiskStudents} students · ${totalAtRiskFlags} flags`
 					: "All clear",
 			lockReason:
-				"Upload and save a class record in Step 2 first so at-risk student flags can be computed.",
+				"Upload and save a class record in Step 1 first so at-risk student flags can be computed.",
 			unlockStepId: "upload-record",
 		},
 	];
@@ -573,8 +573,9 @@ export function CourseAttainmentKiosk() {
 							Select a Class Section
 						</h3>
 						<p className="text-muted-foreground text-sm">
-							Choose one of your assigned classes below to begin verifying CLOs,
-							uploading scores, and filing your Course Assessment Report.
+							Choose one of your assigned classes below to upload your class
+							record, review the auto-filled CLOs, and file your Course
+							Assessment Report.
 						</p>
 					</div>
 					{canAddSection ? (
@@ -793,15 +794,15 @@ export function CourseAttainmentKiosk() {
 					<div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-200 bg-blue-50/70 px-5 py-4 text-blue-950 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-100">
 						<div className="flex items-start gap-3">
 							<span className="bg-primary text-primary-foreground mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
-								1
+								2
 							</span>
 							<div className="space-y-0.5">
 								<h3 className="text-base font-semibold">
 									Verify CLOs &amp; Map
 								</h3>
 								<p className="text-xs text-blue-900/80 dark:text-blue-200/80">
-									Confirm Course Learning Outcomes and CLO–PLO connections
-									before downloading or uploading your class record.
+									Review Course Learning Outcomes and CLO–PLO connections. A
+									class-record upload fills them in automatically.
 								</p>
 							</div>
 						</div>
@@ -868,14 +869,24 @@ export function CourseAttainmentKiosk() {
 							</StepPanel>
 						</Fragment>
 
-						<div className="flex justify-end border-t pt-4">
+						<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
 							<Button
 								type="button"
+								variant="outline"
 								onClick={() => setActiveStepId("upload-record")}
 							>
-								Continue to Download &amp; Upload Record
-								<ChevronRightIcon className="ml-1.5 size-4" />
+								<ChevronLeftIcon className="mr-1.5 size-4" />
+								Previous: Download &amp; Upload Record
 							</Button>
+							{hasComputationRun ? (
+								<Button
+									type="button"
+									onClick={() => setActiveStepId("section-car")}
+								>
+									Next: Attainment &amp; CAR
+									<ChevronRightIcon className="ml-1.5 size-4" />
+								</Button>
+							) : null}
 						</div>
 					</div>
 				</div>
@@ -889,7 +900,7 @@ export function CourseAttainmentKiosk() {
 					<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 px-5 py-4 text-blue-950 shadow-xs dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-100">
 						<div className="flex items-start gap-3">
 							<span className="bg-primary text-primary-foreground mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
-								2
+								1
 							</span>
 							<div className="space-y-0.5">
 								<h3 className="text-base font-semibold">
@@ -909,30 +920,18 @@ export function CourseAttainmentKiosk() {
 						) : null}
 					</div>
 
-					<ClassRecordUpload
-						initialStep={2}
-						onContinueToCar={() => {
-							void checkPrerequisites(true);
-							setActiveStepId("section-car");
-						}}
-					/>
+					<ClassRecordUpload initialStep={2} />
 
-					<div className="flex items-center justify-between pt-1">
-						<Button
-							type="button"
-							variant="outline"
-							onClick={() => setActiveStepId("verify-clos")}
-						>
-							<ChevronLeftIcon className="mr-1.5 size-4" />
-							Previous: Verify CLOs &amp; Map
-						</Button>
+					<div className="flex items-center justify-end pt-1">
 						{hasComputationRun ? (
 							<Button
 								type="button"
-								variant="outline"
-								onClick={() => setActiveStepId("section-car")}
+								onClick={() => {
+									void checkPrerequisites(true);
+									setActiveStepId("verify-clos");
+								}}
 							>
-								Next: Attainment &amp; CAR
+								Next: Verify CLOs &amp; Map
 								<ChevronRightIcon className="ml-1.5 size-4" />
 							</Button>
 						) : null}
@@ -1033,10 +1032,10 @@ export function CourseAttainmentKiosk() {
 								<Button
 									type="button"
 									variant="outline"
-									onClick={() => setActiveStepId("upload-record")}
+									onClick={() => setActiveStepId("verify-clos")}
 								>
 									<ChevronLeftIcon className="mr-1.5 size-4" />
-									Previous: Download &amp; Upload Record
+									Previous: Verify CLOs &amp; Map
 								</Button>
 								<Button
 									type="button"
