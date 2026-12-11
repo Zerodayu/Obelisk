@@ -13,6 +13,7 @@ import {
 	type ReportScope,
 	scopeToParams,
 } from "@/components/reports/report-scope-filter-bar";
+import { ScopedAiInsightCard } from "@/components/reports/scoped-ai-insight-card";
 import { ScopedRollupTables } from "@/components/reports/scoped-rollup-tables";
 import {
 	Frame,
@@ -33,7 +34,13 @@ import {
 	selectedTermIdAtom,
 } from "@/lib/store/atoms/academic";
 import { refreshPloAttainmentsAtom } from "@/lib/store/atoms/attainments";
+import {
+	scopedNarrativeCacheAtom,
+	scopedProgramNarrativeKey,
+	toPdfAdvisoryNarrative,
+} from "@/lib/store/atoms/scoped-narrative";
 import { userAtom } from "@/lib/store/atoms/user";
+import { listClassSections } from "@/server/actions/academic";
 import { listPlos } from "@/server/actions/plan";
 import {
 	generatePloSummary,
@@ -92,6 +99,7 @@ export function PloSummaryForm() {
 	const termId = useAtomValue(selectedTermIdAtom);
 	const programs = useAtomValue(programsAtom);
 	const user = useAtomValue(userAtom);
+	const scopedCache = useAtomValue(scopedNarrativeCacheAtom);
 	const [loading, setLoading] = useState(false);
 	const [dirty, setDirty] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -197,6 +205,44 @@ export function PloSummaryForm() {
 	}
 
 	const layout = layoutForCode("plo_attainment_summary");
+	const programCacheKey = scopedProgramNarrativeKey(
+		programId,
+		termId,
+		scope.subject,
+		scope.instructor,
+	);
+	const advisoryForPdf = toPdfAdvisoryNarrative(scopedCache[programCacheKey]);
+
+	const resolveProgramInsightRequest = async () => {
+		if (!programId.trim() || !termId.trim()) return null;
+		let courseId: string | undefined;
+		let instructorId: string | undefined;
+		if (scope.subject.trim() || scope.instructor.trim()) {
+			const secRes = await listClassSections(programId.trim(), termId.trim());
+			if (secRes.ok) {
+				if (scope.subject.trim()) {
+					const targetCode = scope.subject.trim().toLowerCase();
+					const matchCourse = secRes.data.find(
+						(s) => s.course.code.trim().toLowerCase() === targetCode,
+					);
+					if (matchCourse) courseId = matchCourse.course.id;
+				}
+				if (scope.instructor.trim()) {
+					const targetInst = scope.instructor.trim().toLowerCase();
+					const matchInst = secRes.data.find(
+						(s) => s.faculty?.name.trim().toLowerCase() === targetInst,
+					);
+					if (matchInst?.faculty) instructorId = matchInst.faculty.id;
+				}
+			}
+		}
+		return {
+			termId: termId.trim(),
+			programId: programId.trim(),
+			...(courseId ? { courseId } : {}),
+			...(instructorId ? { instructorId } : {}),
+		};
+	};
 
 	const saveManualFields = async () => {
 		setSaving(true);
@@ -264,6 +310,7 @@ export function PloSummaryForm() {
 						cloAttainmentRatePct: payload.summary.cloAttainmentRatePct ?? null,
 					}}
 					plos={mergedPlos}
+					advisoryNarrative={advisoryForPdf}
 					generatedAt={payload.generatedAt}
 				/>,
 			).toBlob();
@@ -327,6 +374,13 @@ export function PloSummaryForm() {
 				summary={analyticsSummary}
 				loading={loading}
 				rateLimited={scopedRateLimited}
+			/>
+
+			<ScopedAiInsightCard
+				cacheKey={programCacheKey}
+				scopeDescription={`Scoped to ${payload.program.code}${scope.subject.trim() ? ` · ${scope.subject.trim()}` : ""}${scope.instructor.trim() ? " · Instructor filter applied" : ""} aggregate outcomes (zero student PII).`}
+				disabled={!programId.trim() || !termId.trim()}
+				resolveRequest={resolveProgramInsightRequest}
 			/>
 
 			{layout ? (

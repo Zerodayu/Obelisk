@@ -32,6 +32,62 @@ export const CqiNarrativeReviewSchema = t.Object({
 
 export type CqiNarrativeReview = typeof CqiNarrativeReviewSchema.static;
 
+export const ScopedNarrativeRequestSchema = t.Object({
+	termId: t.String({
+		minLength: 1,
+		description: "AcademicTerm ID to generate the scoped narrative for.",
+	}),
+	programId: t.Optional(
+		t.String({
+			description:
+				"Program ID (required for program_chair, dean, and aqau; optional for vpaa/system_admin).",
+		}),
+	),
+	courseId: t.Optional(
+		t.String({
+			description: "Optional course ID filter within the authorized scope.",
+		}),
+	),
+	classSectionId: t.Optional(
+		t.String({
+			description:
+				"ClassSection ID (required for faculty; optional drilldown for program_chair/dean/aqau/vpaa).",
+		}),
+	),
+	instructorId: t.Optional(
+		t.String({
+			description:
+				"Optional instructor user ID filter (faculty is locked to self).",
+		}),
+	),
+});
+
+export type ScopedNarrativeRequest = typeof ScopedNarrativeRequestSchema.static;
+
+export type ScopedNarrativeDto = {
+	status: "ok" | "error" | "narrative_unavailable";
+	scopeLevel: "section" | "program" | "institution";
+	scopeLabel: string;
+	narrative: {
+		generatedAt: string;
+		humanReviewRequired: true;
+		summary: string | null;
+		recommendations: import("@lib/ingest/ingest-client").CqiNarrativeRecommendation[];
+		pattern: { description: string; evidenceFactIds: string[] } | null;
+		factors: {
+			hypothesis: string;
+			rootCauseCategory: string;
+			evidenceFactIds: string[];
+			status: "pending_program_chair_confirmation";
+		}[];
+		dataLimitations: string[];
+		missingSections: string[];
+		provenance: Record<string, unknown> | null;
+	} | null;
+	error: string | null;
+	reason: string | null;
+};
+
 /** Report-scope rows the frontend renders; kept loose so the page can evolve. */
 export type CqiInstitutionalReport = {
 	termId: string;

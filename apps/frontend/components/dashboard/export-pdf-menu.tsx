@@ -1,7 +1,12 @@
 "use client";
 
-import { useAtomValue } from "jotai";
-import { DownloadIcon, FileChartColumnIcon, FileTextIcon } from "lucide-react";
+import { useAtom, useAtomValue } from "jotai";
+import {
+	DownloadIcon,
+	FileChartColumnIcon,
+	FileTextIcon,
+	SparklesIcon,
+} from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -11,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
+	DropdownMenuCheckboxItem,
 	DropdownMenuContent,
 	DropdownMenuGroup,
 	DropdownMenuItem,
@@ -34,9 +40,18 @@ import {
 	allSubmissionsDataAtom,
 	mySubmissionsDataAtom,
 } from "@/lib/store/atoms/forms";
+import {
+	scopedNarrativeCacheAtom,
+	scopedProgramNarrativeKey,
+	scopedSectionNarrativeKey,
+	toPdfAdvisoryNarrative,
+} from "@/lib/store/atoms/scoped-narrative";
 import { userAtom } from "@/lib/store/atoms/user";
 import { listPlos } from "@/server/actions/plan";
-import { getCqiInstitutionalReport } from "@/server/actions/reports";
+import {
+	generateScopedNarrative,
+	getCqiInstitutionalReport,
+} from "@/server/actions/reports";
 import {
 	generateCloSummary,
 	generatePloSummary,
@@ -56,12 +71,25 @@ export function ExportPdfMenu() {
 	const mySubmissions = useAtomValue(mySubmissionsDataAtom);
 	const allSubmissions = useAtomValue(allSubmissionsDataAtom);
 	const [busyId, setBusyId] = useState<string | null>(null);
+	const [scopedCache, setScopedCache] = useAtom(scopedNarrativeCacheAtom);
 
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
 	const selectedSection = useAtomValue(selectedClassSectionAtom);
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
 	const isVpaa = user?.role === "vpaa";
+	const isFaculty = user?.role === "faculty";
+	const effectiveTermId = termId.trim() || selectedSection?.term.id || "";
+	const activeAiKey =
+		isFaculty || (classSectionId.trim() && !programId.trim())
+			? classSectionId.trim()
+				? scopedSectionNarrativeKey(classSectionId)
+				: ""
+			: programId.trim() && effectiveTermId
+				? scopedProgramNarrativeKey(programId, effectiveTermId)
+				: "";
+	const activeAiEntry = activeAiKey ? scopedCache[activeAiKey] : undefined;
+	const canGenerateScopedAi = Boolean(activeAiKey) && Boolean(effectiveTermId);
 	const canViewInstitutionalReport = canAccess(
 		user?.role,
 		"viewCqiInstitutionalReport",
@@ -203,6 +231,9 @@ export function ExportPdfMenu() {
 							level: r.level,
 							status: r.status,
 						}))}
+						advisoryNarrative={toPdfAdvisoryNarrative(
+							scopedCache[scopedSectionNarrativeKey(classSectionId)],
+						)}
 						generatedAt={payload.generatedAt as string}
 					/>,
 				).toBlob();
@@ -268,11 +299,65 @@ export function ExportPdfMenu() {
 							}
 						}
 						plos={mergedPlos}
+						advisoryNarrative={toPdfAdvisoryNarrative(
+							scopedCache[scopedProgramNarrativeKey(programId, termId)],
+						)}
 						generatedAt={payload.generatedAt as string}
 					/>,
 				).toBlob();
 			},
 		);
+	}
+
+	async function handleGenerateScopedAi() {
+		if (!activeAiKey || !effectiveTermId || busyId) return;
+		setBusyId("scoped-ai-insight");
+		try {
+			const res = await generateScopedNarrative(
+				isFaculty || (classSectionId.trim() && !programId.trim())
+					? { termId: effectiveTermId, classSectionId: classSectionId.trim() }
+					: { termId: effectiveTermId, programId: programId.trim() },
+			);
+			if (!res.ok) {
+				toastError({
+					title: "AI insight failed",
+					description: res.error,
+					scope: "pdf-scoped-ai",
+				});
+				return;
+			}
+			setScopedCache((prev) => ({
+				...prev,
+				[activeAiKey]: {
+					result: res.data,
+					includeInPdf: res.data.status === "ok",
+				},
+			}));
+			if (res.data.status === "ok") {
+				toast.success({
+					title: "AI insight ready",
+					description: "Included in next Mini-Report PDF export.",
+				});
+			} else {
+				toast.warning({
+					title: "AI insight unavailable",
+					description: res.data.error ?? res.data.reason ?? res.data.status,
+				});
+			}
+		} finally {
+			setBusyId(null);
+		}
+	}
+
+	function handleToggleIncludeAi(checked: boolean) {
+		if (!activeAiKey || !activeAiEntry) return;
+		setScopedCache((prev) => ({
+			...prev,
+			[activeAiKey]: {
+				...activeAiEntry,
+				includeInPdf: checked,
+			},
+		}));
 	}
 
 	return (
@@ -305,6 +390,38 @@ export function ExportPdfMenu() {
 				) : null}
 				<DropdownMenuGroup>
 					<DropdownMenuLabel>Mini-Reports</DropdownMenuLabel>
+					<DropdownMenuItem
+						closeOnClick={false}
+						disabled={busyId !== null || !canGenerateScopedAi}
+						onClick={() => void handleGenerateScopedAi()}
+					>
+						<SparklesIcon />
+						<span className="min-w-0 flex-1">
+							<span className="block truncate">
+								{busyId === "scoped-ai-insight"
+									? "Generating AI Insight…"
+									: "Generate AI Pedagogy / CQI Insight"}
+							</span>
+							<span className="text-muted-foreground block truncate text-xs">
+								{activeAiEntry?.result.status === "ok"
+									? "Ready for PDF inclusion"
+									: isFaculty
+										? "Active class section scope"
+										: "Active program / section scope"}
+							</span>
+						</span>
+					</DropdownMenuItem>
+					<DropdownMenuCheckboxItem
+						closeOnClick={false}
+						checked={Boolean(
+							activeAiEntry?.result.status === "ok" &&
+							activeAiEntry.includeInPdf,
+						)}
+						disabled={!activeAiEntry || activeAiEntry.result.status !== "ok"}
+						onCheckedChange={(next) => handleToggleIncludeAi(Boolean(next))}
+					>
+						Include AI insight in PDF
+					</DropdownMenuCheckboxItem>
 					<DropdownMenuItem
 						disabled={busyId !== null || !classSectionId}
 						onClick={() => void exportCourseMiniReport()}

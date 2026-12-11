@@ -51,6 +51,11 @@ import {
 	sectionAtUploadAtom,
 	type UploadHistoryRecord,
 } from "@/lib/store/atoms/ingest";
+import {
+	scopedNarrativeCacheAtom,
+	scopedSectionNarrativeKey,
+	toPdfAdvisoryNarrative,
+} from "@/lib/store/atoms/scoped-narrative";
 import { userAtom } from "@/lib/store/atoms/user";
 import { listClassSections, listClos } from "@/server/actions/academic";
 import { type AtRiskFlagRow, listAtRiskFlags } from "@/server/actions/at-risk";
@@ -212,6 +217,7 @@ export function CourseAttainmentKiosk() {
 	const ingestStatus = useAtomValue(ingestStatusAtom);
 	const sectionAtUpload = useAtomValue(sectionAtUploadAtom);
 	const user = useAtomValue(userAtom);
+	const scopedCache = useAtomValue(scopedNarrativeCacheAtom);
 	const setSectionContext = useSetAtom(setClassSectionContextAtom);
 	const resetIngest = useSetAtom(resetIngestAtom);
 
@@ -539,6 +545,9 @@ export function CourseAttainmentKiosk() {
 						level: row.level,
 						status: row.status,
 					}))}
+					advisoryNarrative={toPdfAdvisoryNarrative(
+						scopedCache[scopedSectionNarrativeKey(sectionId)],
+					)}
 					generatedAt={payload.generatedAt}
 				/>,
 			).toBlob();
@@ -561,7 +570,7 @@ export function CourseAttainmentKiosk() {
 		} finally {
 			setExportingPdf(false);
 		}
-	}, [classSectionId, exportingPdf, selectedSection, user?.name]);
+	}, [classSectionId, exportingPdf, scopedCache, selectedSection, user?.name]);
 
 	const uniqueAtRiskStudents = new Set(atRiskFlags.map((f) => f.studentId))
 		.size;

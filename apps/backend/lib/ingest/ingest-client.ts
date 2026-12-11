@@ -237,6 +237,9 @@ export interface InstitutionalSummaryResponse {
 export interface CqiNarrativeOutcome {
 	outcome_type: "CLO" | "PLO";
 	outcome_code: string;
+	program_code?: string;
+	course_code?: string;
+	instructor_name?: string;
 	target_pct?: number;
 	direct_pct?: number;
 	indirect_pct?: number;
@@ -248,6 +251,9 @@ export interface CqiNarrativeOutcome {
 
 export interface CqiNarrativeEntry {
 	outcome_code: string;
+	program_code?: string;
+	course_code?: string;
+	instructor_name?: string;
 	status?: "MET" | "NOT MET";
 	loop_status?: "CLOSED" | "OPEN_REASSESS" | "OPEN_NOT_IMPLEMENTED";
 	is_escalated?: boolean;

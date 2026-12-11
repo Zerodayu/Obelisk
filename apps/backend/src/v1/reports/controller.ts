@@ -6,12 +6,14 @@ import {
 	assertCanViewCqiInstitutionalReport,
 	assertCanViewPlatformStats,
 } from "@lib/role-access";
+import { UnitScopeError } from "@lib/unit-scope";
 import { authPlugin } from "@v1/auth/controller";
 import { Elysia, t } from "elysia";
 
 import {
 	CqiInstitutionalQuerySchema,
 	CqiNarrativeReviewSchema,
+	ScopedNarrativeRequestSchema,
 } from "./cqi-institutional.model";
 import {
 	CqiNarrativeNotFoundError,
@@ -19,6 +21,11 @@ import {
 	CqiTermNotFoundError,
 	cqiInstitutionalReportService,
 } from "./cqi-institutional.service";
+import {
+	ForbiddenPiiPayloadError,
+	ScopedNarrativeNotFoundError,
+	scopedNarrativeService,
+} from "./scoped-narrative";
 import { exportStatsService } from "./service";
 
 const SECURITY = {
@@ -37,12 +44,19 @@ export const reportsPlugin = new Elysia({
 })
 	.use(authPlugin)
 	.onError(({ error, status }) => {
-		if (error instanceof RoleAccessForbiddenError) {
+		if (
+			error instanceof RoleAccessForbiddenError ||
+			error instanceof UnitScopeError
+		) {
 			return status(403, { error: error.message });
+		}
+		if (error instanceof ForbiddenPiiPayloadError) {
+			return status(400, { error: error.message });
 		}
 		if (
 			error instanceof CqiTermNotFoundError ||
-			error instanceof CqiNarrativeNotFoundError
+			error instanceof CqiNarrativeNotFoundError ||
+			error instanceof ScopedNarrativeNotFoundError
 		) {
 			return status(404, { error: error.message });
 		}
@@ -155,6 +169,35 @@ export const reportsPlugin = new Elysia({
 					400: { description: "termId missing" },
 					401: { description: "Unauthorized" },
 					403: { description: "Caller may not view institutional reports" },
+				},
+			},
+		},
+	)
+	.post(
+		"/scoped-narrative",
+		async ({ body, user, set }) => {
+			if (!user) {
+				set.status = 401;
+				return { error: "Unauthorized" };
+			}
+			return scopedNarrativeService.generate(user, body);
+		},
+		{
+			auth: true,
+			body: ScopedNarrativeRequestSchema,
+			detail: {
+				summary:
+					"Generate scoped, PII-safe advisory AI narrative for course/program mini-reports",
+				description:
+					"Computes strictly scoped aggregate outcome facts (zero student PII) and requests advisory AI pedagogy/CQI insight from python-server. Faculty are locked to their own classSectionId; Program Chairs/Deans/AQAU require a programId in scope; unscoped institution-wide calls remain strictly VPAA/System Admin only.",
+				...SECURITY,
+				responses: {
+					200: { description: "Advisory narrative status + insight payload" },
+					401: { description: "Unauthorized" },
+					403: { description: "Forbidden outside role/unit scope" },
+					404: { description: "Term, program, course, or section not found" },
+					409: { description: "No persisted attainment for the requested scope" },
+					502: { description: "python-server rejected the call" },
 				},
 			},
 		},

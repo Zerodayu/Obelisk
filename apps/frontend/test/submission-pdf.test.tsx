@@ -136,4 +136,117 @@ describe("CourseAttainmentMiniReport", () => {
 		).toBlob();
 		expect(blob.size).toBeGreaterThan(0);
 	});
+
+	it("renders optional Advisory AI Pedagogy & CQI Summary block cleanly on both mini-reports", async () => {
+		const { toPdfAdvisoryNarrative } =
+			await import("../lib/store/atoms/scoped-narrative");
+		const narrative = toPdfAdvisoryNarrative({
+			includeInPdf: true,
+			result: {
+				status: "ok",
+				scopeLevel: "section",
+				scopeLabel: "BSIT · IT 101 · Section 1A",
+				error: null,
+				reason: null,
+				narrative: {
+					generatedAt: "2026-12-11T03:00:00.000Z",
+					humanReviewRequired: true,
+					summary:
+						"CLO1 lab outcomes meet threshold with room to reinforce theory.",
+					recommendations: [
+						{
+							problem: "Lower written quiz scores in Week 4",
+							evidence_fact_ids: ["fact_1"],
+							existing_intervention_assessment: null,
+							proposed_additions: "Conduct 15-minute formative concept checks.",
+							responsible_role: "Faculty",
+							timeline: "Next semester",
+							success_indicator: "Quiz mean >= 75%",
+							target: 75,
+							verification_method: "Formative quiz rubric",
+						},
+					],
+					pattern: null,
+					factors: [
+						{
+							hypothesis: "Rapid pacing during early unit.",
+							rootCauseCategory: "Instructional Delivery",
+							evidenceFactIds: ["fact_1"],
+							status: "pending_program_chair_confirmation",
+						},
+					],
+					dataLimitations: [],
+					missingSections: [],
+					provenance: null,
+				},
+			},
+		});
+		expect(narrative).not.toBeNull();
+		expect(
+			toPdfAdvisoryNarrative({
+				includeInPdf: false,
+				result: {
+					status: "ok",
+					scopeLevel: "section",
+					scopeLabel: "BSIT",
+					error: null,
+					reason: null,
+					narrative: null,
+				},
+			}),
+		).toBeNull();
+
+		const courseBlob = await pdf(
+			<CourseAttainmentMiniReport
+				course={{ code: "IT 101", title: "Introduction to Computing" }}
+				sectionCode="1A"
+				program={{ code: "BSIT", name: "BS Information Technology" }}
+				term={{ schoolYear: "2026-2027", semester: "1st Semester" }}
+				facultyName="Prof. Alan Turing"
+				summary={{
+					averagePct: 78.4,
+					level: "Proficient",
+					belowCount: 0,
+					totalCount: 5,
+					cloAttainmentRatePct: 80,
+				}}
+				rows={[
+					{
+						cloCode: "CLO1",
+						cloDescription: "Apply fundamentals",
+						mappedPlos: ["PLO1"],
+						weightedAvgPct: 78.4,
+						cloAttainmentRatePct: 80,
+						level: "Proficient",
+						status: "MET",
+					},
+				]}
+				advisoryNarrative={narrative}
+			/>,
+		).toBlob();
+		expect(courseBlob.size).toBeGreaterThan(0);
+
+		const programBlob = await pdf(
+			<ProgramAttainmentMiniReport
+				program={{ code: "BSIT", name: "BS Information Technology" }}
+				term={{ schoolYear: "2026-2027", semester: "1st Semester" }}
+				feed={{ sections: 2, fed: 2 }}
+				summary={{ averagePct: 76.2, belowCount: 1, cloAttainmentRatePct: 78 }}
+				plos={[
+					{
+						ploCode: "PLO1",
+						ploDescription: "Apply computing knowledge.",
+						targetAttainmentPct: 70,
+						attainedPct: 76.2,
+						achieved: true,
+						completenessPct: 100,
+						rule3Met: true,
+						studentsBelowTargetCount: 0,
+					},
+				]}
+				advisoryNarrative={narrative}
+			/>,
+		).toBlob();
+		expect(programBlob.size).toBeGreaterThan(0);
+	});
 });

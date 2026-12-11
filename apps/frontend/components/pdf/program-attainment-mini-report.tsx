@@ -1,6 +1,10 @@
 /** Program Chair Program Attainment Mini-Report — compact 1–2 page PDF. */
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
+import {
+	AdvisoryNarrativePdfSection,
+	type MiniReportAdvisoryNarrative,
+} from "@/components/pdf/advisory-narrative-section";
 import { humanizeStatus } from "@/lib/constants/obe";
 
 const styles = StyleSheet.create({
@@ -82,6 +86,7 @@ export interface ProgramAttainmentMiniReportProps {
 		cqiTriggered: boolean;
 	}[];
 	openCqiCount?: number;
+	advisoryNarrative?: MiniReportAdvisoryNarrative | null;
 	generatedAt?: string;
 }
 
@@ -232,6 +237,8 @@ export function ProgramAttainmentMiniReport(
 					<Text style={styles.sectionTitle}>Open CQI Loop Status</Text>
 					<Text style={styles.note}>{p.openCqiCount ?? 0} open item(s)</Text>
 				</View>
+
+				<AdvisoryNarrativePdfSection narrative={p.advisoryNarrative} />
 
 				<View style={styles.footer} wrap={false}>
 					<View style={styles.sigRow}>

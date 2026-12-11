@@ -7,6 +7,7 @@ import { ContextRequired } from "@/components/forms/context-required";
 import { FormLayoutEditor } from "@/components/forms/form-layout-editor";
 import { GeneratingState } from "@/components/forms/generating";
 import { SubmissionStatusCard } from "@/components/forms/submission-status-card";
+import { ScopedAiInsightCard } from "@/components/reports/scoped-ai-insight-card";
 import {
 	Frame,
 	FrameDescription,
@@ -22,8 +23,14 @@ import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import {
 	selectedClassSectionAtom,
 	selectedClassSectionIdAtom,
+	selectedTermIdAtom,
 } from "@/lib/store/atoms/academic";
 import { refreshCloAttainmentsAtom } from "@/lib/store/atoms/attainments";
+import {
+	scopedNarrativeCacheAtom,
+	scopedSectionNarrativeKey,
+	toPdfAdvisoryNarrative,
+} from "@/lib/store/atoms/scoped-narrative";
 import { userAtom } from "@/lib/store/atoms/user";
 import { generateCloSummary } from "@/server/actions/rollup";
 
@@ -68,8 +75,10 @@ export function CloSummaryForm() {
 	const [payload, setPayload] = useState<CloSummaryPayload | null>(null);
 	// NOTE: target section comes from the dashboard picker, not local state.
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
+	const termId = useAtomValue(selectedTermIdAtom);
 	const selectedSection = useAtomValue(selectedClassSectionAtom);
 	const user = useAtomValue(userAtom);
+	const scopedCache = useAtomValue(scopedNarrativeCacheAtom);
 	const [loading, setLoading] = useState(false);
 	const [dirty, setDirty] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -100,6 +109,10 @@ export function CloSummaryForm() {
 	}, [classSectionId, refreshClo]);
 
 	const auto = useAutoGenerate([classSectionId], handleGenerate);
+
+	const sectionCacheKey = scopedSectionNarrativeKey(classSectionId);
+	const advisoryForPdf = toPdfAdvisoryNarrative(scopedCache[sectionCacheKey]);
+	const resolvedTermId = termId.trim() || selectedSection?.term.id || "";
 
 	const exportMiniReport = useCallback(async () => {
 		if (!payload) return;
@@ -152,6 +165,7 @@ export function CloSummaryForm() {
 						level: row.level,
 						status: row.status,
 					}))}
+					advisoryNarrative={advisoryForPdf}
 					generatedAt={payload.generatedAt}
 				/>,
 			).toBlob();
@@ -172,7 +186,7 @@ export function CloSummaryForm() {
 				scope: "clo-mini-report",
 			});
 		}
-	}, [payload, selectedSection, user]);
+	}, [advisoryForPdf, payload, selectedSection, user]);
 
 	if (!payload) {
 		return (
@@ -253,6 +267,15 @@ export function CloSummaryForm() {
 					</p>
 				</div>
 			</div>
+			<ScopedAiInsightCard
+				cacheKey={sectionCacheKey}
+				scopeDescription={`Scoped strictly to ${payload.course.code} — Section ${payload.sectionCode} aggregate outcomes (zero student PII).`}
+				disabled={!resolvedTermId || !classSectionId.trim()}
+				resolveRequest={async () => ({
+					termId: resolvedTermId,
+					classSectionId: classSectionId.trim(),
+				})}
+			/>
 			{layout ? (
 				<FormLayoutEditor
 					data={payload}

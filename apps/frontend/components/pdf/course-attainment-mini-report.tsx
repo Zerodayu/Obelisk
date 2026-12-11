@@ -1,6 +1,10 @@
 /** Faculty Course Attainment Mini-Report — compact 1–2 page PDF. */
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
+import {
+	AdvisoryNarrativePdfSection,
+	type MiniReportAdvisoryNarrative,
+} from "@/components/pdf/advisory-narrative-section";
 import { humanizeStatus } from "@/lib/constants/obe";
 
 const styles = StyleSheet.create({
@@ -85,6 +89,7 @@ export interface CourseAttainmentMiniReportProps {
 	rows: CourseMiniCloRow[];
 	cqiEntries?: { cloCode: string; status: string; note?: string }[];
 	facultyReflection?: string;
+	advisoryNarrative?: MiniReportAdvisoryNarrative | null;
 	generatedAt?: string;
 }
 
@@ -215,6 +220,8 @@ export function CourseAttainmentMiniReport(p: CourseAttainmentMiniReportProps) {
 					<Text style={styles.sectionTitle}>Faculty Reflection</Text>
 					<Text style={styles.note}>{p.facultyReflection || "—"}</Text>
 				</View>
+
+				<AdvisoryNarrativePdfSection narrative={p.advisoryNarrative} />
 
 				<View style={styles.footer} wrap={false}>
 					<View style={styles.sigRow}>

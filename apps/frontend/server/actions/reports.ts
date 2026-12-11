@@ -272,3 +272,53 @@ export async function reviewCqiNarrative(
 		};
 	}
 }
+
+export type ScopedNarrativeAdvisory = {
+	generatedAt: string;
+	humanReviewRequired: true;
+	summary: string | null;
+	recommendations: CqiReportNarrative["recommendations"];
+	pattern: { description: string; evidenceFactIds: string[] } | null;
+	factors: {
+		hypothesis: string;
+		rootCauseCategory: string;
+		evidenceFactIds: string[];
+		status: "pending_program_chair_confirmation";
+	}[];
+	dataLimitations: string[];
+	missingSections: string[];
+	provenance: Record<string, unknown> | null;
+};
+
+export type ScopedNarrativeResponse = {
+	status: "ok" | "error" | "narrative_unavailable";
+	scopeLevel: "section" | "program" | "institution";
+	scopeLabel: string;
+	narrative: ScopedNarrativeAdvisory | null;
+	error: string | null;
+	reason: string | null;
+};
+
+export async function generateScopedNarrative(input: {
+	termId: string;
+	programId?: string;
+	courseId?: string;
+	classSectionId?: string;
+	instructorId?: string;
+}): Promise<ActionResult<ScopedNarrativeResponse>> {
+	try {
+		const data = await actionApi.post<ScopedNarrativeResponse>(
+			"/reports/scoped-narrative",
+			input,
+		);
+		return { ok: true, data };
+	} catch (err) {
+		return {
+			ok: false,
+			error: errorMessage(
+				err,
+				"Failed to generate scoped AI pedagogy/CQI insight.",
+			),
+		};
+	}
+}
