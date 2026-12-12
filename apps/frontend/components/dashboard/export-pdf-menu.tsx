@@ -1,29 +1,19 @@
 "use client";
 
 import { useAtom, useAtomValue } from "jotai";
-import {
-	DownloadIcon,
-	FileChartColumnIcon,
-	FileTextIcon,
-	SparklesIcon,
-} from "lucide-react";
+import { FileChartColumnIcon, FileTextIcon, SparklesIcon } from "lucide-react";
 import { useState } from "react";
 
 import {
 	CQI_FORM_CODES,
 	buildCqiFormPdf,
 } from "@/components/submissions/cqi-export-button";
-import { Button } from "@/components/ui/button";
 import {
-	DropdownMenu,
 	DropdownMenuCheckboxItem,
-	DropdownMenuContent,
 	DropdownMenuGroup,
 	DropdownMenuItem,
 	DropdownMenuLabel,
-	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Spinner } from "@/components/ui/spinner";
 import { toast, toastError } from "@/components/ui/toast";
 import { api, ApiError } from "@/lib/api-client";
 import { mergeUnassessedPlos } from "@/lib/forms/merge-unassessed-plos";
@@ -65,7 +55,7 @@ import {
 } from "./export-pdf-rows";
 
 /**
- * The app action bar's single PDF export entry point.
+ * PDF export menu groups, rendered inside the action bar's Actions dropdown submenu.
  *
  * Preparers get one item per submission from `scope=mine`. The VPAA never
  * prepares submissions, so its menu lists the institution-wide CQI records
@@ -73,7 +63,7 @@ import {
  * report. The full record is refetched on selection because the list read omits
  * `formMeta` and `approvalSteps`.
  */
-export function ExportPdfMenu() {
+export function ExportPdfMenuItems() {
 	const user = useAtomValue(userAtom);
 	const mySubmissions = useAtomValue(mySubmissionsDataAtom);
 	const allSubmissions = useAtomValue(allSubmissionsDataAtom);
@@ -382,122 +372,110 @@ export function ExportPdfMenu() {
 	}
 
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger
-				render={
-					<Button disabled={busyId !== null} size="lg" variant="outline" />
-				}
-			>
-				{busyId ? <Spinner /> : <DownloadIcon />}
-				Export PDF
-			</DropdownMenuTrigger>
-			{/* NOTE: side="top" — the trigger lives in the bottom action bar, so the menu must open upward. */}
-			<DropdownMenuContent align="center" side="top" className="w-72">
-				{canViewInstitutionalReport ? (
-					<DropdownMenuGroup>
-						<DropdownMenuLabel>Reports</DropdownMenuLabel>
-						<DropdownMenuItem
-							disabled={busyId !== null}
-							onClick={() => void exportInstitutionalReport()}
-						>
-							<FileChartColumnIcon />
-							<span className="min-w-0 flex-1">
-								<span className="block truncate">CQI Institutional Report</span>
-								<span className="text-muted-foreground block truncate text-xs">
-									Latest term · all programs
-								</span>
-							</span>
-						</DropdownMenuItem>
-					</DropdownMenuGroup>
-				) : null}
+		<>
+			{canViewInstitutionalReport ? (
 				<DropdownMenuGroup>
-					<DropdownMenuLabel>Mini-Reports</DropdownMenuLabel>
+					<DropdownMenuLabel>Reports</DropdownMenuLabel>
 					<DropdownMenuItem
-						closeOnClick={false}
-						disabled={busyId !== null || !canGenerateScopedAi}
-						onClick={() => void handleGenerateScopedAi()}
+						disabled={busyId !== null}
+						onClick={() => void exportInstitutionalReport()}
 					>
-						<SparklesIcon />
+						<FileChartColumnIcon />
 						<span className="min-w-0 flex-1">
-							<span className="block truncate">
-								{busyId === "scoped-ai-insight"
-									? "Generating AI Insight…"
-									: "Generate AI Pedagogy / CQI Insight"}
-							</span>
+							<span className="block truncate">CQI Institutional Report</span>
 							<span className="text-muted-foreground block truncate text-xs">
-								{activeAiEntry?.result.status === "ok"
-									? "Ready for PDF inclusion"
-									: isFaculty
-										? "Active class section scope"
-										: "Active program / section scope"}
+								Latest term · all programs
 							</span>
 						</span>
 					</DropdownMenuItem>
-					<DropdownMenuCheckboxItem
-						closeOnClick={false}
-						checked={Boolean(
-							activeAiEntry?.result.status === "ok" &&
-							activeAiEntry.includeInPdf,
-						)}
-						disabled={!activeAiEntry || activeAiEntry.result.status !== "ok"}
-						onCheckedChange={(next) => handleToggleIncludeAi(Boolean(next))}
-					>
-						Include AI insight in PDF
-					</DropdownMenuCheckboxItem>
-					<DropdownMenuItem
-						disabled={busyId !== null || !classSectionId}
-						onClick={() => void exportCourseMiniReport()}
-					>
-						<FileChartColumnIcon />
-						Course Attainment Mini-Report (PDF)
-					</DropdownMenuItem>
-					<DropdownMenuItem
-						disabled={busyId !== null || !programId || !termId}
-						onClick={() => void exportProgramMiniReport()}
-					>
-						<FileChartColumnIcon />
-						Program Attainment Mini-Report (PDF)
-					</DropdownMenuItem>
 				</DropdownMenuGroup>
-				<DropdownMenuGroup>
-					<DropdownMenuLabel>
-						{isVpaa ? "CQI form records" : "Export form data"}
-					</DropdownMenuLabel>
-					{rows.length === 0 ? (
-						<DropdownMenuItem disabled>
-							{!contextPicked
-								? "Select academic context first"
-								: isVpaa
-									? "No CQI records for this context"
-									: "No exports for this context"}
-						</DropdownMenuItem>
-					) : (
-						rows.map((row) => (
-							<DropdownMenuItem
-								disabled={busyId !== null}
-								key={row.id}
-								onClick={() => void exportSubmission(row)}
-							>
-								<FileTextIcon />
-								<span className="min-w-0 flex-1">
-									<span className="block truncate">
-										{row.formType?.name ?? row.formTypeId}
-									</span>
-									<span className="text-muted-foreground block truncate text-xs">
-										{[
-											FORM_STATUS_LABELS[row.status],
-											exportRowScope(row),
-											new Date(row.updatedAt).toLocaleString(),
-										]
-											.filter(Boolean)
-											.join(" · ")}
-									</span>
-								</span>
-							</DropdownMenuItem>
-						))
+			) : null}
+			<DropdownMenuGroup>
+				<DropdownMenuLabel>Mini-Reports</DropdownMenuLabel>
+				<DropdownMenuItem
+					closeOnClick={false}
+					disabled={busyId !== null || !canGenerateScopedAi}
+					onClick={() => void handleGenerateScopedAi()}
+				>
+					<SparklesIcon />
+					<span className="min-w-0 flex-1">
+						<span className="block truncate">
+							{busyId === "scoped-ai-insight"
+								? "Generating AI Insight…"
+								: "Generate AI Pedagogy / CQI Insight"}
+						</span>
+						<span className="text-muted-foreground block truncate text-xs">
+							{activeAiEntry?.result.status === "ok"
+								? "Ready for PDF inclusion"
+								: isFaculty
+									? "Active class section scope"
+									: "Active program / section scope"}
+						</span>
+					</span>
+				</DropdownMenuItem>
+				<DropdownMenuCheckboxItem
+					closeOnClick={false}
+					checked={Boolean(
+						activeAiEntry?.result.status === "ok" && activeAiEntry.includeInPdf,
 					)}
-				</DropdownMenuGroup>
-			</DropdownMenuContent>
-		</DropdownMenu>
+					disabled={!activeAiEntry || activeAiEntry.result.status !== "ok"}
+					onCheckedChange={(next) => handleToggleIncludeAi(Boolean(next))}
+				>
+					Include AI insight in PDF
+				</DropdownMenuCheckboxItem>
+				<DropdownMenuItem
+					disabled={busyId !== null || !classSectionId}
+					onClick={() => void exportCourseMiniReport()}
+				>
+					<FileChartColumnIcon />
+					Course Attainment Mini-Report (PDF)
+				</DropdownMenuItem>
+				<DropdownMenuItem
+					disabled={busyId !== null || !programId || !termId}
+					onClick={() => void exportProgramMiniReport()}
+				>
+					<FileChartColumnIcon />
+					Program Attainment Mini-Report (PDF)
+				</DropdownMenuItem>
+			</DropdownMenuGroup>
+			<DropdownMenuGroup>
+				<DropdownMenuLabel>
+					{isVpaa ? "CQI form records" : "Export form data"}
+				</DropdownMenuLabel>
+				{rows.length === 0 ? (
+					<DropdownMenuItem disabled>
+						{!contextPicked
+							? "Select academic context first"
+							: isVpaa
+								? "No CQI records for this context"
+								: "No exports for this context"}
+					</DropdownMenuItem>
+				) : (
+					rows.map((row) => (
+						<DropdownMenuItem
+							disabled={busyId !== null}
+							key={row.id}
+							onClick={() => void exportSubmission(row)}
+						>
+							<FileTextIcon />
+							<span className="min-w-0 flex-1">
+								<span className="block truncate">
+									{row.formType?.name ?? row.formTypeId}
+								</span>
+								<span className="text-muted-foreground block truncate text-xs">
+									{[
+										FORM_STATUS_LABELS[row.status],
+										exportRowScope(row),
+										new Date(row.updatedAt).toLocaleString(),
+									]
+										.filter(Boolean)
+										.join(" · ")}
+								</span>
+							</span>
+						</DropdownMenuItem>
+					))
+				)}
+			</DropdownMenuGroup>
+		</>
 	);
 }

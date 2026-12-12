@@ -1,11 +1,18 @@
 "use client";
 
 import { useAtomValue, useSetAtom } from "jotai";
-import { ArrowLeftIcon, PanelBottomOpen, PlusIcon } from "lucide-react";
+import {
+	ChevronUpIcon,
+	DownloadIcon,
+	EllipsisVertical,
+	Menu,
+	PanelBottomOpen,
+	PlusIcon,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { AddClassSectionDialog } from "@/components/dashboard/add-class-section-dialog";
-import { ExportPdfMenu } from "@/components/dashboard/export-pdf-menu";
+import { ExportPdfMenuItems } from "@/components/dashboard/export-pdf-menu";
 import {
 	loadSectionCardsData,
 	SectionCardsGrid,
@@ -24,6 +31,16 @@ import {
 	DrawerTitle,
 	DrawerTrigger,
 } from "@/components/ui/drawer";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
 	HoverCard,
 	HoverCardContent,
@@ -319,12 +336,35 @@ export function AppActionBar() {
 						</DrawerContent>
 					</Drawer>
 				) : null}
-				<ExportPdfMenu />
-				{canAddSection ? (
-					<Button variant="outline" onClick={() => setAddSectionOpen(true)}>
-						<PlusIcon /> Add class section
-					</Button>
-				) : null}
+				{/* NOTE: side="top" — the trigger lives in the bottom bar, so the menu opens upward. */}
+				<DropdownMenu>
+					<DropdownMenuTrigger
+						render={<Button type="button" variant="outline" />}
+					>
+						More
+						<Menu />
+					</DropdownMenuTrigger>
+					<DropdownMenuContent side="top" align="center" className="w-56">
+						<DropdownMenuSub>
+							<DropdownMenuSubTrigger>
+								<DownloadIcon />
+								Export PDF
+							</DropdownMenuSubTrigger>
+							<DropdownMenuSubContent className="w-72">
+								<ExportPdfMenuItems />
+							</DropdownMenuSubContent>
+						</DropdownMenuSub>
+						{canAddSection ? (
+							<>
+								<DropdownMenuSeparator />
+								<DropdownMenuItem onClick={() => setAddSectionOpen(true)}>
+									<PlusIcon />
+									Add class section
+								</DropdownMenuItem>
+							</>
+						) : null}
+					</DropdownMenuContent>
+				</DropdownMenu>
 			</nav>
 			{canAddSection ? (
 				<AddClassSectionDialog
