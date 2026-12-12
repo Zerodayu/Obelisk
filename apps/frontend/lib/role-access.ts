@@ -68,7 +68,7 @@ export const FEATURE_ACCESS = {
 	 */
 	generateAiInsights: ["vpaa", "system_admin"],
 	/**
-	 * Open the dashboard AI suggestions drawer and read its at-risk-by-program
+	 * Open the AI Insights page (`/ai-insights`) and read its at-risk-by-program
 	 * table (`GET /atrisk/flags`). UI gate — the recommendation read endpoint
 	 * stays open and unit-scoped; dean and below are out because the table
 	 * names students.

@@ -44,6 +44,7 @@ test("kioskSidebarNavFor returns clean role-specific guided workflow navigation"
 		"Dashboard",
 		"Pending Approvals",
 		"CQI Institutional Report",
+		"AI Insights",
 		"Institutional Review (F41)",
 		"Closing-the-Loop (F30)",
 		"Archives",
@@ -53,6 +54,7 @@ test("kioskSidebarNavFor returns clean role-specific guided workflow navigation"
 		"Dashboard",
 		"Pending Approvals",
 		"CQI Institutional Report",
+		"AI Insights",
 		"Archives",
 		"Audit Logs",
 		"Submissions",
@@ -85,4 +87,5 @@ test("titleForPathname resolves all 4 guided workflow routes without kiosk termi
 	expect(titleForPathname("/workflow/escalation")).toBe(
 		"College Validation & Escalation",
 	);
+	expect(titleForPathname("/ai-insights")).toBe("AI Insights");
 });

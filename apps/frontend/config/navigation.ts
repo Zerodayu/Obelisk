@@ -35,6 +35,7 @@ import {
 	type LucideIcon,
 	RefreshCwIcon,
 	ScrollTextIcon,
+	SparklesIcon,
 	StarIcon,
 	TargetIcon,
 	WalletIcon,
@@ -504,7 +505,15 @@ export function workspaceNav(role: UserRole): NavItem[] {
 	// NOTE: the system admin's only screens are reference data (programs &
 	// departments) and role requests — both panels on `/dashboard` — so it gets
 	// no academic workflow nav (submissions, approvals, archives, audit) for now.
-	if (role === "system_admin") return items;
+	if (role === "system_admin") {
+		// NOTE: admins also generate AI insights, so the tab stays reachable.
+		items.push({
+			title: "AI Insights",
+			url: "/ai-insights",
+			icon: SparklesIcon,
+		});
+		return items;
+	}
 	// NOTE: CLO/PLO management lives in the Tools section, not Workspace.
 	if (role !== "vpaa") {
 		items.push({
@@ -533,6 +542,13 @@ export function workspaceNav(role: UserRole): NavItem[] {
 			title: "CQI Institutional Report",
 			url: "/reports/cqi-institutional",
 			icon: FileChartColumnIcon,
+		});
+	// NOTE: same gate as the `/ai-insights` page (viewAiInsights).
+	if (hasAccess(role, featureRoles("viewAiInsights")))
+		items.push({
+			title: "AI Insights",
+			url: "/ai-insights",
+			icon: SparklesIcon,
 		});
 	// NOTE: visible to every role — the backend serves self-scoped rows only,
 	// vpaa/system_admin get the full waterfall (viewAllAuditLogs).
@@ -571,6 +587,7 @@ function workspaceRootLinks() {
 		{ title: "Pending Approvals", url: "/approvals" },
 		{ title: "Archives", url: "/archives" },
 		{ title: "CQI Institutional Report", url: "/reports/cqi-institutional" },
+		{ title: "AI Insights", url: "/ai-insights" },
 		{ title: "Audit Logs", url: "/audit-logs" },
 	];
 }
@@ -654,6 +671,7 @@ export function kioskSidebarNavFor(role: UserRole): NavItem[] {
 					url: "/reports/cqi-institutional",
 					icon: FileChartColumnIcon,
 				},
+				{ title: "AI Insights", url: "/ai-insights", icon: SparklesIcon },
 				{
 					title: "Institutional Review (F41)",
 					url: "/forms/periodic/institutional-review",
@@ -680,6 +698,7 @@ export function kioskSidebarNavFor(role: UserRole): NavItem[] {
 					url: "/reports/cqi-institutional",
 					icon: FileChartColumnIcon,
 				},
+				{ title: "AI Insights", url: "/ai-insights", icon: SparklesIcon },
 				{ title: "Archives", url: "/archives", icon: ArchiveIcon },
 				{ title: "Audit Logs", url: "/audit-logs", icon: ScrollTextIcon },
 				{ title: "Submissions", url: "/all-submissions", icon: FileTextIcon },
@@ -722,6 +741,7 @@ export function kioskSidebarNavFor(role: UserRole): NavItem[] {
 					url: "/reports/cqi-institutional",
 					icon: FileChartColumnIcon,
 				},
+				{ title: "AI Insights", url: "/ai-insights", icon: SparklesIcon },
 				{ title: "Audit Logs", url: "/audit-logs", icon: ScrollTextIcon },
 				{ title: "Submissions", url: "/all-submissions", icon: FileTextIcon },
 			];

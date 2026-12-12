@@ -37,7 +37,7 @@ export interface AtRiskFlagRow {
 		studentNumber: string;
 		firstName: string;
 		lastName: string;
-		/** Grouping key for the AI drawer's by-program table. */
+		/** Grouping key for the AI Insights page's by-program table. */
 		program: { name: string };
 	};
 	cloAttainment: {

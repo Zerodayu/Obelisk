@@ -3,7 +3,7 @@
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useState } from "react";
 
-import { renderMarkdown } from "@/components/dashboard/ai-suggestions-drawer";
+import { renderMarkdown } from "@/components/dashboard/ai-insights";
 import {
 	LoopStatusBanner,
 	useLoopStatus,

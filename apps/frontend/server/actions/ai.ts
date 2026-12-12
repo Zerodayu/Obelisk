@@ -1,5 +1,5 @@
 /**
- * AI CQI-recommendation server actions — dashboard AI drawer.
+ * AI CQI-recommendation server actions — AI Insights page.
  *
  * Backed by `/api/v1/ai/recommendation/*` (backend `src/v1/ai`), which
  * replays stored ETL snapshots into python-server's
