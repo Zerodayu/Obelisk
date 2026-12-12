@@ -24,7 +24,9 @@ export default async function ArchivesIndexPage() {
 	return (
 		<div className="space-y-6 px-4 lg:px-6">
 			<div className="space-y-1">
-				<h2 className="text-xl font-semibold tracking-tight">Archives</h2>
+				<h2 className="text-muted-foreground text-base font-semibold tracking-wide uppercase">
+					Archives
+				</h2>
 				<p className="text-muted-foreground text-sm">
 					Compiled graduation clusters. Data here is permanent and read-only.
 				</p>

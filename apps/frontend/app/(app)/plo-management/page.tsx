@@ -16,7 +16,9 @@ export default async function PloManagementPage() {
 	return (
 		<div className="space-y-6 px-4 lg:px-6">
 			<div className="space-y-1">
-				<h2 className="text-xl font-semibold tracking-tight">PLO Management</h2>
+				<h2 className="text-muted-foreground text-base font-semibold tracking-wide uppercase">
+					PLO Management
+				</h2>
 				<p className="text-muted-foreground text-sm">
 					Propose and approve Program Learning Outcomes per program. Targets
 					must clear the 70% institutional hard floor; the CLO–PLO Connections

@@ -18,7 +18,8 @@ export default async function MySubmissionsPage() {
 		<div className="space-y-6 px-4 lg:px-6">
 			<div className="flex flex-wrap items-start justify-between gap-3">
 				<div className="space-y-1">
-					<h2 className="text-xl font-semibold tracking-tight">
+					{/* NOTE: eyebrow-muted tab header, same treatment as KioskShell */}
+					<h2 className="text-muted-foreground text-base font-semibold tracking-wide uppercase">
 						My Submissions
 					</h2>
 					<p className="text-muted-foreground text-sm">

@@ -15,7 +15,9 @@ export default async function FormsIndexPage() {
 	return (
 		<div className="space-y-8 px-4 lg:px-6">
 			<div className="space-y-1">
-				<h2 className="text-xl font-semibold tracking-tight">Forms</h2>
+				<h2 className="text-muted-foreground text-base font-semibold tracking-wide uppercase">
+					Forms
+				</h2>
 				<p className="text-muted-foreground text-sm">
 					The OBE form catalog, grouped by PDCA phase — the forms your role
 					prepares.

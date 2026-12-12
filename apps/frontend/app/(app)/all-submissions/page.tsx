@@ -13,7 +13,9 @@ export default async function AllSubmissionsPage() {
 	return (
 		<div className="space-y-6 px-4 lg:px-6">
 			<div className="space-y-1">
-				<h2 className="text-xl font-semibold tracking-tight">Submissions</h2>
+				<h2 className="text-muted-foreground text-base font-semibold tracking-wide uppercase">
+					Submissions
+				</h2>
 				<p className="text-muted-foreground text-sm">
 					Every submission across the institution. Approved forms can be
 					archived straight from this list.

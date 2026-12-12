@@ -13,7 +13,9 @@ export default async function AuditLogsPage() {
 	return (
 		<div className="space-y-6 px-4 lg:px-6">
 			<div className="space-y-1">
-				<h2 className="text-xl font-semibold tracking-tight">Audit Logs</h2>
+				<h2 className="text-muted-foreground text-base font-semibold tracking-wide uppercase">
+					Audit Logs
+				</h2>
 				<p className="text-muted-foreground text-sm">
 					Who did what, in role-hierarchy order. You see your own activity; the
 					VPAA and system admin see every role&apos;s trail.

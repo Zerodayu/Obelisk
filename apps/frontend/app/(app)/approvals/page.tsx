@@ -20,7 +20,7 @@ export default async function PendingApprovalsPage({
 	return (
 		<div className="space-y-6 px-4 lg:px-6">
 			<div className="space-y-1">
-				<h2 className="text-xl font-semibold tracking-tight">
+				<h2 className="text-muted-foreground text-base font-semibold tracking-wide uppercase">
 					Pending Approvals
 				</h2>
 				<p className="text-muted-foreground text-sm">
