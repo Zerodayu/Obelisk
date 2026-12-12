@@ -144,7 +144,8 @@ function stripSavedOutcomeCodes(value: unknown): unknown {
 	// NOTE: `cloCode`/`cloPloCode` must hold a CLO; a saved `PLO…` value is poisoned read-only data; server re-derives it.
 	const poisonedCloCode =
 		(typeof value.cloCode === "string" && /^PLO/i.test(value.cloCode.trim())) ||
-		(typeof value.cloPloCode === "string" && /^PLO/i.test(value.cloPloCode.trim()));
+		(typeof value.cloPloCode === "string" &&
+			/^PLO/i.test(value.cloPloCode.trim()));
 	return Object.fromEntries(
 		Object.entries(value)
 			.filter(
@@ -168,6 +169,30 @@ function stripSavedOutcomeCodes(value: unknown): unknown {
 	);
 }
 
+// NOTE: fixed (non-addable) tables are server-shaped — surplus saved rows are
+// phantom seeds (program-wide source lists over-seed them) and would otherwise
+// merge in without identity fields like cloCode. Addable tables keep extras.
+function truncateFixedTableRows(
+	base: Record<string, unknown>,
+	saved: Record<string, unknown>,
+	layout: FormLayout,
+): void {
+	for (const block of blocksFor(layout)) {
+		if (block.type !== "table") continue;
+		const { table } = block;
+		if (!table.editable || table.addable || !table.path) continue;
+		const baseRows = valueAt(base, table.path);
+		const savedRows = valueAt(saved, table.path);
+		if (
+			Array.isArray(baseRows) &&
+			Array.isArray(savedRows) &&
+			savedRows.length > baseRows.length
+		) {
+			setPath(saved, table.path, savedRows.slice(0, baseRows.length));
+		}
+	}
+}
+
 /** Overlay saved manual values without replacing assembled/computed payload fields. */
 export function applyManualData<T>(
 	payload: T,
@@ -180,7 +205,12 @@ export function applyManualData<T>(
 	if (isRecord(base)) delete base[MANUAL_DATA_KEY];
 	let saved = stripSavedOutcomeCodes(manual);
 	// NOTE: `__manual` should hold only `!readOnly` keys; re-filter to drop stale read-only `cloCode`/`ploCode` (e.g. `cloCode=PLOx`) before merging.
-	if (layout) saved = editableFormData(layout, saved);
+	if (layout) {
+		saved = editableFormData(layout, saved);
+		if (isRecord(base) && isRecord(saved)) {
+			truncateFixedTableRows(base, saved, layout);
+		}
+	}
 	return mergeManual(base, saved) as T;
 }
 
