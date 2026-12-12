@@ -5,7 +5,9 @@ import {
 	ChevronUpIcon,
 	DownloadIcon,
 	EllipsisVertical,
+	FileX,
 	Menu,
+	PanelBottomClose,
 	PanelBottomOpen,
 	PlusIcon,
 } from "lucide-react";
@@ -311,26 +313,24 @@ export function AppActionBar() {
 								</div>
 							</ScrollArea>
 							{sectionId ? (
-								<DrawerFooter className="flex-row justify-center">
+								<DrawerFooter className="flex-col justify-center sm:flex-row">
+									<Button
+										type="button"
+										onClick={handleClearClass}
+										variant="secondary"
+										className="flex-1 p-2"
+									>
+										<FileX />
+										Clear Selected Class
+									</Button>
 									<DrawerClose
 										render={
-											<Button
-												type="button"
-												variant="default"
-												className="flex-1"
-											>
+											<Button type="button" className="flex-3 p-2">
+												<PanelBottomClose />
 												Close
 											</Button>
 										}
 									/>
-									<Button
-										type="button"
-										variant="outline"
-										onClick={handleClearClass}
-										className="flex-3"
-									>
-										Clear current class
-									</Button>
 								</DrawerFooter>
 							) : null}
 						</DrawerContent>
