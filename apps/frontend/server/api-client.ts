@@ -16,7 +16,9 @@ import { cookies, headers } from "next/headers";
 
 import {
 	API_ROOT,
+	apiErrorMessage,
 	ApiError,
+	type ApiErrorPayload,
 	type ApiSession,
 	type ApiUser,
 	type MeResponse,
@@ -250,16 +252,17 @@ async function actionFetch<T>(
 	await forwardSetCookies(res);
 
 	if (!res.ok) {
-		let payload: { error?: string; message?: string } | undefined;
+		let payload: ApiErrorPayload | undefined;
 		try {
-			payload = (await res.json()) as { error?: string; message?: string };
+			payload = (await res.json()) as ApiErrorPayload;
 		} catch {
 			payload = undefined;
 		}
-		throw new ApiError(
-			payload?.message ?? payload?.error ?? `Request failed (${res.status})`,
-			{ status: res.status, payload },
-		);
+		// NOTE: keep the validation property/errors — form actions map them to fields.
+		throw new ApiError(apiErrorMessage(payload, res.status), {
+			status: res.status,
+			payload,
+		});
 	}
 	if (res.status === 204) return undefined as T;
 	return (await res.json()) as T;

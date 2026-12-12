@@ -255,9 +255,15 @@ export function GenericManualForm({
 				setValidationErrors(parsed.errors);
 				setValidationSummary(parsed.summary);
 				setErrorTriggerCount((c) => c + 1);
+				// NOTE: name the field in the toast — a bare mapped message gives no location.
+				const firstIssue = parsed.summary[0];
 				toastError({
 					title: "Could not save form",
-					description: parsed.summary[0]?.message ?? msg,
+					description: firstIssue
+						? firstIssue.path === "__form__"
+							? firstIssue.message
+							: `${firstIssue.section} → ${firstIssue.label}: ${firstIssue.message}`
+						: msg,
 					scope: `forms:save:${code}`,
 				});
 				return false;

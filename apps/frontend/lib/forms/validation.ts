@@ -335,12 +335,18 @@ export function validateFormLayout(
 
 function humanizeBackendIssue(rawMessage: string): string {
 	const lower = rawMessage.toLowerCase();
-	if (lower.includes("expected union")) {
-		return "Select one of the allowed options or enter the expected value";
+	if (lower.includes("expected union") || lower.includes("should be one of")) {
+		return "Select one of the allowed options";
 	}
-	if (lower.includes("expected integer")) return "Enter a whole number";
-	if (lower.includes("expected number")) return "Enter a valid number";
-	if (lower.includes("expected string")) return "Enter valid text";
+	if (lower.includes("expected integer") || lower.includes("to be integer")) {
+		return "Enter a whole number";
+	}
+	if (lower.includes("expected number") || lower.includes("to be number")) {
+		return "Enter a valid number";
+	}
+	if (lower.includes("expected string") || lower.includes("to be string")) {
+		return "Enter valid text";
+	}
 	if (lower.includes("expected required") || lower.includes("required")) {
 		return "This field is required";
 	}
@@ -405,19 +411,47 @@ export function parseBackendValidationError(
 	const errors: Record<string, string> = {};
 	const summary: FormValidationSummaryItem[] = [];
 
-	// Match TypeBox JSON pointers like `/section3/peoConsolidation/0/recommendation`
-	const pointerMatch = errorMsg.match(
-		/(?:Property|At)\s+['"]\/([^'"]+)['"][:\s]*([^\n;]+)?/i,
-	);
-	if (pointerMatch) {
-		const cleanPointer = pointerMatch[1].replace(/^formData\//, "");
-		const dotPath = cleanPointer.replaceAll("/", ".");
-		const rawDetail = pointerMatch[2] ?? errorMsg;
-		const friendly = humanizeBackendIssue(rawDetail);
-		const info = describePath(layout, dotPath);
-		addError(errors, summary, info.section, dotPath, info.label, friendly);
-		return { errors, summary };
+	// NOTE: every backend error is located — collect all of them, not just the first.
+	const found: Array<{ dotPath: string; detail: string }> = [];
+	const seen = new Set<string>();
+	const push = (rawPath: string, detail: string) => {
+		const dotPath = rawPath
+			.replace(/^\//, "")
+			.replace(/^formData\//, "")
+			.replaceAll("/", ".");
+		if (!dotPath || seen.has(dotPath)) return;
+		seen.add(dotPath);
+		found.push({ dotPath, detail });
+	};
+	// NOTE: `Property '/section3/peoConsolidation/0/recommendation': Expected union value`
+	for (const match of errorMsg.matchAll(/'(\/[^']+)'\s*:\s*([^\n;]+)/g)) {
+		push(match[1], match[2]);
 	}
+	for (const match of errorMsg.matchAll(
+		/(?:Property|At)\s+'(\/[^']+)'\s+([^\n;]+)/gi,
+	)) {
+		push(match[1], match[2]);
+	}
+	if (!found.length) {
+		// NOTE: Elysia summaries use dot paths: "Expected property 'part5.0.x' to be string …"
+		for (const match of errorMsg.matchAll(
+			/(?:Property|Expected property)\s+'([A-Za-z0-9_.-]+)'([^\n;]*)/gi,
+		)) {
+			push(match[1], match[2] || errorMsg);
+		}
+	}
+	for (const { dotPath, detail } of found) {
+		const info = describePath(layout, dotPath);
+		addError(
+			errors,
+			summary,
+			info.section,
+			dotPath,
+			info.label,
+			humanizeBackendIssue(detail),
+		);
+	}
+	if (found.length) return { errors, summary };
 
 	const friendly = humanizeBackendIssue(errorMsg);
 	summary.push({

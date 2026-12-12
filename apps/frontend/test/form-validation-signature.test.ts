@@ -1,6 +1,7 @@
 // @ts-expect-error -- Bun executes this test; the frontend tsconfig excludes Bun test types.
 import { describe, expect, it } from "bun:test";
 
+import { apiErrorMessage } from "@/lib/api-client";
 import {
 	readSignatureName,
 	resolveDigitalSignature,
@@ -48,10 +49,62 @@ describe("form validation helpers", () => {
 		);
 
 		expect(parsed.errors["section3.peoConsolidation.0.recommendation"]).toBe(
-			"Select one of the allowed options or enter the expected value",
+			"Select one of the allowed options",
 		);
 		expect(parsed.summary[0]?.section).toContain("Section 3");
 		expect(parsed.summary[0]?.label).toContain("Recommendation");
+	});
+
+	it("locates every backend error, not just the first", () => {
+		const car = FORM_LAYOUTS.course_assessment_report;
+		const parsed = parseBackendValidationError(
+			"Property '/part1/term': Expected union value\nProperty '/part1/yearLevel': Expected union value",
+			car,
+		);
+		expect(parsed.errors["part1.term"]).toBe(
+			"Select one of the allowed options",
+		);
+		expect(parsed.errors["part1.yearLevel"]).toBe(
+			"Select one of the allowed options",
+		);
+		expect(parsed.summary.map((item) => item.label)).toEqual(["Term", "Year"]);
+	});
+
+	it("locates errors from Elysia dot-path summaries", () => {
+		const car = FORM_LAYOUTS.course_assessment_report;
+		const parsed = parseBackendValidationError(
+			"Expected property 'part5.0.rootCauseCategory' to be string but found: null",
+			car,
+		);
+		expect(parsed.errors["part5.0.rootCauseCategory"]).toBe("Enter valid text");
+		expect(parsed.summary[0]?.label).toContain("Root Cause Category");
+		expect(parsed.summary[0]?.section).toContain("Part 5");
+	});
+
+	it("keeps the validation property in the API error message", () => {
+		expect(
+			apiErrorMessage(
+				{ property: "/part1/term", message: "Expected union value" },
+				422,
+			),
+		).toBe("Property '/part1/term': Expected union value");
+		expect(
+			apiErrorMessage(
+				{
+					property: "/part1/term",
+					message: "Expected union value",
+					errors: [
+						{ path: "/part1/term", message: "Expected union value" },
+						{ path: "/part1/yearLevel", message: "Expected union value" },
+					],
+				},
+				422,
+			),
+		).toBe(
+			"Property '/part1/term': Expected union value\nProperty '/part1/yearLevel': Expected union value",
+		);
+		expect(apiErrorMessage({ error: "Boom" }, 500)).toBe("Boom");
+		expect(apiErrorMessage(undefined, 404)).toBe("Request failed (404)");
 	});
 });
 

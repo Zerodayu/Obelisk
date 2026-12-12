@@ -319,15 +319,23 @@ export default function InstitutionalReviewForm() {
 				toast.create({ title: "Saved successfully", type: "success" });
 				return true;
 			}
-			if (layout) {
-				const parsed = parseBackendValidationError(result.error, layout);
+			const parsed = layout
+				? parseBackendValidationError(result.error, layout)
+				: null;
+			if (parsed) {
 				setValidationErrors(parsed.errors);
 				setValidationSummary(parsed.summary);
 				setErrorTriggerCount((c) => c + 1);
 			}
+			// NOTE: name the field in the toast — a bare mapped message gives no location.
+			const firstIssue = parsed?.summary[0];
 			toastError({
 				title: "Save failed",
-				description: result.error,
+				description: firstIssue
+					? firstIssue.path === "__form__"
+						? firstIssue.message
+						: `${firstIssue.section} → ${firstIssue.label}: ${firstIssue.message}`
+					: result.error,
 				scope: "periodic:save",
 			});
 			return false;

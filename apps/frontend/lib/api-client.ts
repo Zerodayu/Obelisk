@@ -62,6 +62,29 @@ export interface ApiErrorPayload {
 	/** structured python-server error type, when applicable (ingest). */
 	error_type?: string;
 	details?: unknown;
+	/** Elysia validation location (`/part1/term`) alongside the bare message. */
+	property?: string;
+	summary?: string;
+	errors?: Array<{ path?: string; message?: string }>;
+}
+
+/**
+ * NOTE: Elysia validation bodies carry the failing location in `property` /
+ * `errors[].path` next to a bare `message` ("Expected union value") — fold the
+ * path in here so form callers can map the error back onto its input.
+ */
+export function apiErrorMessage(
+	payload: ApiErrorPayload | undefined,
+	status: number,
+): string {
+	const lines = (payload?.errors ?? [])
+		.filter((entry) => entry.path && entry.message)
+		.map((entry) => `Property '${entry.path}': ${entry.message}`);
+	if (lines.length) return lines.join("\n");
+	if (payload?.property && payload?.message) {
+		return `Property '${payload.property}': ${payload.message}`;
+	}
+	return payload?.message ?? payload?.error ?? `Request failed (${status})`;
 }
 
 /**
@@ -140,8 +163,7 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
 		} catch {
 			payload = undefined;
 		}
-		const message =
-			payload?.message ?? payload?.error ?? `Request failed (${res.status})`;
+		const message = apiErrorMessage(payload, res.status);
 		throw new ApiError(message, { status: res.status, payload });
 	}
 
@@ -190,8 +212,7 @@ async function upload<T>(
 		} catch {
 			payload = undefined;
 		}
-		const message =
-			payload?.message ?? payload?.error ?? `Request failed (${res.status})`;
+		const message = apiErrorMessage(payload, res.status);
 		throw new ApiError(message, { status: res.status, payload });
 	}
 

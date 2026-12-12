@@ -1351,6 +1351,15 @@ export function FormLayoutEditor({
 						)
 					: container;
 			target?.scrollIntoView({ behavior: "smooth", block: "center" });
+			// NOTE: focus the flagged control itself, not just its container — the
+			// invalid input should be where the cursor lands.
+			if (targetPath && targetPath !== "__form__") {
+				target
+					?.querySelector<HTMLElement>(
+						'input, textarea, select, button, [data-slot="select-trigger"]',
+					)
+					?.focus({ preventScroll: true });
+			}
 		}, 60);
 	};
 
