@@ -586,17 +586,18 @@ export function CourseAttainmentKiosk() {
 		</div>
 	);
 
+	// NOTE: flat header band, not a card — the selected class is the page context
 	const activeClassStrip = selectedSection ? (
-		<div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 shadow-xs">
-			<div className="flex flex-wrap items-center gap-2.5">
-				<span className="bg-primary text-primary-foreground rounded-xl px-2.5 py-1 text-xs font-semibold">
+		<section className="border-primary/60 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b-2 pb-4">
+			<div className="flex min-w-0 flex-wrap items-center gap-3">
+				<span className="bg-primary text-primary-foreground rounded-xl px-3 py-1.5 text-sm font-semibold">
 					{selectedSection.course.code}
 				</span>
-				<div>
-					<p className="text-foreground text-sm font-semibold">
+				<div className="min-w-0 space-y-0.5">
+					<h3 className="text-foreground text-xl font-bold tracking-tight">
 						{selectedSection.course.title}
-					</p>
-					<p className="text-muted-foreground text-xs">
+					</h3>
+					<p className="text-foreground/80 text-sm font-medium">
 						{sectionYearHint(selectedSection.sectionCode)} ·{" "}
 						{selectedSection.term.schoolYear}{" "}
 						{formatSemesterLabel(selectedSection.term.semester)}
@@ -606,17 +607,13 @@ export function CourseAttainmentKiosk() {
 					</p>
 				</div>
 				{totalAtRiskFlags > 0 ? (
-					<span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+					<Badge variant="warning-light">
 						At-Risk Action Needed ({uniqueAtRiskStudents})
-					</span>
+					</Badge>
 				) : hasComputationRun ? (
-					<span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-						Attainment Ready
-					</span>
+					<Badge variant="success-light">Attainment Ready</Badge>
 				) : (
-					<span className="rounded-full border border-blue-200 bg-blue-50/80 px-2.5 py-0.5 text-xs font-medium text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200">
-						Needs Upload
-					</span>
+					<Badge variant="info-light">Needs Upload</Badge>
 				)}
 			</div>
 
@@ -633,7 +630,7 @@ export function CourseAttainmentKiosk() {
 					Refresh
 				</Button>
 			</div>
-		</div>
+		</section>
 	) : null;
 
 	return (
