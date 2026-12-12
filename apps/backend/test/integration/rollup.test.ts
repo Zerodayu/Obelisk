@@ -315,6 +315,33 @@ describe.skipIf(!db)("roll-up chain generation (integration)", () => {
 		}
 	}, 60000);
 
+	// NOTE: guards the Export PDF dropdown flooding with parallel drafts.
+	it("F14: concurrent ensureDraft calls create exactly one draft per section", async () => {
+		await resetRollupData();
+		await seedAcademicChain();
+		let draftId = "";
+		try {
+			const drafts = await Promise.all(
+				Array.from({ length: 8 }, () =>
+					cloSummaryService.ensureDraft(IDS.section, IDS.user),
+				),
+			);
+			draftId = drafts[0]?.id ?? "";
+			expect(new Set(drafts.map((draft) => draft.id)).size).toBe(1);
+
+			const live = await prisma.formSubmission.count({
+				where: {
+					classSectionId: IDS.section,
+					formType: { code: "clo_attainment_summary" },
+					status: { in: ["draft", "returned"] },
+				},
+			});
+			expect(live).toBe(1);
+		} finally {
+			await cleanup(draftId, "");
+		}
+	}, 60000);
+
 	it("live per-CLO read returns the section's newest run without a summary submission", async () => {
 		await resetRollupData();
 		await seedAcademicChain();

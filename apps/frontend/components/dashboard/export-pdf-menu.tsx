@@ -57,6 +57,13 @@ import {
 	generatePloSummary,
 } from "@/server/actions/rollup";
 
+import {
+	dedupeExportRows,
+	exportRowScope,
+	filterExportsByContext,
+	hasExportContext,
+} from "./export-pdf-rows";
+
 /**
  * Dashboard's single PDF export entry point.
  *
@@ -95,10 +102,24 @@ export function ExportPdfMenu() {
 		"viewCqiInstitutionalReport",
 	);
 
-	// Every submission is its own exportable PDF — no dedupe by form type.
-	const rows = (isVpaa ? allSubmissions : mySubmissions)
-		.filter((row) => !isVpaa || CQI_FORM_CODES.has(row.formType?.code ?? ""))
-		.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+	// NOTE: effective context — a picked section implies its program when the atom lags.
+	const exportContext = {
+		classSectionId: classSectionId.trim(),
+		programId: programId.trim() || selectedSection?.course.programId || "",
+		termId: effectiveTermId,
+	};
+	const contextPicked = hasExportContext(exportContext);
+	// NOTE: newest-first, scoped to the selected context, one row per record.
+	const rows = dedupeExportRows(
+		filterExportsByContext(
+			(isVpaa ? allSubmissions : mySubmissions)
+				.filter(
+					(row) => !isVpaa || CQI_FORM_CODES.has(row.formType?.code ?? ""),
+				)
+				.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+			exportContext,
+		),
+	);
 
 	async function openPdf(
 		key: string,
@@ -443,7 +464,11 @@ export function ExportPdfMenu() {
 					</DropdownMenuLabel>
 					{rows.length === 0 ? (
 						<DropdownMenuItem disabled>
-							{isVpaa ? "No CQI records yet" : "No submissions yet"}
+							{!contextPicked
+								? "Select academic context first"
+								: isVpaa
+									? "No CQI records for this context"
+									: "No exports for this context"}
 						</DropdownMenuItem>
 					) : (
 						rows.map((row) => (
@@ -458,8 +483,13 @@ export function ExportPdfMenu() {
 										{row.formType?.name ?? row.formTypeId}
 									</span>
 									<span className="text-muted-foreground block truncate text-xs">
-										{FORM_STATUS_LABELS[row.status]} ·{" "}
-										{new Date(row.updatedAt).toLocaleDateString()}
+										{[
+											FORM_STATUS_LABELS[row.status],
+											exportRowScope(row),
+											new Date(row.updatedAt).toLocaleString(),
+										]
+											.filter(Boolean)
+											.join(" · ")}
 									</span>
 								</span>
 							</DropdownMenuItem>

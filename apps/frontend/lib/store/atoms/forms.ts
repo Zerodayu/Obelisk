@@ -95,6 +95,11 @@ export interface FormSubmissionRecord {
 		programChair?: { name: string } | null;
 	} | null;
 	term?: { schoolYear: string; semester: string } | null;
+	/** Bound class section joined by `GET /forms` — labels Export PDF rows. */
+	classSection?: {
+		sectionCode: string;
+		course: { code: string };
+	} | null;
 	/** Audit-trail submit time; null while the chain has never run (draft). */
 	submittedAt?: string | null;
 	formMeta?: FormMetaRef | null;

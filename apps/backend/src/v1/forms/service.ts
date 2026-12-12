@@ -76,6 +76,13 @@ const SUBMISSION_INCLUDE = {
 		},
 	},
 	term: { select: { schoolYear: true, semester: true } },
+	// NOTE: dashboard Export PDF menu labels each row by course + section.
+	classSection: {
+		select: {
+			sectionCode: true,
+			course: { select: { code: true } },
+		},
+	},
 } as const;
 
 export type FormSubmissionWithSteps = Prisma.FormSubmissionGetPayload<{
@@ -575,9 +582,11 @@ export class SubmissionService {
 		};
 	}
 
+	// NOTE: `client` lets rollup ensureDraft run find+create in one serializable tx.
 	async create(
 		data: CreateFormSubmission,
 		userId: string,
+		client: Prisma.TransactionClient = prisma,
 	): Promise<FormSubmissionWithSteps> {
 		// NOTE: unit check resolves the caller's scope from the **DB row**
 		// (never the request body) — a faculty/chair may only file under its own
@@ -590,7 +599,7 @@ export class SubmissionService {
 			classSectionId: data.classSectionId,
 		});
 
-		const submission = await prisma.formSubmission.create({
+		const submission = await client.formSubmission.create({
 			data: {
 				id: newId(),
 				formTypeId: data.formTypeId,
@@ -604,9 +613,15 @@ export class SubmissionService {
 			...APPROVAL_STEP_INCLUDE,
 		});
 
-		await this.audit(userId, "form_submission.created", submission.id, {
-			formTypeId: data.formTypeId,
-		});
+		await this.audit(
+			userId,
+			"form_submission.created",
+			submission.id,
+			{
+				formTypeId: data.formTypeId,
+			},
+			client,
+		);
 
 		return submission;
 	}
@@ -912,8 +927,9 @@ export class SubmissionService {
 		action: string,
 		targetRecordId: string,
 		details: Record<string, unknown>,
+		client: Prisma.TransactionClient = prisma,
 	): Promise<void> {
-		await prisma.auditLog.create({
+		await client.auditLog.create({
 			data: {
 				id: newId(),
 				userId,

@@ -17,7 +17,7 @@ import {
 	unitScopeForUser,
 } from "@lib/unit-scope";
 import { round2 } from "@lib/validators/attainment";
-import type { Prisma } from "@prisma/generated/prisma/client";
+import { Prisma } from "@prisma/generated/prisma/client";
 import { aggregateClo, cloLevel, meanPct } from "@v1/car/compute";
 import { submissionService } from "@v1/forms/service";
 
@@ -51,6 +51,30 @@ const PLO_SUMMARY_FORM_TYPE_CODE = "plo_attainment_summary";
 const COHORT_TRACKING_FORM_TYPE_CODE = "cohort_tracking";
 const MIN_ATTAINMENT_PCT = 70;
 const EDITABLE_STATUSES = ["draft", "returned"] as const;
+// NOTE: statuses whose row ensureDraft reuses — snapshot lookups must match.
+const LIVE_STATUSES = [...EDITABLE_STATUSES, "submitted", "approved"] as const;
+
+/**
+ * Runs a draft find+create in one serializable tx so concurrent generates
+ * serialize instead of each inserting a parallel draft (P2034 → retry).
+ */
+async function withDraftTx<T>(
+	run: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+	for (let attempt = 0; attempt < 3; attempt++) {
+		try {
+			return await prisma.$transaction(run, {
+				isolationLevel: "Serializable",
+			});
+		} catch (error) {
+			const retryable =
+				error instanceof Prisma.PrismaClientKnownRequestError &&
+				error.code === "P2034";
+			if (!retryable || attempt === 2) throw error;
+		}
+	}
+	throw new Error("withDraftTx: exhausted retries"); // NOTE: unreachable — loop returns or throws
+}
 
 export class RollupSourceNotFoundError extends Error {
 	constructor(message: string) {
@@ -133,38 +157,42 @@ export class CloSummaryService {
 		});
 
 		const formTypeId = await this.ensureFormType();
-		const existing = await prisma.formSubmission.findFirst({
-			where: {
-				formTypeId,
-				classSectionId,
-				status: { in: [...EDITABLE_STATUSES, "submitted", "approved"] },
-			},
-			orderBy: { createdAt: "desc" },
-			select: { id: true },
-		});
-		if (existing) return existing;
+		// NOTE: serializable find+create — concurrent generates can't double-draft.
+		return withDraftTx(async (tx) => {
+			const existing = await tx.formSubmission.findFirst({
+				where: {
+					formTypeId,
+					classSectionId,
+					status: { in: [...LIVE_STATUSES] },
+				},
+				orderBy: { createdAt: "desc" },
+				select: { id: true },
+			});
+			if (existing) return existing;
 
-		const section = await prisma.classSection.findUnique({
-			where: { id: classSectionId },
-			select: { termId: true, course: { select: { programId: true } } },
-		});
-		if (!section) {
-			throw new RollupSourceNotFoundError(
-				`Class section '${classSectionId}' not found`,
+			const section = await tx.classSection.findUnique({
+				where: { id: classSectionId },
+				select: { termId: true, course: { select: { programId: true } } },
+			});
+			if (!section) {
+				throw new RollupSourceNotFoundError(
+					`Class section '${classSectionId}' not found`,
+				);
+			}
+
+			const created = await submissionService.create(
+				{
+					formTypeId,
+					classSectionId,
+					programId: section.course.programId,
+					termId: section.termId,
+					formData: computationRunId ? { computationRunId } : {},
+				},
+				userId,
+				tx,
 			);
-		}
-
-		const created = await submissionService.create(
-			{
-				formTypeId,
-				classSectionId,
-				programId: section.course.programId,
-				termId: section.termId,
-				formData: computationRunId ? { computationRunId } : {},
-			},
-			userId,
-		);
-		return { id: created.id };
+			return { id: created.id };
+		});
 	}
 
 	async generate(
@@ -287,8 +315,13 @@ export class CloSummaryService {
 
 	private async findSectionSubmission(classSectionId: string) {
 		const formTypeId = await this.ensureFormType();
+		// NOTE: live statuses only — never snapshot into an archived cycle's row.
 		return prisma.formSubmission.findFirst({
-			where: { formTypeId, classSectionId },
+			where: {
+				formTypeId,
+				classSectionId,
+				status: { in: [...LIVE_STATUSES] },
+			},
 			orderBy: { createdAt: "desc" },
 			select: { id: true },
 		});
@@ -356,23 +389,27 @@ export class PloSummaryService {
 		await assertTargetInScope(await unitScopeForUser(userId), { programId });
 
 		const formTypeId = await this.ensureFormType();
-		const existing = await prisma.formSubmission.findFirst({
-			where: {
-				formTypeId,
-				programId,
-				termId,
-				status: { in: [...EDITABLE_STATUSES, "submitted", "approved"] },
-			},
-			orderBy: { createdAt: "desc" },
-			select: { id: true },
-		});
-		if (existing) return existing;
+		// NOTE: serializable find+create — concurrent generates can't double-draft.
+		return withDraftTx(async (tx) => {
+			const existing = await tx.formSubmission.findFirst({
+				where: {
+					formTypeId,
+					programId,
+					termId,
+					status: { in: [...LIVE_STATUSES] },
+				},
+				orderBy: { createdAt: "desc" },
+				select: { id: true },
+			});
+			if (existing) return existing;
 
-		const created = await submissionService.create(
-			{ formTypeId, programId, termId, formData: {} },
-			userId,
-		);
-		return { id: created.id };
+			const created = await submissionService.create(
+				{ formTypeId, programId, termId, formData: {} },
+				userId,
+				tx,
+			);
+			return { id: created.id };
+		});
 	}
 
 	async generate(
@@ -985,8 +1022,14 @@ export class PloSummaryService {
 
 	private async findProgramTermSubmission(programId: string, termId: string) {
 		const formTypeId = await this.ensureFormType();
+		// NOTE: live statuses only — never snapshot into an archived cycle's row.
 		return prisma.formSubmission.findFirst({
-			where: { formTypeId, programId, termId },
+			where: {
+				formTypeId,
+				programId,
+				termId,
+				status: { in: [...LIVE_STATUSES] },
+			},
 			orderBy: { createdAt: "desc" },
 			select: { id: true },
 		});
@@ -1019,23 +1062,27 @@ export class CohortTrackingService {
 		const reportingTermId =
 			termId ?? (await this.latestTermWithData(programId));
 
-		const existing = await prisma.formSubmission.findFirst({
-			where: {
-				formTypeId,
-				programId,
-				...(termId ? { termId } : {}),
-				status: { in: [...EDITABLE_STATUSES, "submitted", "approved"] },
-			},
-			orderBy: { createdAt: "desc" },
-			select: { id: true },
-		});
-		if (existing) return existing;
+		// NOTE: serializable find+create — concurrent generates can't double-draft.
+		return withDraftTx(async (tx) => {
+			const existing = await tx.formSubmission.findFirst({
+				where: {
+					formTypeId,
+					programId,
+					...(termId ? { termId } : {}),
+					status: { in: [...LIVE_STATUSES] },
+				},
+				orderBy: { createdAt: "desc" },
+				select: { id: true },
+			});
+			if (existing) return existing;
 
-		const created = await submissionService.create(
-			{ formTypeId, programId, termId: reportingTermId, formData: {} },
-			userId,
-		);
-		return { id: created.id };
+			const created = await submissionService.create(
+				{ formTypeId, programId, termId: reportingTermId, formData: {} },
+				userId,
+				tx,
+			);
+			return { id: created.id };
+		});
 	}
 
 	async generate(
@@ -1342,11 +1389,13 @@ export class CohortTrackingService {
 
 	private async findProgramSubmission(programId: string, termId?: string) {
 		const formTypeId = await this.ensureFormType();
+		// NOTE: live statuses only — never snapshot into an archived cycle's row.
 		return prisma.formSubmission.findFirst({
 			where: {
 				formTypeId,
 				programId,
 				...(termId ? { termId } : {}),
+				status: { in: [...LIVE_STATUSES] },
 			},
 			orderBy: { createdAt: "desc" },
 			select: { id: true, termId: true, formData: true },
