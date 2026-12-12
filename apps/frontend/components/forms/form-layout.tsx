@@ -398,6 +398,7 @@ function isEmptyCell(value: unknown, column: Column): boolean {
 	if (value === null || value === undefined) return true;
 	// NOTE: derived checkboxes render an unchecked box for false, so false means unfilled there.
 	if (column.checkedValue !== undefined && value === false) return true;
+	if (column.format === "yesNo" && value === false) return true;
 	if (typeof value === "string") return value.trim() === "";
 	if (Array.isArray(value)) return value.length === 0;
 	return false;
