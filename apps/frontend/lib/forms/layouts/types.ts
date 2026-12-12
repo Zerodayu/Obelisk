@@ -81,6 +81,8 @@ export interface TableSpec {
 	staticRows?: Record<string, unknown>[];
 	/** Minimum visible rows for a path-backed table (trailing blanks trimmed first); defaults to 3, `0` disables padding. */
 	blankRows?: number;
+	/** Hide editor display rows whose listed columns are all empty; stored data is preserved on save. */
+	hideWhenAllBlank?: string[];
 	emptyText?: string;
 	/** Exact manual columns for filed view; editor columns may stay specialized. */
 	filedColumns?: Column[];

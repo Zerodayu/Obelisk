@@ -713,6 +713,15 @@ export const courseAssessmentReportLayout: FormLayout = {
 						title: "1.1 CLOs and PLO Mapping",
 						path: "part1.cloPloMapping",
 						editable: true,
+						// NOTE: only autofilled/mapped CLO rows show — all-blank mapping rows hide.
+						blankRows: 0,
+						hideWhenAllBlank: [
+							"ploCode",
+							"bloomsLevel",
+							"ipdStage",
+							"assessmentTypes",
+							"weightInGradePct",
+						],
 						columns: [
 							{
 								key: "cloCode",

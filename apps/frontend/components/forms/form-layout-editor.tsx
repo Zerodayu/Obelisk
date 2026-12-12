@@ -52,6 +52,7 @@ import {
 	FormLayoutView,
 	getPath,
 	groupTableRows,
+	isBlankTableRow,
 	LayoutSectionHeading,
 	layoutSectionBlocks,
 	renderValue,
@@ -852,13 +853,26 @@ function EditorTableBody({
 			? { [spec.groupBy]: groupKey }
 			: {}),
 	});
+	// NOTE: display-only hide — write-back below still uses full `rows` by index.
+	const visibleEntries = spec.hideWhenAllBlank?.length
+		? trimmedEntries.filter(
+				({ row }) => !isBlankTableRow(row, spec.columns, spec),
+			)
+		: trimmedEntries;
 	const displayEntries: TableRowEntry[] = [
-		...trimmedEntries,
+		...visibleEntries,
 		...Array.from(
-			{ length: Math.max(0, minimum - trimmedEntries.length) },
+			{ length: Math.max(0, minimum - visibleEntries.length) },
 			(_, index) => ({ row: templateRow(), index: rows.length + index }),
 		),
 	];
+	if (!displayEntries.length) {
+		return (
+			<p className="text-muted-foreground text-sm">
+				{spec.emptyText ?? "No entries filed"}
+			</p>
+		);
+	}
 	const showRemove =
 		spec.removable === true &&
 		trimmedEntries.some(({ row }) => !isLockedRow(row, spec));

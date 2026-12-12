@@ -413,7 +413,12 @@ export function isBlankTableRow(
 		return false;
 	// NOTE: a columnless table has nothing to judge blankness by — keep its rows.
 	if (columns.length === 0) return false;
-	return columns.every((column) =>
+	// NOTE: `hideWhenAllBlank` narrows the judge columns (e.g. §1.1 identity cols don't count).
+	const judgeColumns = spec?.hideWhenAllBlank?.length
+		? columns.filter((column) => spec.hideWhenAllBlank?.includes(column.key))
+		: columns;
+	if (judgeColumns.length === 0) return false;
+	return judgeColumns.every((column) =>
 		isEmptyCell(columnValue(row, column), column),
 	);
 }
