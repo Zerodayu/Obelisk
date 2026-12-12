@@ -462,6 +462,17 @@ export class ExhibitionFeedbackService {
 			});
 		}
 
+		// NOTE: filed view/PDF read formData only — mirror the guest rows there.
+		await mergeFormData(submissionId, {
+			guests: body.guests.map((row) => ({
+				guestName: row.guestName,
+				guestAffiliation: row.guestAffiliation ?? null,
+				emailContact: row.emailContact ?? null,
+				ploRatings: row.ploRatings,
+				overallComments: row.overallComments ?? null,
+			})),
+		});
+
 		await checkAudit(userId, "exhibition_feedback.saved", {
 			targetRecordId: submissionId,
 		});

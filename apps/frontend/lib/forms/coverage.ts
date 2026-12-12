@@ -97,6 +97,113 @@ function f06(
 	};
 }
 
+// NOTE: supporting forms store enum codes; filed/PDF views print these labels.
+const PEER_CRITERIA_LABELS: Record<string, Record<string, string>> = {
+	obeSyllabusAlignment: {
+		fully_aligned: "Fully Aligned",
+		partially_aligned: "Partially Aligned",
+		not_aligned: "Not Aligned",
+	},
+	bloomsLevel: {
+		appropriate: "Appropriate",
+		below: "Below Expected",
+		above: "Above Expected",
+	},
+	cloAssessmentMapping: {
+		clearly_evident: "Clearly Evident",
+		partially_evident: "Partially Evident",
+		not_evident: "Not Evident",
+	},
+	rubricUse: {
+		used_aligned: "Used & Aligned",
+		used_not_aligned: "Used, Not Aligned",
+		no_rubric: "No Rubric Used",
+	},
+	formativeFeedback: {
+		specific_clo_ref: "Specific & CLO-Referenced",
+		general_only: "General Only",
+		not_observed: "Not Observed",
+	},
+	activeExperientialLearning: {
+		yes: "Yes",
+		partially: "Partially",
+		no: "No",
+	},
+	studentEngagement: { high: "High", moderate: "Moderate", low: "Low" },
+};
+
+const PHASE_LABELS: Record<string, string> = {
+	plan: "Plan",
+	do: "Do",
+	check: "Check",
+	act: "Act",
+};
+const BUDGET_SOURCE_LABELS: Record<string, string> = {
+	aqau: "AQAU",
+	dean: "Dean",
+	vpaa: "VPAA",
+};
+const ACQUISITION_LABELS: Record<string, string> = {
+	acquired: "Acquired",
+	pending: "Pending",
+	not_acquired: "Not Acquired",
+	na: "N/A",
+};
+const IMPLEMENTATION_LABELS: Record<string, string> = {
+	fully: "Fully",
+	partially: "Partially",
+	not_yet: "Not Yet",
+};
+
+function mapRowField(
+	list: Record<string, unknown>[],
+	field: string,
+	labels: Record<string, string>,
+): Record<string, unknown>[] {
+	return list.map((row) => ({
+		...row,
+		[field]: labels[String(row[field])] ?? row[field],
+	}));
+}
+
+function peerObservation(
+	data: Record<string, unknown>,
+): Record<string, unknown> {
+	const criteria = (data.criteria ?? {}) as Record<string, unknown>;
+	const mapped = Object.fromEntries(
+		Object.entries(criteria).map(([key, value]) => [
+			key,
+			PEER_CRITERIA_LABELS[key]?.[String(value)] ?? value,
+		]),
+	);
+	return { ...data, criteria: mapped };
+}
+
+function assessmentBudget(
+	data: Record<string, unknown>,
+): Record<string, unknown> {
+	const phased = mapRowField(rows(data.lineItems), "phase", PHASE_LABELS);
+	return {
+		...data,
+		lineItems: mapRowField(phased, "source", BUDGET_SOURCE_LABELS),
+	};
+}
+
+function resourceMonitoring(
+	data: Record<string, unknown>,
+): Record<string, unknown> {
+	const phased = mapRowField(rows(data.resourceItems), "phase", PHASE_LABELS);
+	return {
+		...data,
+		resourceItems: mapRowField(phased, "acquisitionStatus", ACQUISITION_LABELS),
+		cqiImplementRows: mapRowField(
+			rows(data.cqiImplementRows),
+			"implementationStatus",
+			IMPLEMENTATION_LABELS,
+		),
+	};
+}
+
 /** Apply the live derived fields for a form code to a copy of its data. */
 export function applyDerivedFields(
 	code: string,
@@ -112,6 +219,12 @@ export function applyDerivedFields(
 			return { ...source, ...f02(source) };
 		case "rubric_test_bank_registry":
 			return { ...source, ...f06(source, curriculum) };
+		case "peer_observation":
+			return peerObservation(source);
+		case "assessment_budget":
+			return assessmentBudget(source);
+		case "resource_monitoring":
+			return resourceMonitoring(source);
 		default:
 			return source;
 	}

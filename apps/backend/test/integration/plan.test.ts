@@ -364,6 +364,23 @@ describe.skipIf(!db)("PLAN-phase setup forms (integration)", () => {
 			expect(tsmSaved.header).toMatchObject({
 				priorYearProgramPloAvg: 72.5,
 			});
+			// NOTE: filed view/PDF read formData — rows must be snapshotted there.
+			const tsmFiled = await prisma.formSubmission.findUniqueOrThrow({
+				where: { id: tsm.draft.id },
+				select: { formData: true },
+			});
+			const tsmData = tsmFiled.formData as {
+				ploRows?: Array<Record<string, unknown>>;
+				courseRows?: Array<Record<string, unknown>>;
+				programPloAvg?: Record<string, unknown>;
+			};
+			expect(tsmData.ploRows?.[0]).toMatchObject({
+				ploCode: "ITPLAN-PLO1",
+				y1TargetPct: 74,
+				y4TargetPct: 77,
+			});
+			expect(tsmData.courseRows?.[0]).toMatchObject({ cloCode: "CLO1" });
+			expect(tsmData.programPloAvg).toEqual({ y1: 72, y2: 73, y3: 74, y4: 75 });
 
 			// --- assessment_budget ----------------------------------------------
 			const budget = await assessmentBudgetService.init(
@@ -426,6 +443,24 @@ describe.skipIf(!db)("PLAN-phase setup forms (integration)", () => {
 			});
 			expect(budgetSaved.header).toMatchObject({
 				totalBudgetRequested: 50000,
+			});
+			// NOTE: filed view/PDF read formData — line items must be snapshotted there.
+			const budgetFiled = await prisma.formSubmission.findUniqueOrThrow({
+				where: { id: budget.draft.id },
+				select: { formData: true },
+			});
+			const budgetData = budgetFiled.formData as {
+				lineItems?: Array<Record<string, unknown>>;
+				totals?: Record<string, unknown>;
+			};
+			expect(
+				budgetData.lineItems?.find(
+					(l) => l.name === "Program-specific rubric printing",
+				),
+			).toMatchObject({ phase: "act", source: "dean", estimatedCost: 2000 });
+			expect(budgetData.totals).toEqual({
+				estimatedTotal: 17000,
+				approvedTotal: 13800,
 			});
 
 			// Fixed line items cannot be removed.

@@ -63,8 +63,36 @@ describe("SubmissionPdf", () => {
 		expect(blob.size).toBeGreaterThan(0);
 	});
 
-	it("falls back to the generic dump for legacy non-xref codes", async () => {
+	it("registers authored layouts for every supporting code", () => {
+		for (const code of [
+			"peer_observation",
+			"target_setting_matrix",
+			"assessment_budget",
+			"resource_monitoring",
+			"exhibition_feedback",
+			"stakeholder_consultation",
+		]) {
+			expect(layoutForCode(code), code).toBeDefined();
+		}
+	});
+
+	it("renders supporting codes from their authored layouts", async () => {
 		const code = "peer_observation";
+		expect(layoutForCode(code)).toBeDefined();
+		const blob = await pdf(
+			<SubmissionPdf
+				submission={submission(code, {
+					header: { facultyObserved: "Dr. Cruz", observer: "Prof. Reyes" },
+					criteria: { obeSyllabusAlignment: "fully_aligned" },
+					strengths: "Clear CLO mapping",
+				})}
+			/>,
+		).toBlob();
+		expect(blob.size).toBeGreaterThan(0);
+	});
+
+	it("falls back to the generic dump for codes still without a layout", async () => {
+		const code = "action_taken";
 		expect(layoutForCode(code)).toBeUndefined();
 		const blob = await pdf(
 			<SubmissionPdf submission={submission(code, { note: "hi" })} />,

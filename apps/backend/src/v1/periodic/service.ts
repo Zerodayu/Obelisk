@@ -392,6 +392,31 @@ export class ResourceMonitoringService {
 			});
 		}
 
+		// NOTE: filed view/PDF read formData only — mirror the row tables there.
+		const [resourceItems, cqiImplementRows] = await Promise.all([
+			prisma.resourceItemRow.findMany({
+				where: { resourceMonitorId: submissionId },
+				orderBy: { name: "asc" },
+			}),
+			prisma.cqiImplementRow.findMany({
+				where: { resourceMonitorId: submissionId },
+				orderBy: { interventionDescription: "asc" },
+			}),
+		]);
+		await mergeFormData(submissionId, {
+			resourceItems: resourceItems.map((row) => ({
+				name: row.name,
+				phase: row.phase,
+				acquisitionStatus: row.acquisitionStatus,
+				remarks: row.notes,
+			})),
+			cqiImplementRows: cqiImplementRows.map((row) => ({
+				interventionDescription: row.interventionDescription,
+				implementationStatus: row.implementationStatus,
+				evidenceNotes: row.evidenceNotes,
+			})),
+		});
+
 		await periodicAudit(userId, "resource_monitoring.saved", {
 			targetRecordId: submissionId,
 		});
@@ -594,10 +619,14 @@ export class EmployerSurveyService {
 			employerProfiles: agg.employerProfiles,
 			ploRows: agg.ploRows,
 		});
-		await periodicAudit(userId, "employer_satisfaction_survey.upstream_pulled", {
-			targetRecordId: submissionId,
-			sourceCount: surveys.length,
-		});
+		await periodicAudit(
+			userId,
+			"employer_satisfaction_survey.upstream_pulled",
+			{
+				targetRecordId: submissionId,
+				sourceCount: surveys.length,
+			},
+		);
 		return {
 			sourceCount: surveys.length,
 			...(await this.get(submissionId)),
@@ -838,9 +867,13 @@ export class InstitutionalReviewService {
 
 		const existingData = asRecord(submission.formData);
 		const existingNotes = new Map<string, string>();
-		for (const row of (existingData.programReviews as Array<Record<string, unknown>>) ??
-			[]) {
-			if (typeof row.programCode === "string" && typeof row.priorityNotes === "string") {
+		for (const row of (existingData.programReviews as Array<
+			Record<string, unknown>
+		>) ?? []) {
+			if (
+				typeof row.programCode === "string" &&
+				typeof row.priorityNotes === "string"
+			) {
 				existingNotes.set(row.programCode, row.priorityNotes);
 			}
 		}
@@ -943,7 +976,7 @@ export class InstitutionalReviewService {
 					existingNotes.get(prog.code) ??
 					(hasForm("capa_plan")
 						? "Active CAPA plan on file"
-						: atRiskSuffix ?? ""),
+						: (atRiskSuffix ?? "")),
 			};
 		});
 

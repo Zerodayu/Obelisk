@@ -281,6 +281,21 @@ describe.skipIf(!db)("CHECK module (integration)", () => {
 				where: { exhibitionFeedbackId: draft.id },
 			});
 			expect(guestCount).toBe(3);
+			// NOTE: filed view/PDF read formData — guests must be snapshotted there.
+			const filed = await prisma.formSubmission.findUniqueOrThrow({
+				where: { id: draft.id },
+				select: { formData: true },
+			});
+			const guests = (
+				filed.formData as {
+					guests?: Array<Record<string, unknown>>;
+				}
+			).guests;
+			expect(guests).toHaveLength(3);
+			expect(guests?.[0]).toMatchObject({
+				guestName: "Guest A",
+				ploRatings: { PLO1: 8 },
+			});
 		} finally {
 			await cleanup(draftIds);
 		}

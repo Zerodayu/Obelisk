@@ -683,6 +683,7 @@ export class TargetSettingMatrixService {
 			userId,
 		);
 		await this.seedPloRows(draft.id, program.plos);
+		await this.snapshotFiledRows(draft.id);
 		await planAudit(userId, "target_setting_matrix.initialized", {
 			targetRecordId: draft.id,
 			programId,
@@ -845,10 +846,63 @@ export class TargetSettingMatrixService {
 		if (body.header) {
 			await mergeFormData(submissionId, { header: body.header });
 		}
+		await this.snapshotFiledRows(submissionId);
 		await planAudit(userId, "target_setting_matrix.saved", {
 			targetRecordId: submissionId,
 		});
 		return this.get(submissionId);
+	}
+
+	// NOTE: filed view/PDF read formData only — mirror the row tables there.
+	private async snapshotFiledRows(submissionId: string): Promise<void> {
+		const [ploRows, courseRows] = await Promise.all([
+			prisma.ploTargetRow.findMany({
+				where: { targetSettingMatrixId: submissionId },
+				orderBy: { sortOrder: "asc" },
+			}),
+			prisma.courseCloTargetRow.findMany({
+				where: { targetSettingMatrixId: submissionId },
+				orderBy: { sortOrder: "asc" },
+			}),
+		]);
+		const averages = programPloAverages(
+			ploRows.map((row) => ({
+				ploCode: row.ploCode,
+				targets: [
+					Number(row.y1TargetPct),
+					Number(row.y2TargetPct),
+					Number(row.y3TargetPct),
+					Number(row.y4TargetPct),
+				],
+			})),
+		);
+		await mergeFormData(submissionId, {
+			ploRows: ploRows.map((row) => ({
+				ploCode: row.ploCode,
+				statement: row.statement,
+				y1TargetPct: Number(row.y1TargetPct),
+				y2TargetPct: Number(row.y2TargetPct),
+				y3TargetPct: Number(row.y3TargetPct),
+				y4TargetPct: Number(row.y4TargetPct),
+				rationale: row.rationale,
+			})),
+			courseRows: courseRows.map((row) => ({
+				courseCode: row.courseCode,
+				courseTitle: row.courseTitle,
+				cloCode: row.cloCode,
+				y1TargetPct: toNumber(row.y1TargetPct),
+				y2TargetPct: toNumber(row.y2TargetPct),
+				y3TargetPct: toNumber(row.y3TargetPct),
+				y4TargetPct: toNumber(row.y4TargetPct),
+				notes: row.notes,
+			})),
+			programPloAvg: {
+				y1: averages[0] ?? null,
+				y2: averages[1] ?? null,
+				y3: averages[2] ?? null,
+				y4: averages[3] ?? null,
+			},
+		});
 	}
 }
 
@@ -869,6 +923,7 @@ export class AssessmentBudgetService {
 		}
 		const draft = await ensureDraft(BUDGET_CODE, programId, termId, userId);
 		await this.seedFixedItems(draft.id);
+		await this.snapshotFiledRows(draft.id);
 		await planAudit(userId, "assessment_budget.initialized", {
 			targetRecordId: draft.id,
 			programId,
@@ -1001,10 +1056,31 @@ export class AssessmentBudgetService {
 		if (body.header) {
 			await mergeFormData(submissionId, { header: body.header });
 		}
+		await this.snapshotFiledRows(submissionId);
 		await planAudit(userId, "assessment_budget.saved", {
 			targetRecordId: submissionId,
 		});
 		return this.get(submissionId);
+	}
+
+	// NOTE: filed view/PDF read formData only — mirror the line items there.
+	private async snapshotFiledRows(submissionId: string): Promise<void> {
+		const lines = await prisma.budgetLineItem.findMany({
+			where: { assessmentBudgetId: submissionId },
+			orderBy: { id: "asc" },
+		});
+		const lineItems = lines.map((line) => ({
+			phase: line.phase,
+			name: line.name,
+			estimatedCost: Number(line.estimatedCost),
+			approvedCost: toNumber(line.approvedCost),
+			source: line.source,
+			notes: line.notes,
+		}));
+		await mergeFormData(submissionId, {
+			lineItems,
+			totals: budgetTotals(lineItems),
+		});
 	}
 }
 

@@ -1,6 +1,7 @@
 /**
  * Layout lookup shared by edit and filed-submission views. All 41 canonical
- * manual forms are registered; legacy non-xref codes keep the generic dump.
+ * manual forms are registered, plus authored layouts for supporting codes
+ * with no xref entry (manual/supporting.ts); the rest keep the generic dump.
  */
 
 import {
@@ -56,6 +57,14 @@ import {
 	peoAttainmentReportLayout,
 	systemicGapReportLayout,
 } from "./manual/batch-6";
+import {
+	assessmentBudgetLayout,
+	exhibitionFeedbackLayout,
+	peerObservationLayout,
+	resourceMonitoringLayout,
+	stakeholderConsultationLayout,
+	targetSettingMatrixLayout,
+} from "./manual/supporting";
 import type { FormLayout } from "./types";
 
 /** Manual catalog order is also the stable lookup order for all 41 forms. */
@@ -101,6 +110,13 @@ export const FORM_LAYOUTS: Record<string, FormLayout> = {
 	systemic_gap_report: systemicGapReportLayout,
 	capa_plan: capaPlanLayout,
 	institutional_review: institutionalReviewLayout,
+	// NOTE: supporting codes with authored layouts (no xref entry).
+	peer_observation: peerObservationLayout,
+	target_setting_matrix: targetSettingMatrixLayout,
+	assessment_budget: assessmentBudgetLayout,
+	resource_monitoring: resourceMonitoringLayout,
+	exhibition_feedback: exhibitionFeedbackLayout,
+	stakeholder_consultation: stakeholderConsultationLayout,
 };
 
 /**
@@ -108,14 +124,8 @@ export const FORM_LAYOUTS: Record<string, FormLayout> = {
  * bespoke UI screens without a manual `F01–F41` layout entry.
  */
 export const SUPPORTING_FORM_TITLES: Record<string, string> = {
-	target_setting_matrix: "Target Setting Matrix",
-	assessment_budget: "Assessment Budget",
-	resource_monitoring: "Resource Monitoring",
-	peer_observation: "Peer Observation Record",
-	exhibition_feedback: "Portfolio Exhibition Feedback",
 	action_taken: "Action-Taken Record (At-Risk Students)",
 	plo_management: "PLO Management",
-	stakeholder_consultation: "Stakeholder Consultation Records",
 };
 
 /** `undefined` = no layout yet; the caller falls back to the generic dump. */

@@ -187,6 +187,22 @@ describe.skipIf(!db)("Periodic module (integration)", () => {
 			expect(saved.resourceItems).toHaveLength(2);
 			expect(saved.cqiImplementRows).toHaveLength(1);
 			expect(saved.header).toMatchObject({ dean: "Dr. Reyes" });
+			// NOTE: filed view/PDF read formData — rows must be snapshotted there.
+			const filed = await prisma.formSubmission.findUniqueOrThrow({
+				where: { id: draft.id },
+				select: { formData: true },
+			});
+			const data = filed.formData as {
+				resourceItems?: Array<Record<string, unknown>>;
+				cqiImplementRows?: Array<Record<string, unknown>>;
+			};
+			expect(data.resourceItems).toHaveLength(2);
+			expect(
+				data.resourceItems?.find((r) => r.name === "Assessment Software"),
+			).toMatchObject({ phase: "do", acquisitionStatus: "acquired" });
+			expect(data.cqiImplementRows?.[0]).toMatchObject({
+				implementationStatus: "fully",
+			});
 		} finally {
 			await cleanup(draftIds);
 		}

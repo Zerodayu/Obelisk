@@ -955,7 +955,7 @@ Remaining, in rough priority:
 ## 8. Open Questions
 
 - Shared Zod schemas between frontend/backend (monorepo package) vs. duplicated — currently no client schemas at all for OBE forms; decide before adding client-side validation.
-- PDF/export rendering of completed forms — currently client-side `@react-pdf/renderer`; canonical forms render the same strict `FormLayout` as the filed view (`SubmissionPdf`, `layoutForCode` + `applyDerivedFields`; legacy non-xref codes fall back to a generic dump); CQI & Loop forms use `CqiFormPdf`; no persisted `ReportExport` artifact.
+- PDF/export rendering of completed forms — currently client-side `@react-pdf/renderer`; canonical forms render the same strict `FormLayout` as the filed view (`SubmissionPdf`, `layoutForCode` + `applyDerivedFields`; supporting codes — peer observation, target setting, assessment budget, resource monitoring, exhibition feedback, stakeholder consultation — have authored layouts in `lib/forms/layouts/manual/supporting.ts` with enum labels mapped in `coverage.ts`, and the four table-backed ones snapshot their rows into `formData` on save so filed/PDF can render them; remaining legacy codes fall back to a generic dump); CQI & Loop forms use `CqiFormPdf`; no persisted `ReportExport` artifact.
 - Archive detail-artifact streaming (object-storage URL) vs. backend-proxied download for the `archives/[clusterId]` viewer.
 - Backend is the session source of truth; when `/auth/me` handles token-silent refresh, mirror that in `lib/api-client.ts`.
 - `INSTITUTION_NAV` links to `/people` (Faculty Directory) but no such route exists yet — build or remove.
