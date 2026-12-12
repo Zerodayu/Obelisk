@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
+import Script from "next/script";
 
 import "./globals.css";
 
@@ -80,14 +81,18 @@ export default function RootLayout({
 				inter.variable,
 			)}
 		>
-			<head>
-				{/* biome-ignore lint/security/noDangerouslySetInnerHtml: static theme-init script, no user input */}
-				<script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-			</head>
 			<Theme colorMode="light" storageKey={THEME_STORAGE_KEY}>
 				<StoreProvider>
 					<TooltipProvider>
 						<body className="flex min-h-full flex-col">
+							{/* NOTE: next/script inside body (not a raw tag, not a direct
+							    child of html) — beforeInteractive hoists execution to
+							    before hydration without React script-tag errors. */}
+							<Script
+								id="theme-init"
+								strategy="beforeInteractive"
+								dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+							/>
 							<UmamiConsentDrawer />
 							<Toaster />
 							{children}
