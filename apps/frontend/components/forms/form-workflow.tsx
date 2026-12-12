@@ -37,6 +37,7 @@ import { toast, toastError } from "@/components/ui/toast";
 import { api } from "@/lib/api-client";
 import { formNeedsApproval } from "@/lib/form-tags";
 import { responsiblePartyLabel } from "@/lib/forms/responsible-party";
+import { canSubmitDraft, isDevUser } from "@/lib/forms/workflow-gate";
 import { ARCHIVE_ROLES, FORM_ACCESS } from "@/lib/role-access";
 import { roleLabel, type UserRole } from "@/lib/roles";
 import {
@@ -348,10 +349,7 @@ export function FormWorkflow({
 			</li>
 		) : null;
 
-	const canSubmit =
-		(status === "draft" || status === "returned") &&
-		user != null &&
-		(isOwner || isAdmin);
+	const canSubmit = canSubmitDraft(user, submission);
 	const canDecide =
 		status === "submitted" &&
 		pendingStep != null &&
@@ -426,6 +424,17 @@ export function FormWorkflow({
 								className={`size-4 transition-transform duration-150 ${detailsOpen ? "rotate-180" : ""}`}
 							/>
 						</Button>
+					) : null}
+					{/* NOTE: explain a missing Submit instead of leaving a silent gap. */}
+					{!canSubmit &&
+					user &&
+					!isDevUser(user) &&
+					!isAdmin &&
+					(status === "draft" || status === "returned") ? (
+						<span className="text-muted-foreground text-xs">
+							Only {submission.submittedBy?.name ?? "the preparer"} can submit
+							this draft
+						</span>
 					) : null}
 					{canSubmit ? (
 						<Button
