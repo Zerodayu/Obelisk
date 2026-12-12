@@ -10,6 +10,7 @@ import {
 	PanelBottomClose,
 	PanelBottomOpen,
 	PlusIcon,
+	Printer,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -347,7 +348,7 @@ export function AppActionBar() {
 					<DropdownMenuContent side="top" align="center" className="w-56">
 						<DropdownMenuSub>
 							<DropdownMenuSubTrigger>
-								<DownloadIcon />
+								<Printer />
 								Export PDF
 							</DropdownMenuSubTrigger>
 							<DropdownMenuSubContent className="w-72">
