@@ -663,7 +663,7 @@ export function CourseAttainmentKiosk() {
 				visited={visitedSteps.has("verify-clos")}
 			>
 				<div className="bg-card overflow-hidden rounded-xl border shadow-xs">
-					<div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-200 bg-blue-50/70 px-5 py-4 text-blue-950 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-100">
+					<div className="border-info/25 bg-info/10 text-foreground flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
 						<div className="flex items-start gap-3">
 							<span className="bg-primary text-primary-foreground mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
 								2
@@ -672,7 +672,7 @@ export function CourseAttainmentKiosk() {
 								<h3 className="text-base font-semibold">
 									Verify CLOs &amp; Map
 								</h3>
-								<p className="text-xs text-blue-900/80 dark:text-blue-200/80">
+								<p className="text-info-foreground/80 text-xs">
 									Review Course Learning Outcomes and CLO–PLO connections. A
 									class-record upload fills them in automatically.
 								</p>
@@ -727,7 +727,7 @@ export function CourseAttainmentKiosk() {
 				visited={visitedSteps.has("upload-record")}
 			>
 				<div className="space-y-4">
-					<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 px-5 py-4 text-blue-950 shadow-xs dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-100">
+					<div className="border-info/25 bg-info/10 text-foreground flex flex-wrap items-center justify-between gap-3 rounded-xl border px-5 py-4 shadow-xs">
 						<div className="flex items-start gap-3">
 							<span className="bg-primary text-primary-foreground mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
 								1
@@ -736,7 +736,7 @@ export function CourseAttainmentKiosk() {
 								<h3 className="text-base font-semibold">
 									Download &amp; Upload Record
 								</h3>
-								<p className="text-xs text-blue-900/80 dark:text-blue-200/80">
+								<p className="text-info-foreground/80 text-xs">
 									Follow the 3-step checklist below to download the F01 template
 									(if needed), upload your workbook, and save attainment
 									metrics.
@@ -744,9 +744,7 @@ export function CourseAttainmentKiosk() {
 							</div>
 						</div>
 						{hasComputationRun ? (
-							<span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-								Computation Run Saved
-							</span>
+							<Badge variant="success-light">Computation Run Saved</Badge>
 						) : null}
 					</div>
 
@@ -775,7 +773,7 @@ export function CourseAttainmentKiosk() {
 					visited={visitedSteps.has("section-car")}
 				>
 					<div className="bg-card overflow-hidden rounded-xl border shadow-xs">
-						<div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-200 bg-blue-50/70 px-5 py-4 text-blue-950 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-100">
+						<div className="border-info/25 bg-info/10 text-foreground flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
 							<div className="flex items-start gap-3">
 								<span className="bg-primary text-primary-foreground mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
 									3
@@ -789,7 +787,7 @@ export function CourseAttainmentKiosk() {
 											Computation Run Active
 										</Badge>
 									</div>
-									<p className="text-xs text-blue-900/80 dark:text-blue-200/80">
+									<p className="text-info-foreground/80 text-xs">
 										Review computed per-CLO attainment, export your 1-page
 										mini-report PDF, and submit your Course Assessment Report.
 									</p>
@@ -797,37 +795,48 @@ export function CourseAttainmentKiosk() {
 							</div>
 
 							<div className="flex flex-wrap items-center gap-2">
-								<div className="bg-card/90 inline-flex items-center rounded-xl border p-0.5">
-									<button
+								{/* NOTE: default-size Buttons so tabs match the Export button height */}
+								<div
+									aria-label="Attainment & CAR sections"
+									className="bg-card/90 inline-flex items-center gap-1 rounded-full border p-1"
+									role="tablist"
+								>
+									<Button
 										type="button"
+										role="tab"
+										aria-selected={step3Tab === "summary"}
+										variant="ghost"
 										onClick={() => {
 											setStep3Tab("summary");
 											setStep3VisitedMap(
 												(prev) => new Set([...prev, "summary"]),
 											);
 										}}
-										className={`rounded-xl px-2.5 py-1 text-xs font-medium transition-colors ${
+										className={`rounded-xl ${
 											step3Tab === "summary"
-												? "bg-blue-50 text-blue-950 shadow-xs dark:bg-blue-900/50 dark:text-blue-100"
-												: "text-muted-foreground hover:text-foreground"
+												? "bg-info/10 text-info-foreground hover:bg-info/10 hover:text-info-foreground shadow-xs"
+												: "text-muted-foreground"
 										}`}
 									>
 										CLO Attainment Summary
-									</button>
-									<button
+									</Button>
+									<Button
 										type="button"
+										role="tab"
+										aria-selected={step3Tab === "car"}
+										variant="ghost"
 										onClick={() => {
 											setStep3Tab("car");
 											setStep3VisitedMap((prev) => new Set([...prev, "car"]));
 										}}
-										className={`rounded-xl px-2.5 py-1 text-xs font-medium transition-colors ${
+										className={`rounded-xl ${
 											step3Tab === "car"
-												? "bg-blue-50 text-blue-950 shadow-xs dark:bg-blue-900/50 dark:text-blue-100"
-												: "text-muted-foreground hover:text-foreground"
+												? "bg-info/10 text-info-foreground hover:bg-info/10 hover:text-info-foreground shadow-xs"
+												: "text-muted-foreground"
 										}`}
 									>
 										Course Assessment Report
-									</button>
+									</Button>
 								</div>
 								<Button
 									type="button"
@@ -886,7 +895,7 @@ export function CourseAttainmentKiosk() {
 					visited={visitedSteps.has("at-risk")}
 				>
 					<div className="bg-card overflow-hidden rounded-xl border shadow-xs">
-						<div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-200 bg-blue-50/70 px-5 py-4 text-blue-950 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-100">
+						<div className="border-info/25 bg-info/10 text-foreground flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
 							<div className="flex items-start gap-3">
 								<span className="bg-primary text-primary-foreground mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
 									4
@@ -909,7 +918,7 @@ export function CourseAttainmentKiosk() {
 											</Badge>
 										)}
 									</div>
-									<p className="text-xs text-blue-900/80 dark:text-blue-200/80">
+									<p className="text-info-foreground/80 text-xs">
 										Select affected students and document the academic
 										intervention. Flags clear once approved.
 									</p>

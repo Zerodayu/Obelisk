@@ -204,11 +204,11 @@ export function KioskShell({
 								const isAttention = step.status === "attention";
 
 								const pillClasses = isActive
-									? "border-blue-200 bg-blue-50/70 text-blue-950 ring-1 ring-blue-200/70 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100 dark:ring-blue-800"
+									? "border-info/30 bg-info/10 text-info-foreground ring-1 ring-info/30"
 									: isAttention
-										? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/70 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300"
+										? "border-warning/30 bg-warning/10 text-warning-foreground hover:bg-warning/15"
 										: isDone
-											? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
+											? "border-success/30 bg-success/10 text-success-foreground hover:bg-success/15"
 											: stepLocked
 												? "border-transparent bg-transparent text-muted-foreground opacity-75 hover:bg-muted/50"
 												: "border-border/70 bg-background text-foreground hover:bg-muted/50";
@@ -216,9 +216,9 @@ export function KioskShell({
 								const circleClasses = isActive
 									? "bg-primary text-primary-foreground"
 									: isDone
-										? "bg-emerald-600 text-white"
+										? "bg-success text-white"
 										: isAttention
-											? "bg-amber-500 text-white"
+											? "bg-warning text-white"
 											: "bg-muted text-muted-foreground";
 
 								return (
@@ -250,7 +250,7 @@ export function KioskShell({
 												{step.title}
 											</span>
 											{isAttention && step.statusLabel ? (
-												<span className="hidden rounded-full border border-amber-300 bg-amber-100/80 px-1.5 py-0.5 text-xs font-medium text-amber-900 lg:inline dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-200">
+												<span className="border-warning/40 bg-warning/15 text-warning-foreground hidden rounded-full border px-1.5 py-0.5 text-xs font-medium lg:inline">
 													{step.statusLabel}
 												</span>
 											) : null}
@@ -455,7 +455,7 @@ export function SpecializedEvidenceDrawer({
 														{item.description}
 													</p>
 													{item.hint ? (
-														<p className="text-xs font-medium text-amber-700">
+														<p className="text-warning-foreground text-xs font-medium">
 															{item.hint}
 														</p>
 													) : null}
