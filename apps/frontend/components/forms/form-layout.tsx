@@ -386,6 +386,67 @@ export function groupTableRows(value: unknown, spec: TableSpec) {
 	}));
 }
 
+/** NOTE: every path-backed table shows at least this many rows; filled tables never gain extra blank rows. */
+export const MIN_VISIBLE_TABLE_ROWS = 3;
+
+/** NOTE: an explicit `blankRows` overrides the minimum; `0` disables padding. */
+export function tableRowMinimum(spec: TableSpec): number {
+	return spec.blankRows ?? MIN_VISIBLE_TABLE_ROWS;
+}
+
+function isEmptyCell(value: unknown, column: Column): boolean {
+	if (value === null || value === undefined) return true;
+	// NOTE: derived checkboxes render an unchecked box for false, so false means unfilled there.
+	if (column.checkedValue !== undefined && value === false) return true;
+	if (typeof value === "string") return value.trim() === "";
+	if (Array.isArray(value)) return value.length === 0;
+	return false;
+}
+
+/** NOTE: generated rows (readOnlyWhenTrue) are never blank, even when their cells render empty. */
+export function isBlankTableRow(
+	row: Record<string, unknown>,
+	columns: Column[],
+	spec?: TableSpec,
+): boolean {
+	if (spec?.readOnlyWhenTrue && row[spec.readOnlyWhenTrue] === true)
+		return false;
+	// NOTE: a columnless table has nothing to judge blankness by — keep its rows.
+	if (columns.length === 0) return false;
+	return columns.every((column) =>
+		isEmptyCell(columnValue(row, column), column),
+	);
+}
+
+/** NOTE: only trailing blank rows trim — a blank between filled rows may be structural. */
+export function trimTrailingBlankTableRows(
+	entries: TableRowEntry[],
+	columns: Column[],
+	spec?: TableSpec,
+): TableRowEntry[] {
+	let end = entries.length;
+	while (end > 0 && isBlankTableRow(entries[end - 1].row, columns, spec))
+		end -= 1;
+	return entries.slice(0, end);
+}
+
+/** NOTE: trim trailing blanks, then pad the total up to the minimum row count. */
+export function visibleTableRows(
+	entries: TableRowEntry[],
+	spec: TableSpec,
+	columns: Column[],
+): TableRowEntry[] {
+	const trimmed = trimTrailingBlankTableRows(entries, columns, spec);
+	const padding = Math.max(0, tableRowMinimum(spec) - trimmed.length);
+	return [
+		...trimmed,
+		...Array.from({ length: padding }, (_, index) => ({
+			row: {},
+			index: entries.length + index,
+		})),
+	];
+}
+
 export function tableRows(value: unknown, spec: TableSpec): unknown {
 	if (!spec.rowPath) return value;
 	const keys = spec.rowPath.split(".");
@@ -413,10 +474,13 @@ function TableBody({
 	entries,
 	spec,
 	strict,
+	padToMinimum = false,
 }: {
 	entries: TableRowEntry[];
 	spec: TableSpec;
 	strict: boolean;
+	// NOTE: only path-backed array tables trim/pad; static manual rows render verbatim.
+	padToMinimum?: boolean;
 }) {
 	const columns = (
 		strict && spec.filedColumns ? spec.filedColumns : spec.columns
@@ -425,14 +489,9 @@ function TableBody({
 		const source = spec.columns.find((item) => item.key === column.key)?.source;
 		return source ? { ...column, source } : column;
 	});
-	const blankRows = strict && entries.length === 0 ? (spec.blankRows ?? 1) : 0;
-	const rows = [
-		...entries,
-		...Array.from({ length: blankRows }, (_, index) => ({
-			row: {},
-			index: entries.length + index,
-		})),
-	];
+	const rows = padToMinimum
+		? visibleTableRows(entries, spec, columns)
+		: entries;
 	return (
 		<div className="overflow-x-auto rounded-2xl border">
 			<table className="w-full text-sm">
@@ -487,6 +546,13 @@ export function DataTable({
 }) {
 	const path = strict && spec.filedPath ? spec.filedPath : spec.path;
 	const stored = path ? getPath(data, path) : spec.staticRows;
+	// NOTE: record-shaped tables (non-array stored value) keep their rows verbatim.
+	const padToMinimum =
+		Boolean(path) &&
+		(spec.rowPath !== undefined ||
+			stored === undefined ||
+			stored === null ||
+			Array.isArray(stored));
 	const value = tableRows(stored, spec);
 	const grouped = groupTableRows(value, spec);
 	const groups =
@@ -510,7 +576,12 @@ export function DataTable({
 						{spec.groupBy ? (
 							<h5 className="text-sm font-medium">{group.label}</h5>
 						) : null}
-						<TableBody entries={group.entries} spec={spec} strict={strict} />
+						<TableBody
+							entries={group.entries}
+							padToMinimum={padToMinimum}
+							spec={spec}
+							strict={strict}
+						/>
 					</div>
 				))
 			)}

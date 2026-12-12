@@ -56,6 +56,8 @@ import {
 	layoutSectionBlocks,
 	renderValue,
 	tableRowEntries,
+	tableRowMinimum,
+	trimTrailingBlankTableRows,
 	type TableRowEntry,
 } from "./form-layout";
 
@@ -805,9 +807,37 @@ function EditorTableBody({
 }) {
 	const path = spec.path;
 	if (!path) return null;
+	// NOTE: only addable tables trim — a fixed editable table's blank rows are fillable slots.
+	// NOTE: trailing blanks hide here; the payload drops them only when an edit writes rows back.
+	const trimmedEntries =
+		spec.addable === true
+			? trimTrailingBlankTableRows(entries, spec.columns, spec)
+			: entries;
+	const minimumRequested = tableRowMinimum(spec);
+	const minimum = spec.addable
+		? spec.maxRows === undefined
+			? minimumRequested
+			: Math.min(minimumRequested, spec.maxRows)
+		: 0;
+	const groupKey =
+		spec.groupValue ??
+		(spec.groupBy ? String(entries[0]?.row[spec.groupBy] ?? "") : undefined);
+	const templateRow = (): Record<string, unknown> => ({
+		...blankRow(spec, rows[0]),
+		...(spec.groupBy && groupKey !== undefined
+			? { [spec.groupBy]: groupKey }
+			: {}),
+	});
+	const displayEntries: TableRowEntry[] = [
+		...trimmedEntries,
+		...Array.from(
+			{ length: Math.max(0, minimum - trimmedEntries.length) },
+			(_, index) => ({ row: templateRow(), index: rows.length + index }),
+		),
+	];
 	const showRemove =
 		spec.removable === true &&
-		entries.some(({ row }) => !isLockedRow(row, spec));
+		trimmedEntries.some(({ row }) => !isLockedRow(row, spec));
 
 	return (
 		<div className="overflow-x-auto rounded-2xl border">
@@ -842,7 +872,7 @@ function EditorTableBody({
 					</tr>
 				</thead>
 				<tbody>
-					{entries.map(({ row, index }) => {
+					{displayEntries.map(({ row, index }) => {
 						const locked = isLockedRow(row, spec);
 						return (
 							<tr className="border-b last:border-0" key={index}>
@@ -876,12 +906,16 @@ function EditorTableBody({
 														{ ...row, [targetKey]: nextVal },
 														spec.columns,
 													);
-													onChange(
-														path,
-														rows.map((r, rIdx) =>
-															rIdx === index ? updatedRow : r,
-														),
-													);
+													// NOTE: typing in a padded row materializes it, plus any pads before it.
+													const nextRows = [...rows];
+													if (index < nextRows.length) {
+														nextRows[index] = updatedRow;
+													} else {
+														while (nextRows.length < index)
+															nextRows.push(templateRow());
+														nextRows.push(updatedRow);
+													}
+													onChange(path, nextRows);
 												}}
 												spec={{
 													...column,
@@ -902,7 +936,7 @@ function EditorTableBody({
 								})}
 								{showRemove ? (
 									<td className="px-3 py-2">
-										{!locked ? (
+										{!locked && index < rows.length ? (
 											<Button
 												aria-label="Remove row"
 												type="button"
@@ -945,7 +979,7 @@ function EditorTable({
 	if (!path) return <DataTable data={data} spec={spec} />;
 	const stored = getPath(data, path);
 	// NOTE: static rows seed first entry when a module has not materialized them;
-	// addable editable tables with empty/undefined storage still show "+ Add row".
+	// addable tables pad to the minimum rows in the editor body below.
 	const rawValue = stored === undefined ? (spec.staticRows ?? stored) : stored;
 	const value =
 		rawValue === undefined && spec.editable === true && spec.addable === true
@@ -962,8 +996,18 @@ function EditorTable({
 	}
 
 	const entries = tableRowEntries(value);
-	const rows = entries.map(({ row }) => row);
+	// NOTE: addable writes go through the trimmed prefix, so the first edit drops trailing blanks.
+	const rows = (
+		spec.addable === true
+			? trimTrailingBlankTableRows(entries, spec.columns, spec)
+			: entries
+	).map(({ row }) => row);
 	const groups = groupTableRows(value, spec);
+	const visibleGroups =
+		groups.length > 0
+			? groups
+			: [{ label: "", entries: [] as TableRowEntry[] }];
+	const showTable = rows.length > 0 || spec.addable === true;
 	const tableError = errors?.[path];
 
 	return (
@@ -980,26 +1024,24 @@ function EditorTable({
 					{spec.title}
 				</p>
 			) : null}
-			{entries.length === 0 ? (
+			{!showTable ? (
 				<p className="text-muted-foreground text-sm">
 					{spec.emptyText ?? "No entries filed"}
 				</p>
 			) : (
-				groups.map((group) => (
+				visibleGroups.map((group) => (
 					<div className="space-y-1.5" key={group.label}>
-						{spec.groupBy ? (
+						{spec.groupBy && group.label ? (
 							<h5 className="text-sm font-medium">{group.label}</h5>
 						) : null}
-						{group.entries.length > 0 ? (
-							<EditorTableBody
-								entries={group.entries}
-								errors={errors}
-								fieldOptions={fieldOptions}
-								onChange={onChange}
-								rows={rows}
-								spec={spec}
-							/>
-						) : null}
+						<EditorTableBody
+							entries={group.entries}
+							errors={errors}
+							fieldOptions={fieldOptions}
+							onChange={onChange}
+							rows={rows}
+							spec={spec}
+						/>
 					</div>
 				))
 			)}

@@ -79,7 +79,7 @@ export interface TableSpec {
 	columns: Column[];
 	/** Static manual rows when the table has no payload path. */
 	staticRows?: Record<string, unknown>[];
-	/** Blank rows shown in the filed view when no records exist. */
+	/** Minimum visible rows for a path-backed table (trailing blanks trimmed first); defaults to 3, `0` disables padding. */
 	blankRows?: number;
 	emptyText?: string;
 	/** Exact manual columns for filed view; editor columns may stay specialized. */

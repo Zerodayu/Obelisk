@@ -4,7 +4,30 @@ import { describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { FormLayoutView } from "@/components/forms/form-layout";
-import type { FormLayout } from "@/lib/forms/layouts";
+import type { FormLayout, TableSpec } from "@/lib/forms/layouts";
+
+// NOTE: counts body rows only (total <tr> minus the header row).
+function bodyRowCount(html: string): number {
+	return (html.match(/<tr/g) ?? []).length - 1;
+}
+
+function renderFiledTable(table: TableSpec, data: unknown): string {
+	return renderToStaticMarkup(
+		<FormLayoutView
+			data={data}
+			layout={{
+				title: "T",
+				sections: [{ title: "S", blocks: [{ type: "table", table }] }],
+			}}
+			strict
+		/>,
+	);
+}
+
+const valueTable: TableSpec = {
+	path: "rows",
+	columns: [{ key: "value", label: "Value" }],
+};
 
 describe("filed form layout", () => {
 	it("renders only manual content with blank cells and reference formatting", () => {
@@ -162,6 +185,61 @@ describe("filed form layout", () => {
 
 		expect(html).toContain("CLO1 · 1");
 		expect(html).toContain("D / CLO1");
+	});
+
+	it("pads an empty path-backed table to the 3-row minimum by default", () => {
+		const html = renderFiledTable(valueTable, { rows: [] });
+		expect(bodyRowCount(html)).toBe(3);
+	});
+
+	it("pads a short filled table to 3 rows total, without adding rows beyond filled ones", () => {
+		expect(
+			bodyRowCount(renderFiledTable(valueTable, { rows: [{ value: "a" }] })),
+		).toBe(3);
+		expect(
+			bodyRowCount(
+				renderFiledTable(valueTable, {
+					rows: [
+						{ value: "a" },
+						{ value: "b" },
+						{ value: "c" },
+						{ value: "d" },
+						{ value: "e" },
+					],
+				}),
+			),
+		).toBe(5);
+	});
+
+	it("trims trailing stored blank rows but keeps a blank row between filled ones", () => {
+		const trimmed = renderFiledTable(valueTable, {
+			rows: [
+				{ value: "a" },
+				{ value: "b" },
+				{},
+				{ value: "" },
+				{ value: "  " },
+			],
+		});
+		expect(bodyRowCount(trimmed)).toBe(3);
+
+		const interleaved = renderFiledTable(valueTable, {
+			rows: [{ value: "a" }, {}, { value: "b" }],
+		});
+		expect(bodyRowCount(interleaved)).toBe(3);
+		expect(interleaved).toContain("a");
+		expect(interleaved).toContain("b");
+	});
+
+	it("renders static manual rows verbatim without the minimum pad", () => {
+		const html = renderFiledTable(
+			{
+				staticRows: [{ value: "" }],
+				columns: [{ key: "value", label: "Value" }],
+			},
+			{},
+		);
+		expect(bodyRowCount(html)).toBe(1);
 	});
 
 	it("hides database ids from the diagnostic extra-data list", () => {

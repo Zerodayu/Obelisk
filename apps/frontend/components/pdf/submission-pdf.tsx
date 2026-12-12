@@ -17,6 +17,7 @@ import {
 	groupTableRows,
 	layoutSectionBlocks,
 	tableRows,
+	visibleTableRows,
 } from "@/components/forms/form-layout";
 import { applyDerivedFields } from "@/lib/forms/coverage";
 import {
@@ -385,6 +386,13 @@ function PdfChecklist({
 function PdfTable({ data, spec }: { data: unknown; spec: TableSpec }) {
 	const path = spec.filedPath ?? spec.path;
 	const stored = path ? getPath(data, path) : spec.staticRows;
+	// NOTE: mirror DataTable — record-shaped and static tables render verbatim.
+	const padToMinimum =
+		Boolean(path) &&
+		(spec.rowPath !== undefined ||
+			stored === undefined ||
+			stored === null ||
+			Array.isArray(stored));
 	const value = tableRows(stored, spec);
 	const groups = groupTableRows(value, spec);
 	const columns = spec.filedColumns ?? spec.columns;
@@ -396,12 +404,10 @@ function PdfTable({ data, spec }: { data: unknown; spec: TableSpec }) {
 				<Text style={styles.tableTitle}>{pdfSafe(spec.title)}</Text>
 			) : null}
 			{grouped.map((group) => {
-				const blankRows =
-					group.entries.length === 0 ? (spec.blankRows ?? 1) : 0;
-				const rows = [
-					...group.entries,
-					...Array.from({ length: blankRows }, () => ({ row: {}, index: -1 })),
-				];
+				// NOTE: padded rows carry `{}` cells, which render blank via filedText.
+				const rows = padToMinimum
+					? visibleTableRows(group.entries, spec, columns)
+					: group.entries;
 				return (
 					<View key={group.label} style={{ marginTop: 2 }}>
 						{spec.groupBy && group.label ? (
