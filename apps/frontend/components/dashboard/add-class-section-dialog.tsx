@@ -60,7 +60,7 @@ interface AddClassSectionDialogProps {
 const emptyClo = (): CloRow => ({ code: "", description: "" });
 
 /**
- * Create a class section from the dashboard's academic-context card.
+ * Create a class section from the academic-context card or the app action bar.
  *
  * Admin picks the program; a faculty/chair section lands in the caller's own
  * program (the backend derives it and enforces the scope). The backend also

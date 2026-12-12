@@ -2,9 +2,6 @@
 
 import { useAtomValue, useSetAtom } from "jotai";
 import {
-	ArrowLeftIcon,
-	ArrowRightIcon,
-	BookOpenIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	DownloadIcon,
@@ -20,6 +17,13 @@ import { ActionTakenForm } from "@/components/forms/action-taken-form";
 import { CarForm } from "@/components/forms/car-form";
 import { ClassRecordUpload } from "@/components/forms/class-record-upload";
 import { CloSummaryForm } from "@/components/forms/clo-summary-form";
+import {
+	formatSemesterLabel,
+	loadSectionCardsData,
+	SectionCardsGrid,
+	sectionYearHint,
+	type SectionCardStatus,
+} from "@/components/kiosk/class-section-cards";
 import {
 	type EvidenceGroupDef,
 	KioskShell,
@@ -49,7 +53,6 @@ import {
 	ingestStatusAtom,
 	resetIngestAtom,
 	sectionAtUploadAtom,
-	type UploadHistoryRecord,
 } from "@/lib/store/atoms/ingest";
 import {
 	scopedNarrativeCacheAtom,
@@ -57,30 +60,10 @@ import {
 	toPdfAdvisoryNarrative,
 } from "@/lib/store/atoms/scoped-narrative";
 import { userAtom } from "@/lib/store/atoms/user";
-import { listClassSections, listClos } from "@/server/actions/academic";
+import { listClos } from "@/server/actions/academic";
 import { type AtRiskFlagRow, listAtRiskFlags } from "@/server/actions/at-risk";
 import { listCloPloMaps } from "@/server/actions/plan";
 import { generateCloSummary } from "@/server/actions/rollup";
-
-interface SectionCardStatus {
-	hasRun: boolean;
-	atRiskStudents: number;
-	atRiskFlags: number;
-}
-
-function formatSemesterLabel(semester: string): string {
-	const clean = semester.trim();
-	if (clean === "1") return "1st Sem";
-	if (clean === "2") return "2nd Sem";
-	if (clean === "3" || clean.toLowerCase().includes("sum")) return "Summer";
-	return clean;
-}
-
-function sectionYearHint(sectionCode: string): string {
-	const trimmed = sectionCode.trim();
-	if (!trimmed) return "Section —";
-	return /^y\d/i.test(trimmed) ? trimmed : `Section ${trimmed}`;
-}
 
 const COURSE_EVIDENCE_GROUPS: EvidenceGroupDef[] = [
 	{
@@ -258,90 +241,14 @@ export function CourseAttainmentKiosk() {
 		setStep3VisitedMap(new Set(["summary"]));
 	}, [contextKey]);
 
+	// NOTE: card data loader is shared with the action bar's Switch Class drawer.
 	const loadSectionCards = useCallback(async () => {
 		setLoadingSections(true);
 		try {
-			let loadedSections: ClassSection[] = [];
-			const res = await listClassSections();
-			if (res.ok && res.data.length > 0) {
-				loadedSections = res.data;
-			} else {
-				loadedSections = await api
-					.get<ClassSection[]>("/academic/class-sections")
-					.catch(() => []);
-			}
+			const { sections: loadedSections, statuses } =
+				await loadSectionCardsData();
 			setSections(loadedSections);
-
-			if (loadedSections.length === 0) {
-				setSectionStatuses({});
-				return;
-			}
-
-			const [flagsRes, historyRes] = await Promise.all([
-				listAtRiskFlags().catch(() => null),
-				api.get<UploadHistoryRecord[]>("/ingest/history").catch(() => []),
-			]);
-
-			const completedFromHistory = new Set(
-				(historyRes ?? [])
-					.filter((h) => h.status === "completed" && h.computationRunId)
-					.map((h) => h.classSectionId),
-			);
-
-			const flagsBySection = new Map<
-				string,
-				{ flags: number; students: Set<string> }
-			>();
-			if (flagsRes?.ok) {
-				for (const flag of flagsRes.data) {
-					const sid = flag.cloAttainment?.classSectionId;
-					if (!sid) continue;
-					const entry = flagsBySection.get(sid) ?? {
-						flags: 0,
-						students: new Set<string>(),
-					};
-					entry.flags += 1;
-					entry.students.add(flag.studentId);
-					flagsBySection.set(sid, entry);
-				}
-			}
-
-			// Verify rollup presence for sections without an explicit completed upload row
-			const unverifiedSections = loadedSections.filter(
-				(s) => !completedFromHistory.has(s.id) && !flagsBySection.has(s.id),
-			);
-			const rollupChecks = await Promise.all(
-				unverifiedSections.slice(0, 20).map(async (s) => {
-					const runCheck = await api
-						.get<{ rows?: unknown[] }>("/rollup/clo-attainment", {
-							query: { classSectionId: s.id },
-						})
-						.catch(() => null);
-					return [
-						s.id,
-						Boolean(runCheck?.rows && runCheck.rows.length > 0),
-					] as const;
-				}),
-			);
-			const rollupReadySet = new Set(
-				rollupChecks.filter(([, ok]) => ok).map(([id]) => id),
-			);
-
-			const nextStatuses: Record<string, SectionCardStatus> = {};
-			for (const s of loadedSections) {
-				const flagEntry = flagsBySection.get(s.id);
-				const atRiskCount = flagEntry?.flags ?? 0;
-				const hasRun =
-					completedFromHistory.has(s.id) ||
-					rollupReadySet.has(s.id) ||
-					atRiskCount > 0;
-				nextStatuses[s.id] = {
-					hasRun,
-					atRiskFlags: atRiskCount,
-					atRiskStudents: flagEntry?.students.size ?? 0,
-				};
-			}
-			setSectionStatuses(nextStatuses);
+			setSectionStatuses(statuses);
 		} finally {
 			setLoadingSections(false);
 		}
@@ -374,11 +281,6 @@ export function CourseAttainmentKiosk() {
 		},
 		[resetIngest, sectionAtUpload, sectionStatuses, setSectionContext],
 	);
-
-	const handleSwitchClass = useCallback(() => {
-		setSectionContext(null);
-		setActiveStepId("upload-record");
-	}, [setSectionContext]);
 
 	const cacheKey = `${classSectionId.trim()}|${selectedSection?.course.id ?? ""}|${
 		selectedSection?.course.programId || programId.trim()
@@ -660,104 +562,14 @@ export function CourseAttainmentKiosk() {
 					) : null}
 				</div>
 
-				{!isMounted || loadingSections ? (
-					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-						{[1, 2, 3].map((slot) => (
-							<div
-								key={slot}
-								className="bg-muted/40 border-border h-36 animate-pulse rounded-xl border"
-							/>
-						))}
-					</div>
-				) : sections.length === 0 ? (
-					<div className="border-border bg-muted/20 flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-12 text-center">
-						<BookOpenIcon className="text-muted-foreground size-8" />
-						<div className="space-y-1">
-							<p className="text-foreground text-sm font-semibold">
-								No Assigned Class Sections Found
-							</p>
-							<p className="text-muted-foreground text-xs">
-								Create a class section to initialize your Course Outcomes and
-								class record template.
-							</p>
-						</div>
-						{canAddSection ? (
-							<Button
-								type="button"
-								variant="outline"
-								onClick={() => setAddSectionOpen(true)}
-							>
-								<PlusIcon className="mr-1.5 size-3.5" />
-								Add Class Section
-							</Button>
-						) : null}
-					</div>
-				) : (
-					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-						{sections.map((section) => {
-							const cardStatus = sectionStatuses[section.id];
-							const flags = cardStatus?.atRiskFlags ?? 0;
-							const ready = cardStatus?.hasRun ?? false;
-
-							const badgeLabel =
-								flags > 0
-									? "At-Risk Action Needed"
-									: ready
-										? "Attainment Ready"
-										: "Needs Upload";
-							const badgeClasses =
-								flags > 0
-									? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-									: ready
-										? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-										: "border-blue-200 bg-blue-50/80 text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200";
-
-							return (
-								<button
-									key={section.id}
-									type="button"
-									onClick={() => handleSelectSection(section)}
-									className="bg-background hover:border-primary/50 hover:bg-card group flex h-full flex-col justify-between gap-4 rounded-xl border p-4 text-left shadow-xs transition-all hover:shadow-md"
-								>
-									<div className="space-y-2.5">
-										<div className="flex flex-wrap items-center justify-between gap-2">
-											<span className="rounded-xl border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-950 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-100">
-												{section.course.code}
-											</span>
-											<span
-												className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${badgeClasses}`}
-											>
-												{badgeLabel}
-											</span>
-										</div>
-										<p className="text-foreground line-clamp-2 text-sm font-semibold">
-											{section.course.title}
-										</p>
-										<p className="text-muted-foreground text-xs">
-											{sectionYearHint(section.sectionCode)} ·{" "}
-											{section.term.schoolYear}{" "}
-											{formatSemesterLabel(section.term.semester)}
-										</p>
-									</div>
-
-									<div className="flex items-center justify-between border-t pt-2.5 text-xs">
-										<span className="text-muted-foreground">
-											{flags > 0
-												? `${cardStatus.atRiskStudents} flagged student${cardStatus.atRiskStudents === 1 ? "" : "s"}`
-												: ready
-													? "CAR & CLO ready"
-													: "Pending workbook"}
-										</span>
-										<span className="text-primary inline-flex items-center gap-1 font-semibold group-hover:underline">
-											Open
-											<ArrowRightIcon className="size-3.5" />
-										</span>
-									</div>
-								</button>
-							);
-						})}
-					</div>
-				)}
+				<SectionCardsGrid
+					sections={sections}
+					statuses={sectionStatuses}
+					loading={!isMounted || loadingSections}
+					canAddSection={canAddSection}
+					onSelect={handleSelectSection}
+					onAddSection={() => setAddSectionOpen(true)}
+				/>
 			</div>
 
 			<AddClassSectionDialog
@@ -819,10 +631,6 @@ export function CourseAttainmentKiosk() {
 						className={`mr-1.5 size-3.5 ${checking ? "animate-spin" : ""}`}
 					/>
 					Refresh
-				</Button>
-				<Button type="button" variant="outline" onClick={handleSwitchClass}>
-					<ArrowLeftIcon className="mr-1.5 size-3.5" />
-					Switch Class
 				</Button>
 			</div>
 		</div>

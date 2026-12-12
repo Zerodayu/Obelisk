@@ -21,8 +21,9 @@ import { cn } from "@/lib/utils";
 
 export const useToast = useToastContext;
 
+// NOTE: top-center so toasts never bury the bottom app action bar.
 export const toast = createToaster({
-  placement: "bottom",
+  placement: "top",
   overlap: true,
   max: 4,
 });

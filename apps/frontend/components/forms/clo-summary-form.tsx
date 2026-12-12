@@ -73,7 +73,7 @@ interface CloSummaryPayload {
 
 export function CloSummaryForm() {
 	const [payload, setPayload] = useState<CloSummaryPayload | null>(null);
-	// NOTE: target section comes from the dashboard picker, not local state.
+	// NOTE: target section comes from the workflow picker, not local state.
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
 	const selectedSection = useAtomValue(selectedClassSectionAtom);

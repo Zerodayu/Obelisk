@@ -114,7 +114,7 @@ function DocumentHeader({
 	);
 }
 
-/** Program / year / section / preparer on the edit screen, from the dashboard picker. */
+/** Program / year / section / preparer on the edit screen, from the workflow picker. */
 function EditIdentity() {
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);

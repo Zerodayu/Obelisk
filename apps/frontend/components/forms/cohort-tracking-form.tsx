@@ -93,7 +93,7 @@ interface CohortPayload {
 export function CohortTrackingForm() {
 	const [payload, setPayload] = useState<CohortPayload | null>(null);
 	const [annotations, setAnnotations] = useState<CohortAnnotation[]>([]);
-	// NOTE: academic context comes from the dashboard picker, not local state.
+	// NOTE: academic context comes from the workflow picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
 	const refreshCohort = useSetAtom(refreshCohortTrendsAtom);

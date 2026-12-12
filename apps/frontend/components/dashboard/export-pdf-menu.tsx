@@ -65,7 +65,7 @@ import {
 } from "./export-pdf-rows";
 
 /**
- * Dashboard's single PDF export entry point.
+ * The app action bar's single PDF export entry point.
  *
  * Preparers get one item per submission from `scope=mine`. The VPAA never
  * prepares submissions, so its menu lists the institution-wide CQI records
@@ -391,7 +391,8 @@ export function ExportPdfMenu() {
 				{busyId ? <Spinner /> : <DownloadIcon />}
 				Export PDF
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" className="w-72">
+			{/* NOTE: side="top" — the trigger lives in the bottom action bar, so the menu must open upward. */}
+			<DropdownMenuContent align="center" side="top" className="w-72">
 				{canViewInstitutionalReport ? (
 					<DropdownMenuGroup>
 						<DropdownMenuLabel>Reports</DropdownMenuLabel>

@@ -94,7 +94,7 @@ export function PloSummaryForm() {
 		{ code: string; title: string }[]
 	>([]);
 	const [instructorOptions, setInstructorOptions] = useState<string[]>([]);
-	// NOTE: academic context comes from the dashboard picker, not local state.
+	// NOTE: academic context comes from the workflow picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
 	const programs = useAtomValue(programsAtom);

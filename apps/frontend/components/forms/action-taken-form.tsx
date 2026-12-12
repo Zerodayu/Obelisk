@@ -80,7 +80,7 @@ function groupFlags(rows: AtRiskFlagRow[]): WatchlistEntry[] {
 }
 
 export function ActionTakenForm() {
-	// NOTE: target section comes from the dashboard picker — the watchlist below
+	// NOTE: target section comes from the workflow picker — the watchlist below
 	// reloads automatically whenever it changes.
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
 	const [flags, setFlags] = useState<AtRiskFlagRow[]>([]);

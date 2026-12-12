@@ -22,7 +22,7 @@ import {
 import { userAtom } from "@/lib/store/atoms/user";
 
 /**
- * The app's single academic-context picker, rendered on the dashboard: one
+ * The app's single academic-context picker, rendered by the workflow shells: one
  * Program → Term → Class-section chain bound to the global atoms that every
  * form reads in place of its own selectors. Picking a class section back-fills
  * program + term (the section implies both), so "select one file, it applies
@@ -56,7 +56,7 @@ export function AcademicContextPicker({
 
 	// NOTE: the reference lists are module-scoped and cached, so a soft
 	// navigation (or an earlier failed fetch) leaves them stale/empty. Re-fetch
-	// on every dashboard visit so the picker always reflects the live data.
+	// on every workflow visit so the picker always reflects the live data.
 	useEffect(() => {
 		refreshProgramList();
 		refreshTermList();

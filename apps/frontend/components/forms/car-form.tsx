@@ -32,7 +32,7 @@ import { generateCar, saveCar } from "@/server/actions/car";
 export function CarForm() {
 	const [payload, setPayload] = useAtom(carPayloadAtom);
 	const [dirty, setDirty] = useAtom(carDirtyAtom);
-	// NOTE: target section comes from the dashboard picker, not local state.
+	// NOTE: target section comes from the workflow picker, not local state.
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
 	// NOTE: a slow generation must not install a payload after the context moved.
 	const sectionRef = useRef(classSectionId);
@@ -41,7 +41,7 @@ export function CarForm() {
 	const [saving, setSaving] = useState(false);
 
 	// NOTE: changing the global section drops a CAR loaded for another section
-	// (was inline in the section select's onChange before the dashboard picker).
+	// (was inline in the section select's onChange before the workflow picker).
 	useEffect(() => {
 		if (payload && classSectionId !== payload.classSectionId) {
 			setPayload(null);

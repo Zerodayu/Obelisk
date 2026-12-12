@@ -58,7 +58,7 @@ export function AparForm({
 	hideWizardStepper?: boolean;
 }) {
 	const [payload, setPayload] = useState<AparPayload | null>(null);
-	// NOTE: program + term come from the dashboard picker, not local state.
+	// NOTE: program + term come from the workflow picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
 	const [loading, setLoading] = useState(false);

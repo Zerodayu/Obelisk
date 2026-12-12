@@ -6,14 +6,12 @@ import { FacultyDashboard } from "@/app/(app)/dashboard/faculty-dashboard";
 import { ProgramChairDashboard } from "@/app/(app)/dashboard/program-chair-dashboard";
 import { SystemAdminDashboard } from "@/app/(app)/dashboard/system-admin-dashboard";
 import { VpaaDashboard } from "@/app/(app)/dashboard/vpaa-dashboard";
-import { AcademicContextPicker } from "@/components/dashboard/academic-context";
 import { RoleChecklist } from "@/components/dashboard/role-checklist";
 import {
 	DashboardShell,
 	type StatCard,
 } from "@/components/dashboard/role-dashboard-shell";
 import { SectionContextReset } from "@/components/dashboard/section-context-reset";
-import { navSectionsFor } from "@/config/navigation";
 import type { ApiUser } from "@/lib/api-client";
 import { canAccess, roleLabel } from "@/lib/roles";
 
@@ -100,11 +98,9 @@ export function RoleDashboard({ user }: { user: ApiUser }) {
 	const config = ROLE_DASHBOARDS[user.role] ?? ROLE_DASHBOARDS.user;
 	const Scope = config.component;
 	const stats: StatCard[] = [];
-	// A class section only means something for the capture workflow, so only
-	// capture roles get the section select (dean/AQAU/VPAA operate above it).
+	// NOTE: the picker moved to the workflows — the dashboard only keeps the
+	// section reset below so non-capture roles never inherit a stale section.
 	const needsSectionPicker = canAccess(user.role, "captureClassRecords");
-	const showsSectionPicker =
-		navSectionsFor(user.role).length > 0 && needsSectionPicker;
 
 	return (
 		<DashboardShell
@@ -113,14 +109,9 @@ export function RoleDashboard({ user }: { user: ApiUser }) {
 			description={config.description}
 			stats={stats}
 		>
-			{/* NOTE: without a visible section picker a persisted section would
-          silently scope the dashboard charts. */}
-			<SectionContextReset enabled={!showsSectionPicker} />
-			{/* One shared context picker for every form — preparer roles only
-          (pure reviewers like VPAA/AQAU have no catalog to bind it to). */}
-			{navSectionsFor(user.role).length > 0 && (
-				<AcademicContextPicker hideSectionSelector={!needsSectionPicker} />
-			)}
+			{/* NOTE: without a reset a persisted section would silently scope the
+          dashboard charts for roles that operate above class sections. */}
+			<SectionContextReset enabled={!needsSectionPicker} />
 			<Scope />
 			{/* Compact collapsed-by-default workflow guide (config/role-duties.ts → lib/duty-status.ts). */}
 			<RoleChecklist role={user.role} />

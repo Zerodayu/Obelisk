@@ -1,7 +1,6 @@
 "use client";
 
 import { AiSuggestionsDrawer } from "@/components/dashboard/ai-suggestions-drawer";
-import { ExportPdfMenu } from "@/components/dashboard/export-pdf-menu";
 
 /**
  * Shared presentational shell for role dashboards. Renders a scoped header
@@ -58,7 +57,7 @@ export function DashboardShell({
 				</div>
 
 				<div className="flex items-center gap-2">
-					<ExportPdfMenu />
+					{/* NOTE: Export PDF lives in the global bottom action bar (AppShell). */}
 					<AiSuggestionsDrawer />
 				</div>
 			</div>

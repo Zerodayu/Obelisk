@@ -53,7 +53,7 @@ const SOURCES = ["aqau", "dean", "vpaa"] as const;
 export function AssessmentBudgetForm() {
 	const [payload, setPayload] = useState<AssessmentBudgetPayload | null>(null);
 	const [lineItems, setLineItems] = useState<BudgetLineItem[]>([]);
-	// NOTE: academic context comes from the dashboard picker, not local state.
+	// NOTE: academic context comes from the workflow picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
 	const [loading, setLoading] = useState(false);

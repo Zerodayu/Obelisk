@@ -521,7 +521,7 @@ export function ClassRecordUpload({
 			});
 	}, [status, jobId]);
 
-	// NOTE: the section is owned by the dashboard picker now — clear stale
+	// NOTE: the section is owned by the workflow picker now — clear stale
 	// verification/ingest state on any section change, including mid-upload.
 	useEffect(() => {
 		// A review in progress was never saved — drop it too, or the history row

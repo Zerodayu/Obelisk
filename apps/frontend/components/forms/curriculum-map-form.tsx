@@ -59,7 +59,7 @@ interface CurriculumMapPayload {
 
 export function CurriculumMapForm() {
 	const [payload, setPayload] = useState<CurriculumMapPayload | null>(null);
-	// NOTE: academic context comes from the dashboard picker, not local state.
+	// NOTE: academic context comes from the workflow picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
 	const [loading, setLoading] = useState(false);

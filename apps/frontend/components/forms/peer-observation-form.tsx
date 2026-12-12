@@ -111,7 +111,7 @@ const CRITERIA_LABELS: Record<string, string> = {
 };
 
 export default function PeerObservationForm() {
-	// NOTE: academic context comes from the dashboard picker, not local state.
+	// NOTE: academic context comes from the workflow picker, not local state.
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
 	const sectionId = useAtomValue(selectedClassSectionIdAtom);
