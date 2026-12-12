@@ -41,6 +41,199 @@ describe("form validation helpers", () => {
 		expect(result.summary.length).toBeGreaterThanOrEqual(2);
 	});
 
+	it("flags blank required scalar fields on submit, not on draft save", () => {
+		const layout = {
+			title: "T",
+			sections: [
+				{
+					title: "S",
+					fields: [
+						{
+							key: "part1.term",
+							label: "Term",
+							required: true,
+							options: ["Prelim", "Midterm", "Finals"],
+						},
+					],
+				},
+			],
+		};
+		const data = { part1: { term: "" } };
+
+		const submit = validateFormLayout(layout, data, "submit");
+		expect(submit.errors["part1.term"]).toBe("This field is required");
+
+		const save = validateFormLayout(layout, data, "save");
+		expect(save.errors["part1.term"]).toBeUndefined();
+	});
+
+	it("validates array option columns per token", () => {
+		const layout = {
+			title: "T",
+			sections: [
+				{
+					title: "S",
+					tables: [
+						{
+							path: "part1.cloPloMapping",
+							editable: true,
+							columns: [
+								{
+									key: "assessmentTypes",
+									label: "Assessment Type(s)",
+									options: ["Exam", "Rubric", "Perf.Task", "Portfolio"],
+								},
+							],
+						},
+					],
+				},
+			],
+		};
+
+		const valid = validateFormLayout(
+			layout,
+			{
+				part1: {
+					cloPloMapping: [{ assessmentTypes: ["Exam", "Rubric"] }],
+				},
+			},
+			"save",
+		);
+		expect(
+			valid.errors["part1.cloPloMapping.0.assessmentTypes"],
+		).toBeUndefined();
+
+		const invalid = validateFormLayout(
+			layout,
+			{
+				part1: {
+					cloPloMapping: [{ assessmentTypes: ["Exam", "Bogus"] }],
+				},
+			},
+			"save",
+		);
+		expect(
+			invalid.errors["part1.cloPloMapping.0.assessmentTypes"],
+		).toBeDefined();
+	});
+
+	it("flags blank required columns on rows active only via read-only values", () => {
+		const layout = {
+			title: "T",
+			sections: [
+				{
+					title: "S",
+					tables: [
+						{
+							path: "part4.rows",
+							editable: true,
+							columns: [
+								{
+									key: "studentName",
+									label: "Student Name",
+									readOnly: true,
+								},
+								{
+									key: "intervention",
+									label: "Intervention",
+									required: true,
+									multiline: true,
+								},
+							],
+						},
+					],
+				},
+			],
+		};
+		const result = validateFormLayout(
+			layout,
+			{ part4: { rows: [{ studentName: "Ana", intervention: "" }] } },
+			"submit",
+		);
+		expect(result.errors["part4.rows.0.intervention"]).toBe(
+			"This field is required",
+		);
+	});
+
+	it("marks the CAR term and Part 5 entry fields required", () => {
+		const car = FORM_LAYOUTS.course_assessment_report;
+		const fields = car.sections.flatMap((section) => [
+			...(section.fields ?? []),
+			...(section.blocks ?? []).flatMap((block) =>
+				block.type === "fields" ? block.fields : [],
+			),
+		]);
+		const term = fields.find((field) => field.key === "part1.term");
+		expect(term?.required).toBe(true);
+		expect(term?.options).toContain("Prelim");
+
+		const tables = car.sections.flatMap((section) => [
+			...(section.tables ?? []),
+			...(section.blocks ?? []).flatMap((block) =>
+				block.type === "table" ? [block.table] : [],
+			),
+		]);
+		// NOTE: without a numeric format this renders as text and fails the
+		// backend's nullable-number union with a misleading options message.
+		const part6 = tables.find(
+			(table) => table.path === "part6.studentExitCrossReferences",
+		);
+		expect(
+			part6?.columns.find((column) => column.key === "studentAvgPerceived")
+				?.format,
+		).toBe("percent");
+
+		const part5 = tables.find((table) => table.path === "part5");
+		for (const key of [
+			"cloCode",
+			"rootCauseCategory",
+			"intervention",
+			"owner",
+			"timelineAndKpi",
+		]) {
+			expect(
+				part5?.columns.find((column) => column.key === key)?.required,
+			).toBe(true);
+		}
+	});
+
+	it("does not flag required cells on untouched blank Part 6 rows", () => {
+		const car = FORM_LAYOUTS.course_assessment_report;
+		const blankRowData = {
+			part6: {
+				studentExitCrossReferences: [
+					{ cloPloCode: "", studentAvgPerceived: undefined, facultyNote: "" },
+				],
+			},
+		};
+		const blank = validateFormLayout(car, blankRowData, "submit");
+		expect(
+			blank.errors["part6.studentExitCrossReferences.0.cloPloCode"],
+		).toBeUndefined();
+
+		const filled = validateFormLayout(
+			car,
+			{
+				part6: {
+					studentExitCrossReferences: [
+						{
+							cloPloCode: "CLO1",
+							studentAvgPerceived: undefined,
+							facultyNote: "",
+						},
+					],
+				},
+			},
+			"submit",
+		);
+		expect(
+			filled.errors["part6.studentExitCrossReferences.0.cloPloCode"],
+		).toBeUndefined();
+		expect(
+			filled.errors["part6.studentExitCrossReferences.0.studentAvgPerceived"],
+		).toBeUndefined();
+	});
+
 	it("translates cryptic TypeBox schema errors into readable field errors", () => {
 		const layout = genericEditableLayout(FORM_LAYOUTS.college_pac_peo_summary);
 		const parsed = parseBackendValidationError(

@@ -1103,10 +1103,18 @@ export const courseAssessmentReportLayout: FormLayout = {
 					table: {
 						path: "part6.studentExitCrossReferences",
 						columns: [
-							{ key: "cloPloCode", label: "CLO", source: CAR },
+							{
+								key: "cloPloCode",
+								label: "CLO",
+								required: true,
+								source: CAR,
+							},
 							{
 								key: "studentAvgPerceived",
 								label: "Perceived",
+								// NOTE: percent format = numeric input; text would store a string
+								// and fail the backend's nullable-number union on save.
+								format: "percent",
 								source: EXIT_SURVEY,
 							},
 							{
