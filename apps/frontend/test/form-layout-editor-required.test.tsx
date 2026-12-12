@@ -63,6 +63,26 @@ describe("required field indicator", () => {
 		expect(markup).toContain("*");
 	});
 
+	it("flags an errored field invalid and links its message", () => {
+		const markup = render(
+			{
+				title: "T",
+				sections: [
+					{
+						title: "S",
+						fields: [{ key: "a", label: "Faculty", required: true }],
+					},
+				],
+			},
+			{ a: "" },
+			{ a: "This field is required" },
+		);
+		expect(markup).toContain("This field is required");
+		expect(markup).toContain('aria-invalid="true"');
+		expect(markup).toContain('aria-describedby="error-a"');
+		expect(markup).toContain('id="error-a"');
+	});
+
 	it("leaves non-required fields unmarked", () => {
 		const markup = render({
 			title: "T",

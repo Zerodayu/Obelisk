@@ -27,6 +27,10 @@ interface FormSelectProps {
   className?: string;
   /** Mark as required for assistive tech; visual `*` is rendered by the caller. */
   required?: boolean;
+  /** Sync the error state to assistive tech (`aria-invalid`) while invalid. */
+  invalid?: boolean;
+  /** Id of the error message linked via `aria-describedby` while invalid. */
+  describedBy?: string;
 }
 
 /**
@@ -42,6 +46,8 @@ export function FormSelect({
   disabled,
   className,
   required,
+  invalid,
+  describedBy,
 }: FormSelectProps) {
   const collection = createListCollection({
     items: options,
@@ -57,7 +63,11 @@ export function FormSelect({
       collection={collection}
       required={required}
     >
-      <SelectTrigger className={className}>
+      <SelectTrigger
+        aria-describedby={invalid ? describedBy : undefined}
+        aria-invalid={invalid || undefined}
+        className={className}
+      >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>

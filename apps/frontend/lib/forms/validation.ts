@@ -18,8 +18,17 @@ function isBlank(value: unknown): boolean {
 	return (
 		value === undefined ||
 		value === null ||
-		(typeof value === "string" && value.trim() === "")
+		(typeof value === "string" && value.trim() === "") ||
+		// NOTE: an emptied multi-value input submits [] and must count as blank.
+		(Array.isArray(value) && value.length === 0)
 	);
+}
+
+// NOTE: array-valued option columns (e.g. CAR assessmentTypes) validate per token, not joined.
+function hasInvalidOption(value: unknown, options: string[]): boolean {
+	return (Array.isArray(value) ? value : [value])
+		.filter((item) => !isBlank(item))
+		.some((item) => !options.includes(String(item).trim()));
 }
 
 function getByPath(data: unknown, path: string): unknown {
@@ -57,8 +66,10 @@ function rowHasUserContent(
 	row: Record<string, unknown>,
 	columns: Column[],
 ): boolean {
+	// NOTE: read-only carried values also mark a row active — otherwise a row
+	// whose only editable cell is blank (e.g. CAR Part 4 intervention) never
+	// flags its required columns.
 	return columns.some((col) => {
-		if (col.readOnly) return false;
 		const val = row[col.key];
 		if (Array.isArray(val)) return val.length > 0;
 		return !isBlank(val);
@@ -95,6 +106,7 @@ function validateFieldList(
 	sectionTitle: string,
 	fields: Field[],
 	data: unknown,
+	mode: "save" | "submit",
 	errors: Record<string, string>,
 	summary: FormValidationSummaryItem[],
 ) {
@@ -106,10 +118,22 @@ function validateFieldList(
 			addError(errors, summary, sectionTitle, field.key, field.label, numErr);
 			continue;
 		}
+		// NOTE: blank-required blocks submit only — drafts must stay saveable mid-fill.
+		if (mode === "submit" && field.required && isBlank(val)) {
+			addError(
+				errors,
+				summary,
+				sectionTitle,
+				field.key,
+				field.label,
+				"This field is required",
+			);
+			continue;
+		}
 		if (
 			field.options?.length &&
 			!isBlank(val) &&
-			!field.options.includes(String(val))
+			hasInvalidOption(val, field.options)
 		) {
 			addError(
 				errors,
@@ -157,7 +181,7 @@ function validateTableSpec(
 			if (
 				col.options?.length &&
 				!isBlank(val) &&
-				!col.options.includes(String(val))
+				hasInvalidOption(val, col.options)
 			) {
 				addError(
 					errors,
@@ -170,19 +194,18 @@ function validateTableSpec(
 				continue;
 			}
 
-			if (
-				mode === "submit" &&
-				rowActive &&
-				isRequiredSelectionColumn(col) &&
-				isBlank(val)
-			) {
+			// NOTE: explicit `required` columns join the required-selection heuristic.
+			const requiredCol = col.required || isRequiredSelectionColumn(col);
+			if (mode === "submit" && rowActive && requiredCol && isBlank(val)) {
 				addError(
 					errors,
 					summary,
 					sectionTitle,
 					cellPath,
 					cellLabel,
-					`Required: Select ${col.label.toLowerCase()}`,
+					col.options?.length
+						? `Required: Select ${col.label.toLowerCase()}`
+						: "This field is required",
 				);
 			}
 		}
@@ -243,7 +266,14 @@ export function validateFormLayout(
 
 	for (const section of layout.sections) {
 		if (section.fields?.length) {
-			validateFieldList(section.title, section.fields, data, errors, summary);
+			validateFieldList(
+				section.title,
+				section.fields,
+				data,
+				mode,
+				errors,
+				summary,
+			);
 		}
 		for (const table of section.tables ?? []) {
 			if (table.editable && table.path) {
@@ -253,7 +283,14 @@ export function validateFormLayout(
 		}
 		for (const block of section.blocks ?? []) {
 			if (block.type === "fields") {
-				validateFieldList(section.title, block.fields, data, errors, summary);
+				validateFieldList(
+					section.title,
+					block.fields,
+					data,
+					mode,
+					errors,
+					summary,
+				);
 			} else if (block.type === "table") {
 				if (block.table.editable && block.table.path) {
 					editableTables.push({

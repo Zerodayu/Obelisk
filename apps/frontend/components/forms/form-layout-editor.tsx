@@ -446,14 +446,23 @@ function EditorValue({
 	spec,
 	options,
 	error,
+	errorId,
 	onChange,
 }: {
 	value: unknown;
 	spec: Field | Column;
 	options?: { value: string; label: string }[];
 	error?: string;
+	/** Id of the caller's error message; linked only while `error` is shown. */
+	errorId?: string;
 	onChange: (value: unknown) => void;
 }) {
+	// NOTE: aria-invalid/describedby sync with the shown error only — never on
+	// load, so untouched required fields stay quiet until a save/submit attempt.
+	const errorProps = {
+		"aria-describedby": error ? errorId : undefined,
+		"aria-invalid": error ? true : undefined,
+	};
 	if (spec.readOnly) {
 		return renderValue(
 			value,
@@ -483,6 +492,7 @@ function EditorValue({
 	if (Array.isArray(value)) {
 		return (
 			<Input
+				{...errorProps}
 				className={error ? ERROR_INPUT_CLASS : undefined}
 				required={required}
 				value={value.join(", ")}
@@ -501,6 +511,7 @@ function EditorValue({
 	if (spec.format === "yesNo" || typeof value === "boolean") {
 		return (
 			<Checkbox
+				aria-invalid={error ? true : undefined}
 				checked={value === true}
 				required={required}
 				onCheckedChange={(checked) => onChange(checked)}
@@ -518,7 +529,10 @@ function EditorValue({
 		return (
 			<FormSelect
 				className={error ? `w-full ${ERROR_INPUT_CLASS}` : "w-full"}
-				onValueChange={onChange}
+				describedBy={errorId}
+				invalid={Boolean(error)}
+				// NOTE: a cleared select stores null — "" fails backend literal unions.
+				onValueChange={(next) => onChange(next === "" ? null : next)}
 				options={choices}
 				placeholder="Select…"
 				required={required}
@@ -530,6 +544,7 @@ function EditorValue({
 	if (spec.multiline) {
 		return (
 			<Textarea
+				{...errorProps}
 				className={error ? ERROR_INPUT_CLASS : undefined}
 				required={required}
 				value={value == null ? "" : String(value)}
@@ -545,6 +560,7 @@ function EditorValue({
 		typeof value === "number";
 	return (
 		<Input
+			{...errorProps}
 			className={error ? ERROR_INPUT_CLASS : undefined}
 			required={required}
 			type={spec.format === "date" ? "date" : numberInput ? "number" : "text"}
@@ -591,6 +607,7 @@ function FieldEditor({
 				...(roleOptions[kind] ?? []),
 			]
 		: undefined;
+	const errorId = `error-${field.key.replaceAll(".", "-")}`;
 	return (
 		<div
 			className={`flex flex-col gap-1.5 py-3 sm:flex-row sm:items-start sm:gap-6 ${
@@ -607,6 +624,7 @@ function FieldEditor({
 			<div className="min-w-0 flex-1 space-y-1 text-sm">
 				<EditorValue
 					error={error}
+					errorId={errorId}
 					onChange={(next) => onChange(field.key, next)}
 					options={
 						roleChoices?.length ? roleChoices : fieldOptions?.[field.key]
@@ -615,17 +633,21 @@ function FieldEditor({
 					value={getPath(data, field.key)}
 				/>
 				{error ? (
-					<p className="text-destructive text-xs font-medium">{error}</p>
+					<p className="text-destructive text-xs font-medium" id={errorId}>
+						{error}
+					</p>
 				) : null}
 			</div>
 		</div>
 	);
 }
 
-function blankRow(
+export function blankRow(
 	spec: TableSpec,
 	sample?: Record<string, unknown>,
 ): Record<string, unknown> {
+	// NOTE: numeric cells default undefined, not 0 — a synthetic 0 makes an
+	// untouched row look filled (validator activity + trailing-trim both care).
 	return {
 		...(spec.groupBy && spec.groupValue
 			? { [spec.groupBy]: spec.groupValue }
@@ -644,9 +666,11 @@ function blankRow(
 									? []
 									: {}
 								: column.format === "percent" ||
+									  column.format === "integer" ||
+									  column.format === "decimal" ||
 									  column.key.endsWith("Pct") ||
 									  typeof sample?.[column.key] === "number"
-									? 0
+									? undefined
 									: "",
 				]),
 		),
@@ -879,6 +903,7 @@ function EditorTableBody({
 								{spec.columns.map((column) => {
 									const cellPath = `${path}.${index}.${column.key}`;
 									const cellError = errors?.[cellPath];
+									const cellErrorId = `error-${cellPath.replaceAll(".", "-")}`;
 									return (
 										<td
 											className={`${
@@ -893,6 +918,7 @@ function EditorTableBody({
 										>
 											<EditorValue
 												error={cellError}
+												errorId={cellErrorId}
 												options={fieldOptions?.[column.key]}
 												onChange={(next) => {
 													const targetKey = column.valueKey ?? column.key;
@@ -927,7 +953,10 @@ function EditorTableBody({
 												value={columnValue(row, column)}
 											/>
 											{cellError ? (
-												<p className="text-destructive mt-1 text-xs font-medium">
+												<p
+													className="text-destructive mt-1 text-xs font-medium"
+													id={cellErrorId}
+												>
 													{cellError}
 												</p>
 											) : null}

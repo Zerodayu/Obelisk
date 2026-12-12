@@ -20,6 +20,11 @@ import { Button } from "@/components/ui/button";
 import { toast, toastError } from "@/components/ui/toast";
 import { layoutForCode } from "@/lib/forms/layouts";
 import { saveWithManualData } from "@/lib/forms/manual-persistence";
+import {
+	type FormValidationSummaryItem,
+	parseBackendValidationError,
+	validateFormLayout,
+} from "@/lib/forms/validation";
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import { selectedClassSectionIdAtom } from "@/lib/store/atoms/academic";
 import {
@@ -39,6 +44,19 @@ export function CarForm() {
 	sectionRef.current = classSectionId;
 	const [generating, setGenerating] = useState(false);
 	const [saving, setSaving] = useState(false);
+	const [validationErrors, setValidationErrors] = useState<
+		Record<string, string>
+	>({});
+	const [validationSummary, setValidationSummary] = useState<
+		FormValidationSummaryItem[]
+	>([]);
+	const [errorTriggerCount, setErrorTriggerCount] = useState(0);
+	const layout = layoutForCode("course_assessment_report");
+
+	const clearValidation = useCallback(() => {
+		setValidationErrors({});
+		setValidationSummary([]);
+	}, []);
 
 	// NOTE: changing the global section drops a CAR loaded for another section
 	// (was inline in the section select's onChange before the workflow picker).
@@ -46,8 +64,9 @@ export function CarForm() {
 		if (payload && classSectionId !== payload.classSectionId) {
 			setPayload(null);
 			setDirty(false);
+			clearValidation();
 		}
-	}, [classSectionId, payload, setPayload, setDirty]);
+	}, [classSectionId, payload, setPayload, setDirty, clearValidation]);
 
 	const handleGenerate = useCallback(async () => {
 		const requestedSectionId = classSectionId.trim();
@@ -59,6 +78,7 @@ export function CarForm() {
 			if (result.ok) {
 				setPayload(result.data.payload as unknown as CarPayload);
 				setDirty(false);
+				clearValidation();
 				toast.create({ title: "CAR generated successfully", type: "success" });
 			} else {
 				toastError({
@@ -70,7 +90,7 @@ export function CarForm() {
 		} finally {
 			setGenerating(false);
 		}
-	}, [classSectionId, setPayload, setDirty]);
+	}, [classSectionId, setPayload, setDirty, clearValidation]);
 
 	// NOTE: auto-generate on open, but skip when this section's CAR is already
 	// loaded — regenerating would wipe unsaved edits; the Re-generate button in
@@ -80,8 +100,24 @@ export function CarForm() {
 		return handleGenerate();
 	});
 
-	const handleSave = useCallback(async () => {
-		if (!payload?.formSubmissionId) return;
+	const handleSave = useCallback(async (): Promise<boolean> => {
+		if (!payload?.formSubmissionId) return false;
+		// NOTE: validate before posting so empty/invalid inputs flag in place
+		// instead of surfacing as a raw backend schema toast.
+		if (layout) {
+			const localCheck = validateFormLayout(layout, payload, "save");
+			if (localCheck.summary.length > 0) {
+				setValidationErrors(localCheck.errors);
+				setValidationSummary(localCheck.summary);
+				setErrorTriggerCount((c) => c + 1);
+				toastError({
+					title: "Check highlighted fields",
+					description: `${localCheck.summary[0].section} → ${localCheck.summary[0].label}: ${localCheck.summary[0].message}`,
+					scope: "car:save",
+				});
+				return false;
+			}
+		}
 		const submissionId = payload.formSubmissionId;
 		setSaving(true);
 		try {
@@ -99,19 +135,80 @@ export function CarForm() {
 					}),
 			);
 			if (result.ok) {
+				clearValidation();
 				setDirty(false);
 				toast.create({ title: "CAR saved successfully", type: "success" });
-			} else {
-				toastError({
-					title: "Save failed",
-					description: result.error,
-					scope: "car:save",
-				});
+				return true;
 			}
+			// NOTE: backend schema errors map back onto their fields, not a bare toast.
+			const parsed = layout
+				? parseBackendValidationError(result.error, layout)
+				: null;
+			if (parsed) {
+				setValidationErrors(parsed.errors);
+				setValidationSummary(parsed.summary);
+				setErrorTriggerCount((c) => c + 1);
+			}
+			// NOTE: name the field in the toast — a bare "Enter valid text" leaves
+			// the user hunting for which input failed.
+			const firstIssue = parsed?.summary[0];
+			toastError({
+				title: "Save failed",
+				description: firstIssue
+					? firstIssue.path === "__form__"
+						? firstIssue.message
+						: `${firstIssue.section} → ${firstIssue.label}: ${firstIssue.message}`
+					: result.error,
+				scope: "car:save",
+			});
+			return false;
 		} finally {
 			setSaving(false);
 		}
-	}, [payload, setDirty]);
+	}, [clearValidation, layout, payload, setDirty]);
+
+	const handleBeforeSubmit = useCallback(async () => {
+		if (!payload || !layout) return true;
+		// NOTE: blank-required is a submit gate only; drafts above stay saveable.
+		const submitCheck = validateFormLayout(layout, payload, "submit");
+		if (submitCheck.summary.length > 0) {
+			setValidationErrors(submitCheck.errors);
+			setValidationSummary(submitCheck.summary);
+			setErrorTriggerCount((c) => c + 1);
+			toastError({
+				title: "Complete required fields before submitting",
+				description: `${submitCheck.summary[0].section} → ${submitCheck.summary[0].label}: ${submitCheck.summary[0].message}`,
+				scope: "car:submit",
+			});
+			return false;
+		}
+		return handleSave();
+	}, [handleSave, layout, payload]);
+
+	const handleSubmitError = useCallback(
+		(errorMsg: string) => {
+			if (!layout) return;
+			const parsed = parseBackendValidationError(errorMsg, layout);
+			setValidationErrors(parsed.errors);
+			setValidationSummary(parsed.summary);
+			setErrorTriggerCount((c) => c + 1);
+		},
+		[layout],
+	);
+
+	const handleDataChange = useCallback(
+		(next: unknown) => {
+			setPayload(next as CarPayload);
+			setDirty(true);
+			// NOTE: once errors show, re-check on edit so fixed fields clear right away.
+			if (validationSummary.length > 0 && layout) {
+				const rechecked = validateFormLayout(layout, next, "save");
+				setValidationErrors(rechecked.errors);
+				setValidationSummary(rechecked.summary);
+			}
+		},
+		[layout, setDirty, setPayload, validationSummary.length],
+	);
 
 	const courseTitleDisplay =
 		payload?.part1?.courseCode && payload?.part1?.courseTitle
@@ -119,7 +216,6 @@ export function CarForm() {
 			: payload?.part1?.courseCode ||
 				payload?.part1?.courseTitle ||
 				"Course Assessment Report";
-	const layout = layoutForCode("course_assessment_report");
 	// NOTE: CAR has no top-level status; an existing submission gates editing.
 	const editable = Boolean(payload?.formSubmissionId);
 
@@ -159,7 +255,11 @@ export function CarForm() {
 			{/* Payload Loaded View */}
 			{payload && (
 				<div className="space-y-4">
-					<SubmissionStatusCard submissionId={payload.formSubmissionId} />
+					<SubmissionStatusCard
+						onBeforeSubmit={handleBeforeSubmit}
+						onSubmitError={handleSubmitError}
+						submissionId={payload.formSubmissionId}
+					/>
 
 					{/* Header bar */}
 					<div className="flex items-center justify-between">
@@ -200,6 +300,8 @@ export function CarForm() {
 								<FormLayoutEditor
 									data={payload}
 									editable={editable}
+									errorTriggerCount={errorTriggerCount}
+									errors={validationErrors}
 									fieldOptions={(() => {
 										// NOTE: Part 5 `cloCode` / Part 6 `cloPloCode` pick from this section's CLOs, not PLOs.
 										const cloOptions = (payload.part1?.cloPloMapping ?? [])
@@ -209,10 +311,8 @@ export function CarForm() {
 										return { cloCode: cloOptions, cloPloCode: cloOptions };
 									})()}
 									layout={layout}
-									onChange={(next) => {
-										setPayload(next as CarPayload);
-										setDirty(true);
-									}}
+									onChange={handleDataChange}
+									validationSummary={validationSummary}
 								/>
 							) : null}
 						</FramePanel>
