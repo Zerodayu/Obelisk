@@ -207,6 +207,8 @@ interface FilterContextValue {
   showSearchInput?: boolean;
   trigger?: React.ReactNode;
   allowMultiple?: boolean;
+  // NOTE: menus portal here instead of <body> — inside a modal dialog this keeps them clickable (outside content is inerted).
+  portalContainer?: HTMLElement | React.RefObject<HTMLElement | null> | null;
 }
 
 const FilterContext = createContext<FilterContextValue>({
@@ -786,7 +788,11 @@ function FilterOperatorDropdown<T = unknown>({
           </Button>
         }
       />
-      <DropdownMenuContent align="start" className="w-fit min-w-fit">
+      <DropdownMenuContent
+        container={context.portalContainer}
+        align="start"
+        className="w-fit min-w-fit"
+      >
         {operators.map((op) => (
           <DropdownMenuItem
             key={op.value}
@@ -1142,6 +1148,7 @@ function SelectOptionsPopover<T = unknown>({
         }
       />
       <DropdownMenuContent
+        container={context.portalContainer}
         align="start"
         className={cn("w-[200px] px-0", field.className)}
       >
@@ -1305,6 +1312,7 @@ interface FiltersProps<T = unknown> {
   filters: Filter<T>[];
   fields: FilterFieldsConfig<T>;
   onChange: (filters: Filter<T>[]) => void;
+  portalContainer?: HTMLElement | React.RefObject<HTMLElement | null> | null;
   className?: string;
   variant?: "solid" | "default";
   size?: "sm" | "default" | "lg";
@@ -1603,6 +1611,7 @@ export function Filters<T = unknown>({
   showSearchInput = true,
   trigger,
   allowMultiple = true,
+  portalContainer,
   menuPopupClassName,
   enableShortcut = false,
   shortcutKey = "f",
@@ -1785,8 +1794,18 @@ export function Filters<T = unknown>({
       className,
       trigger,
       allowMultiple,
+      portalContainer,
     }),
-    [variant, size, radius, mergedI18n, className, trigger, allowMultiple],
+    [
+      variant,
+      size,
+      radius,
+      mergedI18n,
+      className,
+      trigger,
+      allowMultiple,
+      portalContainer,
+    ],
   );
 
   return (
@@ -1809,6 +1828,7 @@ export function Filters<T = unknown>({
           >
             <DropdownMenuTrigger render={triggerButton} />
             <DropdownMenuContent
+              container={portalContainer}
               className={cn("w-[220px]", menuPopupClassName)}
               align="start"
             >
@@ -1975,6 +1995,7 @@ export function Filters<T = unknown>({
                                 <span>{field.label}</span>
                               </DropdownMenuSubTrigger>
                               <DropdownMenuSubContent
+                                container={portalContainer}
                                 className="w-[200px]"
                                 side="right"
                               >

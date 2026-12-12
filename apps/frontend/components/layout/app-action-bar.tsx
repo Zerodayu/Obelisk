@@ -2,20 +2,23 @@
 
 import { useAtomValue, useSetAtom } from "jotai";
 import {
-	ChevronUpIcon,
-	DownloadIcon,
-	EllipsisVertical,
+	BookOpenIcon,
+	CalendarIcon,
 	FileX,
+	GraduationCapIcon,
+	ListFilterIcon,
 	Menu,
 	PanelBottomClose,
 	PanelBottomOpen,
 	PlusIcon,
 	Printer,
+	UsersIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AddClassSectionDialog } from "@/components/dashboard/add-class-section-dialog";
 import { ExportPdfMenuItems } from "@/components/dashboard/export-pdf-menu";
+import { StudentBreakdownDialog } from "@/components/forms/cohort-tracking-grid";
 import {
 	loadSectionCardsData,
 	SectionCardsGrid,
@@ -23,6 +26,11 @@ import {
 	type SectionCardStatus,
 } from "@/components/kiosk/class-section-cards";
 import { Badge } from "@/components/reui/badge";
+import {
+	type Filter,
+	type FilterFieldConfig,
+	Filters,
+} from "@/components/reui/filters";
 import { Button } from "@/components/ui/button";
 import {
 	Drawer,
@@ -77,6 +85,9 @@ function termLabel(term: { schoolYear: string; semester: string }): string {
 	return `${term.schoolYear} · ${semester}`;
 }
 
+// NOTE: context atoms are single-valued — lock the filter operator to "is" (negations/empty have no atom mapping).
+const IS_OPERATOR = [{ value: "is", label: "is" }];
+
 /** One label/value row inside the context hover card. */
 function DetailRow({
 	label,
@@ -95,9 +106,11 @@ function DetailRow({
 
 /**
  * Always-visible floating action bar at the bottom center of every app page:
- * shows the selected class (code badge + course title; full details in its
- * hover card) and carries the class switcher, PDF export, and class-section
- * creation, so the selection made anywhere reads the same through all navigation.
+ * the app's single academic-context control — its drawer sets program + term
+ * for every role and the class section for capture roles, and the badge shows
+ * the selected class (full details in its hover card). Also carries PDF export
+ * and class-section creation, so the selection made anywhere reads the same
+ * through all navigation.
  */
 export function AppActionBar() {
 	const user = useAtomValue(userAtom);
@@ -108,6 +121,8 @@ export function AppActionBar() {
 	const sectionId = useAtomValue(selectedClassSectionIdAtom);
 	const section = useAtomValue(selectedClassSectionAtom);
 	const setSectionContext = useSetAtom(setClassSectionContextAtom);
+	const setProgramId = useSetAtom(selectedProgramIdAtom);
+	const setTermId = useSetAtom(selectedTermIdAtom);
 	const sectionAtUpload = useAtomValue(sectionAtUploadAtom);
 	const resetIngest = useSetAtom(resetIngestAtom);
 	const refreshTermList = useSetAtom(refreshTerms);
@@ -126,6 +141,7 @@ export function AppActionBar() {
 	}, [refreshProgramList, refreshTermList]);
 
 	const [addSectionOpen, setAddSectionOpen] = useState(false);
+	const [studentBreakdownOpen, setStudentBreakdownOpen] = useState(false);
 
 	// NOTE: same gate as the academic-context picker — a bounded role with no
 	// program on file must not be offered a create button (backend refuses it).
@@ -136,8 +152,7 @@ export function AppActionBar() {
 	// NOTE: raw selection, unlike the header chip which hides sections on
 	// institution-scoped routes — the bar is the user's own context readout.
 	const isInstitutionRole = user?.role === "aqau" || user?.role === "vpaa";
-	// NOTE: a class section only means something for capture roles — same gate
-	// the dashboard picker used for its section select.
+	// NOTE: class cards only mean something for capture roles; program+term in the same drawer serve every role.
 	const canSwitchClass = canAccess(user?.role, "captureClassRecords");
 	const program =
 		programs.find((entry) => entry.id === programId) ??
@@ -146,8 +161,7 @@ export function AppActionBar() {
 			: undefined);
 	const term = terms.find((entry) => entry.id === termId);
 
-	// NOTE: Switch Class drawer — the section cards moved here from the
-	// Course Attainment strip; data refetches on every open.
+	// NOTE: context drawer — program/term selects plus the class cards moved here from the Course Attainment strip; card data refetches on every open.
 	const [switchOpen, setSwitchOpen] = useState(false);
 	const [drawerSections, setDrawerSections] = useState<ClassSection[]>([]);
 	const [drawerStatuses, setDrawerStatuses] = useState<
@@ -168,7 +182,8 @@ export function AppActionBar() {
 
 	const handleDrawerOpenChange = (open: boolean) => {
 		setSwitchOpen(open);
-		if (open) void loadDrawerCards();
+		// NOTE: class cards refetch on every open; non-capture roles have no cards to load.
+		if (open && canSwitchClass) void loadDrawerCards();
 	};
 
 	const handlePickSection = (picked: ClassSection) => {
@@ -189,6 +204,140 @@ export function AppActionBar() {
 		setAddSectionOpen(true);
 	};
 
+	// NOTE: fixed ids — createFilter mints random ids per call, which would remount chips on every atom change.
+	const contextFilters = useMemo<Filter<string>[]>(() => {
+		const filters: Filter<string>[] = [];
+		if (programId)
+			filters.push({
+				id: "ctx-program",
+				field: "program",
+				operator: "is",
+				values: [programId],
+			});
+		if (termId)
+			filters.push({
+				id: "ctx-term",
+				field: "term",
+				operator: "is",
+				values: [termId],
+			});
+		if (canSwitchClass && sectionId)
+			filters.push({
+				id: "ctx-class",
+				field: "class",
+				operator: "is",
+				values: [sectionId],
+			});
+		return filters;
+	}, [programId, termId, sectionId, canSwitchClass]);
+
+	// NOTE: cards + class options follow the program/term filters — the loaded list itself is unfiltered.
+	const visibleSections = useMemo(
+		() =>
+			drawerSections.filter(
+				(entry) =>
+					(!programId || entry.course.programId === programId) &&
+					(!termId || entry.term.id === termId),
+			),
+		[drawerSections, programId, termId],
+	);
+
+	const contextFields = useMemo<FilterFieldConfig<string>[]>(() => {
+		const fields: FilterFieldConfig<string>[] = [
+			{
+				key: "program",
+				label: "Program",
+				icon: <GraduationCapIcon />,
+				type: "select",
+				defaultOperator: "is",
+				operators: IS_OPERATOR,
+				options: programs.map((entry) => ({
+					value: entry.id,
+					label:
+						entry.name && entry.name !== entry.code
+							? `${entry.code} — ${entry.name}`
+							: entry.code,
+				})),
+			},
+			{
+				key: "term",
+				label: "Term",
+				icon: <CalendarIcon />,
+				type: "select",
+				// NOTE: term labels are short — let the options popover fit content instead of the default 200px.
+				className: "w-fit",
+				defaultOperator: "is",
+				operators: IS_OPERATOR,
+				options: terms.map((entry) => ({
+					value: entry.id,
+					label: termLabel(entry),
+				})),
+			},
+		];
+		if (canSwitchClass) {
+			fields.push({
+				key: "class",
+				label: "Class section",
+				icon: <BookOpenIcon />,
+				type: "select",
+				searchable: true,
+				defaultOperator: "is",
+				operators: IS_OPERATOR,
+				options: visibleSections.map((entry) => ({
+					value: entry.id,
+					label: `${entry.course.code} · ${sectionYearHint(entry.sectionCode)} — ${entry.course.title}`,
+				})),
+			});
+		}
+		return [{ group: "Academic context", fields }];
+	}, [programs, terms, visibleSections, canSwitchClass]);
+
+	const handleContextFiltersChange = useCallback(
+		(next: Filter<string>[]) => {
+			const valueOf = (field: string) =>
+				next.find((filter) => filter.field === field)?.values[0] ?? "";
+			const nextProgramId = valueOf("program");
+			if (nextProgramId !== programId) {
+				// NOTE: cascade matches the old selects — a new program invalidates term + class.
+				setProgramId(nextProgramId);
+				setTermId("");
+				setSectionContext(null);
+				return;
+			}
+			const nextTermId = valueOf("term");
+			if (nextTermId !== termId) {
+				setTermId(nextTermId);
+				setSectionContext(null);
+				return;
+			}
+			const nextSectionId = valueOf("class");
+			if (nextSectionId !== sectionId) {
+				if (!nextSectionId) {
+					setSectionContext(null);
+					return;
+				}
+				const picked = drawerSections.find(
+					(entry) => entry.id === nextSectionId,
+				);
+				// NOTE: options come from the loaded cards; an unloaded id cannot become a context.
+				if (!picked) return;
+				if (sectionAtUpload && sectionAtUpload !== picked.id) resetIngest();
+				setSectionContext(picked);
+			}
+		},
+		[
+			programId,
+			termId,
+			sectionId,
+			drawerSections,
+			sectionAtUpload,
+			resetIngest,
+			setProgramId,
+			setTermId,
+			setSectionContext,
+		],
+	);
+
 	// NOTE: inline padding — env(safe-area-inset-bottom) has no scale utility.
 	return (
 		<div
@@ -203,7 +352,12 @@ export function AppActionBar() {
 				{isMounted ? (
 					isInstitutionRole ? (
 						<p className="text-foreground px-1 text-sm font-semibold">
-							Institution-wide scope
+							{/* NOTE: aqau/vpaa pick program+term in the drawer; empty still means institution-wide. */}
+							{program || term
+								? [program?.code, term ? termLabel(term) : null]
+										.filter(Boolean)
+										.join(" · ")
+								: "Institution-wide scope"}
 						</p>
 					) : section && sectionId ? (
 						<HoverCard>
@@ -254,7 +408,12 @@ export function AppActionBar() {
 								closeDelay={100}
 								className="text-foreground px-1 text-sm font-semibold outline-none"
 							>
-								No class selected
+								{/* NOTE: non-capture roles (dean) never pick a class — badge shows their program+term context instead. */}
+								{canSwitchClass
+									? "No class selected"
+									: [program?.code, term ? termLabel(term) : null]
+											.filter(Boolean)
+											.join(" · ")}
 							</HoverCardTrigger>
 							<HoverCardContent
 								side="top"
@@ -278,32 +437,49 @@ export function AppActionBar() {
 						</p>
 					)
 				) : null}
-				{canSwitchClass ? (
-					<Drawer
-						open={switchOpen}
-						onOpenChange={handleDrawerOpenChange}
-						showSwipeHandle
-					>
-						<DrawerTrigger
-							render={
-								<Button type="button" variant="outline">
-									<PanelBottomOpen />
-									Switch Class
-								</Button>
-							}
-						/>
-						{/* NOTE: h-full + internal overflow — full-width sheet, cards scroll, header/footer pinned. */}
-						<DrawerContent className="h-full">
-							<DrawerHeader>
-								<DrawerTitle>Switch class</DrawerTitle>
-								<DrawerDescription>
-									Pick a class section — the selection applies everywhere.
-								</DrawerDescription>
-							</DrawerHeader>
-							<ScrollArea className="m-4 min-h-0 flex-1">
-								<div className="w-full rounded-2xl px-4 pb-4 sm:px-5">
+				<Drawer
+					open={switchOpen}
+					onOpenChange={handleDrawerOpenChange}
+					showSwipeHandle
+				>
+					<DrawerTrigger
+						render={
+							<Button type="button" variant="outline">
+								<PanelBottomOpen />
+								Switch context
+							</Button>
+						}
+					/>
+					{/* NOTE: fit-content drawer capped by popup max-height; ScrollArea min-h-0 flex-1 scrolls past it, header/footer pinned. */}
+					<DrawerContent>
+						<DrawerHeader>
+							<DrawerTitle>Switch context</DrawerTitle>
+							<DrawerDescription>
+								Filter by program and term
+								{canSwitchClass ? " and class section" : ""} — the selection
+								applies everywhere.
+							</DrawerDescription>
+						</DrawerHeader>
+						<div className="m-4 flex-1 overflow-y-auto rounded-2xl sm:px-5">
+							<ScrollArea className="m-4 min-h-0">
+								{/* NOTE: same Filters builder as the student/cohort table; chips are controlled derivations of the context atoms. */}
+								<div className="pb-4">
+									<Filters
+										filters={contextFilters}
+										fields={contextFields}
+										onChange={handleContextFiltersChange}
+										allowMultiple={false}
+										trigger={
+											<Button type="button" variant="outline">
+												<ListFilterIcon />
+												Add filter
+											</Button>
+										}
+									/>
+								</div>
+								{canSwitchClass ? (
 									<SectionCardsGrid
-										sections={drawerSections}
+										sections={visibleSections}
 										statuses={drawerStatuses}
 										loading={drawerLoading}
 										canAddSection={canAddSection}
@@ -311,32 +487,32 @@ export function AppActionBar() {
 										onAddSection={handleAddFromDrawer}
 										selectedSectionId={sectionId}
 									/>
-								</div>
+								) : null}
 							</ScrollArea>
-							{sectionId ? (
-								<DrawerFooter className="flex-col justify-center sm:flex-row">
-									<Button
-										type="button"
-										onClick={handleClearClass}
-										variant="secondary"
-										className="flex-1 p-2"
-									>
-										<FileX />
-										Clear Selected Class
-									</Button>
-									<DrawerClose
-										render={
-											<Button type="button" className="flex-3 p-2">
-												<PanelBottomClose />
-												Close
-											</Button>
-										}
-									/>
-								</DrawerFooter>
+						</div>
+						<DrawerFooter className="flex-col justify-center sm:flex-row">
+							{canSwitchClass && sectionId ? (
+								<Button
+									type="button"
+									onClick={handleClearClass}
+									variant="secondary"
+									className="flex-1 p-2"
+								>
+									<FileX />
+									Clear Selected Class
+								</Button>
 							) : null}
-						</DrawerContent>
-					</Drawer>
-				) : null}
+							<DrawerClose
+								render={
+									<Button type="button" className="flex-3 p-2">
+										<PanelBottomClose />
+										Close
+									</Button>
+								}
+							/>
+						</DrawerFooter>
+					</DrawerContent>
+				</Drawer>
 				{/* NOTE: side="top" — the trigger lives in the bottom bar, so the menu opens upward. */}
 				<DropdownMenu>
 					<DropdownMenuTrigger
@@ -345,7 +521,7 @@ export function AppActionBar() {
 						More
 						<Menu />
 					</DropdownMenuTrigger>
-					<DropdownMenuContent side="top" align="center" className="w-56">
+					<DropdownMenuContent side="top" align="center" className={"w-auto"}>
 						<DropdownMenuSub>
 							<DropdownMenuSubTrigger>
 								<Printer />
@@ -355,6 +531,11 @@ export function AppActionBar() {
 								<ExportPdfMenuItems />
 							</DropdownMenuSubContent>
 						</DropdownMenuSub>
+						{/* NOTE: breakdown endpoint is unit-scoped server-side — offered to every role, no gate here. */}
+						<DropdownMenuItem onClick={() => setStudentBreakdownOpen(true)}>
+							<UsersIcon />
+							View student breakdown
+						</DropdownMenuItem>
 						{canAddSection ? (
 							<>
 								<DropdownMenuSeparator />
@@ -378,6 +559,10 @@ export function AppActionBar() {
 					}}
 				/>
 			) : null}
+			<StudentBreakdownDialog
+				open={studentBreakdownOpen}
+				onOpenChange={setStudentBreakdownOpen}
+			/>
 		</div>
 	);
 }

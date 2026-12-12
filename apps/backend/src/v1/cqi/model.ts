@@ -11,6 +11,7 @@ import type { PloCohortSummary } from "./compute";
 /** Shared filter for listing CQI submissions. */
 export const CqiListQuerySchema = t.Object({
 	programId: t.Optional(t.String()),
+	termId: t.Optional(t.String()),
 });
 
 export type CqiListQuery = typeof CqiListQuerySchema.static;

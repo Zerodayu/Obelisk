@@ -3,8 +3,8 @@
 /**
  * Inline anchor shown by a form whose academic context is not set yet — the
  * per-form Program/Term/Class-section selectors were removed in favor of the
- * shared workflow picker (`AcademicContextPicker`, via `KioskShell`), so an
- * empty context disables the form here instead of offering a local dropdown.
+ * app action bar drawer (`AppActionBar`), so an empty context disables the
+ * form here instead of offering a local dropdown.
  */
 export function ContextRequired({
 	scope,
@@ -17,10 +17,10 @@ export function ContextRequired({
 		scope === "class-section"
 			? "Select a class section in the Course Attainment workflow first."
 			: scope === "program-term"
-				? "Select a program and term in the workflow Academic Context card first."
+				? "Select a program and term in the app action bar below first."
 				: scope === "term"
-					? "Select an academic term in the workflow Academic Context card first."
-					: "Select a program in the workflow Academic Context card first.";
+					? "Select an academic term in the app action bar below first."
+					: "Select a program in the app action bar below first.";
 
 	return (
 		<div

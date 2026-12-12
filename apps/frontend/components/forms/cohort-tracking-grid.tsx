@@ -7,8 +7,11 @@ import {
 	useTable,
 } from "@tanstack/react-table";
 import Avatar from "boring-avatars";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import {
+	BookOpenIcon,
+	Building2Icon,
+	CalendarIcon,
 	CircleAlertIcon,
 	CircleCheckIcon,
 	FunnelXIcon,
@@ -16,8 +19,16 @@ import {
 	ListFilterIcon,
 	TargetIcon,
 } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import {
+	type RefObject,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 
+import { ContextRequired } from "@/components/forms/context-required";
 import { Badge } from "@/components/reui/badge";
 import {
 	DataGrid,
@@ -35,7 +46,28 @@ import {
 	Filters,
 } from "@/components/reui/filters";
 import { Button } from "@/components/ui/button";
-import { cohortStudentsDataAtom } from "@/lib/store/atoms/attainments";
+import {
+	Dialog,
+	DialogBody,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import { canAccess } from "@/lib/role-access";
+import {
+	programsAtom,
+	selectedClassSectionIdAtom,
+	selectedProgramIdAtom,
+	selectedTermIdAtom,
+	termsAtom,
+} from "@/lib/store/atoms/academic";
+import {
+	cohortStudentsDataAtom,
+	cohortStudentsProgramIdAtom,
+	cohortStudentsTermIdAtom,
+} from "@/lib/store/atoms/attainments";
+import { userAtom } from "@/lib/store/atoms/user";
 import { cn } from "@/lib/utils";
 
 type YearKey = "Y1" | "Y2" | "Y3" | "Y4";
@@ -61,11 +93,29 @@ interface CohortStudentRow {
 	cloScores: Record<string, number>;
 	ploScores: Record<string, number>;
 	status: "MET" | "NOT MET";
+	sectionIds: string[];
 }
 
 function cohortLabel(yearLevel: number | null): string {
 	return yearLevel === null ? UNASSIGNED_COHORT : `Y${yearLevel}`;
 }
+
+/** Compact term label for filter options, e.g. "2025-2026 · 1st Sem". */
+function termOptionLabel(term: {
+	schoolYear: string;
+	semester: string;
+}): string {
+	const semester =
+		term.semester === "1"
+			? "1st Sem"
+			: term.semester === "2"
+				? "2nd Sem"
+				: `Sem ${term.semester}`;
+	return `${term.schoolYear} · ${semester}`;
+}
+
+// NOTE: program/term atoms are single-valued — lock their filter operator to "is".
+const IS_OPERATOR = [{ value: "is", label: "is" }];
 
 function matchesFilter(student: CohortStudentRow, filter: Filter): boolean {
 	const { field, operator, values } = filter;
@@ -81,6 +131,32 @@ function matchesFilter(student: CohortStudentRow, filter: Filter): boolean {
 				return values.length === 0 || values.includes(value);
 			case "is_not_any_of":
 				return values.length === 0 || !values.includes(value);
+			default:
+				return true;
+		}
+	}
+
+	// NOTE: program/term scope the fetch itself (rows carry neither) — chips pass through row matching.
+	if (field === "program" || field === "term") {
+		return true;
+	}
+
+	if (field === "section") {
+		// NOTE: a student can sit in several sections in the term — any-match semantics per operator.
+		const has = (v: unknown) => student.sectionIds.includes(v as string);
+		switch (operator) {
+			case "is":
+				return values.length === 0 || has(values[0]);
+			case "is_not":
+				return values.length === 0 || !has(values[0]);
+			case "is_any_of":
+				return values.length === 0 || values.some(has);
+			case "is_not_any_of":
+				return values.length === 0 || !values.some(has);
+			case "includes_all":
+				return values.every(has);
+			case "excludes_all":
+				return !values.some(has);
 			default:
 				return true;
 		}
@@ -133,11 +209,27 @@ function AttainmentCell({ score }: { score: number | undefined }) {
 	);
 }
 
-export function CohortTrackingGrid() {
+export function CohortTrackingGrid({
+	filtersPortalContainer,
+}: {
+	// NOTE: when set (inside a modal dialog), filter menus portal into the dialog subtree so they are not inerted.
+	filtersPortalContainer?: HTMLElement | RefObject<HTMLElement | null> | null;
+}) {
 	const payload = useAtomValue(cohortStudentsDataAtom);
+	const user = useAtomValue(userAtom);
+	const barSectionId = useAtomValue(selectedClassSectionIdAtom);
+	const barProgramId = useAtomValue(selectedProgramIdAtom);
+	const barTermId = useAtomValue(selectedTermIdAtom);
+	const localProgramId = useAtomValue(cohortStudentsProgramIdAtom);
+	const localTermId = useAtomValue(cohortStudentsTermIdAtom);
+	const setLocalProgramId = useSetAtom(cohortStudentsProgramIdAtom);
+	const setLocalTermId = useSetAtom(cohortStudentsTermIdAtom);
+	const programsList = useAtomValue(programsAtom);
+	const termsList = useAtomValue(termsAtom);
 	const students = payload?.students ?? [];
 	const cloCodes = payload?.cloCodes ?? [];
 	const ploCodes = payload?.ploCodes ?? [];
+	const sections = payload?.sections ?? [];
 
 	const [pagination, setPagination] = useState<PaginationState>({
 		pageIndex: 0,
@@ -146,22 +238,105 @@ export function CohortTrackingGrid() {
 	const [sorting, setSorting] = useState<SortingState>([
 		{ id: "name", desc: false },
 	]);
-	const [filters, setFilters] = useState<Filter[]>([
-		createFilter("cohort", "is_any_of", [...YEAR_KEYS, UNASSIGNED_COHORT]),
-	]);
+	// NOTE: seed the local overrides from the bar on open, reset on unmount so the next open re-seeds — the bar stays the source of truth and local edits never write back.
+	const effectiveProgramId = (localProgramId ?? barProgramId).trim();
+	const effectiveTermId = (localTermId ?? barTermId).trim();
+	useEffect(() => {
+		setLocalProgramId(barProgramId);
+		setLocalTermId(barTermId);
+		return () => {
+			setLocalProgramId(null);
+			setLocalTermId(null);
+		};
+	}, [barProgramId, barTermId, setLocalProgramId, setLocalTermId]);
+
+	const [filters, setFilters] = useState<Filter[]>(() => {
+		const initial: Filter[] = [];
+		if (barProgramId.trim()) {
+			initial.push(createFilter("program", "is", [barProgramId.trim()]));
+		}
+		if (barTermId.trim()) {
+			initial.push(createFilter("term", "is", [barTermId.trim()]));
+		}
+		initial.push(
+			createFilter("cohort", "is_any_of", [...YEAR_KEYS, UNASSIGNED_COHORT]),
+		);
+		// NOTE: seeded from the action bar's class — edits here are local only and never write back to the bar.
+		if (canAccess(user?.role, "captureClassRecords") && barSectionId.trim()) {
+			initial.push(createFilter("section", "is_any_of", [barSectionId.trim()]));
+		}
+		return initial;
+	});
 
 	const filteredData = useMemo(
 		() => applyFilters(students, filters),
 		[students, filters],
 	);
 
-	const handleFiltersChange = useCallback((next: Filter[]) => {
-		setFilters(next);
-		setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-	}, []);
+	const handleFiltersChange = useCallback(
+		(next: Filter[]) => {
+			const valueOf = (field: string) =>
+				String(next.find((filter) => filter.field === field)?.values[0] ?? "");
+			const nextProgramId = valueOf("program");
+			const nextTermId = valueOf("term");
+			let effective = next;
+			if (nextProgramId !== effectiveProgramId) {
+				// NOTE: local cascade mirrors the bar — a new program invalidates term + section locally.
+				setLocalProgramId(nextProgramId);
+				setLocalTermId("");
+				effective = effective.filter(
+					(filter) => filter.field !== "section" && filter.field !== "term",
+				);
+			} else if (nextTermId !== effectiveTermId) {
+				setLocalTermId(nextTermId);
+				effective = effective.filter((filter) => filter.field !== "section");
+			}
+			setFilters(effective);
+			setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+		},
+		[effectiveProgramId, effectiveTermId, setLocalProgramId, setLocalTermId],
+	);
 
 	const fields: FilterFieldConfig[] = useMemo(
 		() => [
+			{
+				group: "Program",
+				fields: [
+					{
+						key: "program",
+						label: "Program",
+						icon: <Building2Icon />,
+						type: "select",
+						defaultOperator: "is",
+						operators: IS_OPERATOR,
+						options: programsList.map((entry) => ({
+							value: entry.id,
+							label:
+								entry.name && entry.name !== entry.code
+									? `${entry.code} — ${entry.name}`
+									: entry.code,
+						})),
+					},
+				],
+			},
+			{
+				group: "Term",
+				fields: [
+					{
+						key: "term",
+						label: "Term",
+						icon: <CalendarIcon />,
+						type: "select",
+						className: "w-fit",
+						defaultOperator: "is",
+						operators: IS_OPERATOR,
+						options: termsList.map((entry) => ({
+							value: entry.id,
+							label: termOptionLabel(entry),
+						})),
+					},
+				],
+			},
 			{
 				group: "Cohort",
 				fields: [
@@ -197,6 +372,23 @@ export function CohortTrackingGrid() {
 				],
 			},
 			{
+				group: "Section",
+				fields: [
+					{
+						key: "section",
+						label: "Section",
+						icon: <BookOpenIcon />,
+						type: "multiselect",
+						className: "w-56",
+						defaultOperator: "is_any_of",
+						options: sections.map((section) => ({
+							value: section.id,
+							label: section.label,
+						})),
+					},
+				],
+			},
+			{
 				group: "Status",
 				fields: [
 					{
@@ -222,7 +414,7 @@ export function CohortTrackingGrid() {
 				],
 			},
 		],
-		[],
+		[sections, programsList, termsList],
 	);
 
 	const columns = useMemo<ColumnDef<DataGridFeatures, CohortStudentRow>[]>(
@@ -348,6 +540,7 @@ export function CohortTrackingGrid() {
 						filters={filters}
 						fields={fields}
 						onChange={handleFiltersChange}
+						portalContainer={filtersPortalContainer}
 						shortcutKey="f"
 						shortcutLabel="F"
 						enableShortcut={true}
@@ -383,5 +576,42 @@ export function CohortTrackingGrid() {
 				</div>
 			</DataGrid>
 		</div>
+	);
+}
+
+/** Per-student breakdown dialog shared by the Program CQI kiosk and the action bar's More menu (all roles). */
+// NOTE: the students endpoint is unit-scoped server-side, so no role gate lives here — an unpicked program shows a hint instead of the grid.
+export function StudentBreakdownDialog({
+	open,
+	onOpenChange,
+}: {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+}) {
+	const programId = useAtomValue(selectedProgramIdAtom);
+	// NOTE: filter menus portal into this wrapper inside the dialog — a modal dialog inerts everything outside its content, which would kill body-portaled menus (visible but unclickable).
+	const menuContainerRef = useRef<HTMLDivElement>(null);
+	return (
+		<Dialog open={open} onOpenChange={(details) => onOpenChange(details.open)}>
+			{/* NOTE: scale/translate-none — the content's transform properties would become the containing block for the fixed-positioned filter menus and offset them. */}
+			<DialogContent size="5xl" className="translate-none scale-none">
+				<DialogHeader>
+					<DialogTitle>Per-Student PLO &amp; CLO Breakdown</DialogTitle>
+					<DialogDescription>
+						Student-level CLO and mapped PLO attainment records for the program
+						and term in the filters.
+					</DialogDescription>
+				</DialogHeader>
+				<DialogBody>
+					<div ref={menuContainerRef}>
+						{programId.trim() ? (
+							<CohortTrackingGrid filtersPortalContainer={menuContainerRef} />
+						) : (
+							<ContextRequired scope="program" />
+						)}
+					</div>
+				</DialogBody>
+			</DialogContent>
+		</Dialog>
 	);
 }

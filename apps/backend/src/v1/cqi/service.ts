@@ -1615,7 +1615,7 @@ export class AnnualProgramReportService {
 /** Lists CQI submissions for a form type, newest first. */
 export async function listCqiSubmissions(
 	formTypeCode: string,
-	opts: { unit: UnitScope; programId?: string },
+	opts: { unit: UnitScope; programId?: string; termId?: string },
 ): Promise<CqiSubmissionListItem[]> {
 	// NOTE: `unit` is required, never defaulted — a missed call site is a
 	// typecheck error rather than an institution-wide list. A foreign
@@ -1633,6 +1633,8 @@ export async function listCqiSubmissions(
 			formTypeId: formType.id,
 			...submissionUnitWhere(opts.unit),
 			...(opts.programId ? { programId: opts.programId } : {}),
+			// NOTE: term filter — dashboard charts resolve the newest submission for the picked program+term.
+			...(opts.termId ? { termId: opts.termId } : {}),
 		},
 		orderBy: { createdAt: "desc" },
 		select: {

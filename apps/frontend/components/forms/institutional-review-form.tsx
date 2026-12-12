@@ -1,6 +1,6 @@
 "use client";
 
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue } from "jotai";
 import {
 	CheckCircle2Icon,
 	ChevronDownIcon,
@@ -9,7 +9,7 @@ import {
 	FilterIcon,
 	PlusIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { ExecutiveKpiStrip } from "@/components/dashboard/executive-kpi-strip";
 import {
@@ -41,7 +41,6 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "@/components/ui/sheet";
-import { TermSelect } from "@/components/ui/term-select";
 import { Textarea } from "@/components/ui/textarea";
 import { toast, toastError } from "@/components/ui/toast";
 import { computeExecutiveStripFromReview } from "@/lib/dashboard/executive-kpis";
@@ -61,7 +60,6 @@ import {
 import { useAutoGenerate } from "@/lib/hooks/use-auto-generate";
 import type { PeriodicFormCode } from "@/lib/periodic-slugs";
 import {
-	refreshTerms,
 	selectedProgramIdAtom,
 	selectedTermIdAtom,
 } from "@/lib/store/atoms/academic";
@@ -161,8 +159,8 @@ function sliceLayout(
 export default function InstitutionalReviewForm() {
 	const [payload, setPayload] = useState<Payload | null>(null);
 	const programId = useAtomValue(selectedProgramIdAtom);
-	const [termId, setTermId] = useAtom(selectedTermIdAtom);
-	const refreshTermList = useSetAtom(refreshTerms);
+	// NOTE: term is read-only here — the app action bar is the single place it gets picked.
+	const termId = useAtomValue(selectedTermIdAtom);
 	const [loading, setLoading] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [pulling, setPulling] = useState(false);
@@ -184,12 +182,6 @@ export default function InstitutionalReviewForm() {
 		title: string;
 		value: string;
 	} | null>(null);
-
-	useEffect(() => {
-		if (!termId.trim()) {
-			void refreshTermList();
-		}
-	}, [refreshTermList, termId]);
 
 	const handleInit = useCallback(async () => {
 		if (!termId.trim()) return;
@@ -399,20 +391,7 @@ export default function InstitutionalReviewForm() {
 				</FrameHeader>
 				<FramePanel>
 					{!termId ? (
-						<div className="space-y-4">
-							<ContextRequired scope="term" />
-							<div className="bg-background border-border max-w-sm space-y-1.5 rounded-xl border p-4">
-								<label className="text-foreground block text-xs font-semibold">
-									Select Academic Term to Load Review
-								</label>
-								<TermSelect
-									className="w-full"
-									onValueChange={setTermId}
-									placeholder="Choose academic term…"
-									value={termId}
-								/>
-							</div>
-						</div>
+						<ContextRequired scope="term" />
 					) : (
 						<GeneratingState busy={loading || auto.busy} retry={auto.retry} />
 					)}

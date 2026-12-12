@@ -1,7 +1,7 @@
 "use client";
 
 import { createListCollection } from "@ark-ui/react";
-import { useAtomValue } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { CheckCircle2Icon, ChevronDownIcon, FilterIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -35,7 +35,6 @@ import {
 	FrameTitle,
 } from "@/components/reui/frame";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { ProgramSelect } from "@/components/ui/program-select";
 import {
 	Select,
 	SelectContent,
@@ -43,13 +42,16 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { TermSelect } from "@/components/ui/term-select";
 import { toast, toastError } from "@/components/ui/toast";
 import {
 	humanizeStatus,
 	PROPOSED_PENDING_REVIEW_LABEL,
 } from "@/lib/constants/obe";
 import { computeExecutiveStripFromReport } from "@/lib/dashboard/executive-kpis";
+import {
+	selectedProgramIdAtom,
+	selectedTermIdAtom,
+} from "@/lib/store/atoms/academic";
 import { userAtom } from "@/lib/store/atoms/user";
 import {
 	type ClassSection,
@@ -375,10 +377,9 @@ function AuditTraceability({
 export function CqiInstitutionalReportView() {
 	const user = useAtomValue(userAtom);
 	const isVpaa = user?.role === "vpaa";
-	// NOTE: empty = let the backend pick the latest term that has persisted runs,
-	// so an empty current term does not 409 on first load.
-	const [termId, setTermId] = useState("");
-	const [programId, setProgramId] = useState("");
+	// NOTE: program/term come from the app action bar; empty = let the backend pick the latest term that has persisted runs.
+	const [termId, setTermId] = useAtom(selectedTermIdAtom);
+	const [programId] = useAtom(selectedProgramIdAtom);
 	const [report, setReport] = useState<CqiReport | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [generating, setGenerating] = useState(false);
@@ -672,36 +673,9 @@ export function CqiInstitutionalReportView() {
 							</div>
 						</div>
 
-						<div className="border-border bg-background grid gap-3 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-9">
-							<div className="min-w-0 space-y-1 lg:col-span-3">
-								<span className="text-muted-foreground block text-xs font-medium">
-									Academic Term
-								</span>
-								<TermSelect
-									className="w-full"
-									value={termId}
-									onValueChange={setTermId}
-									placeholder="Select term"
-								/>
-							</div>
-							<div className="min-w-0 space-y-1 lg:col-span-2">
-								<span className="text-muted-foreground block text-xs font-medium">
-									Program
-								</span>
-								<ProgramSelect
-									className="w-full"
-									value={programId || undefined}
-									onValueChange={(nextProgramId) => {
-										setProgramId(nextProgramId);
-										setScope((prev) => ({
-											...prev,
-											program: "",
-										}));
-									}}
-									placeholder="All programs"
-								/>
-							</div>
-							<div className="min-w-0 space-y-1 lg:col-span-2">
+						{/* NOTE: term/program are picked in the app action bar; only subject/instructor stay report-local. */}
+						<div className="border-border bg-background grid gap-3 rounded-xl border p-3 sm:grid-cols-2">
+							<div className="min-w-0 space-y-1">
 								<span className="text-muted-foreground block text-xs font-medium">
 									Subject / Course
 								</span>
@@ -727,7 +701,7 @@ export function CqiInstitutionalReportView() {
 									</SelectContent>
 								</Select>
 							</div>
-							<div className="min-w-0 space-y-1 lg:col-span-2">
+							<div className="min-w-0 space-y-1">
 								<span className="text-muted-foreground block text-xs font-medium">
 									Instructor
 								</span>

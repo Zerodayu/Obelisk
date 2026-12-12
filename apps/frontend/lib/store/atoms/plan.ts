@@ -21,8 +21,15 @@ import type {
 } from "@/components/charts/obe-sample-data";
 import { api } from "@/lib/api-client";
 import { atomWithAsyncData } from "@/lib/store/async-atom";
+import {
+	selectedClassSectionIdAtom,
+	selectedProgramIdAtom,
+} from "@/lib/store/atoms/academic";
 import { userAtom } from "@/lib/store/atoms/user";
-import { fetchLatestPayload } from "@/lib/store/latest-payload";
+import {
+	contextListQuery,
+	fetchLatestPayload,
+} from "@/lib/store/latest-payload";
 
 const ASSESSMENT_BUDGET = "/plan/assessment-budget";
 const TARGET_SETTING_MATRIX = "/plan/target-setting-matrix";
@@ -66,11 +73,13 @@ export const {
 	dataAtom: budgetLinesDataAtom,
 	stateAtom: budgetLinesStateAtom,
 	refreshAtom: refreshBudgetLinesAtom,
-} = atomWithAsyncData<BudgetLineDatum[]>([], (_get, signal) =>
+} = atomWithAsyncData<BudgetLineDatum[]>([], (get, signal) =>
+	// NOTE: keyed to the picked program+term so a bar switch refetches this chart.
 	fetchLatestPayload<AssessmentBudgetPayload>(
 		ASSESSMENT_BUDGET,
 		(id) => `${ASSESSMENT_BUDGET}/${id}`,
 		signal,
+		contextListQuery(get),
 	).then((payload) =>
 		(payload?.lineItems ?? []).map((item) => ({
 			lineItem: item.name,
@@ -98,7 +107,9 @@ export const {
 	stateAtom: curriculumCoverageStateAtom,
 	refreshAtom: refreshCurriculumCoverageAtom,
 } = atomWithAsyncData<CurriculumCoverageDatum[]>([], async (get, signal) => {
-	const programId = get(userAtom)?.programId;
+	// NOTE: picked program first (bar switch refetches), session program as fallback.
+	const programId =
+		get(selectedProgramIdAtom).trim() || get(userAtom)?.programId;
 	if (!programId) return [];
 
 	const maps = await api.get<CloToPloMapDto[]>("/plan/clo-plo-map", {
@@ -124,11 +135,13 @@ export const {
 	dataAtom: targetSettingsDataAtom,
 	stateAtom: targetSettingsStateAtom,
 	refreshAtom: refreshTargetSettingsAtom,
-} = atomWithAsyncData<TargetSettingDatum[]>([], (_get, signal) =>
+} = atomWithAsyncData<TargetSettingDatum[]>([], (get, signal) =>
+	// NOTE: keyed to the picked program+term so a bar switch refetches this chart.
 	fetchLatestPayload<TargetSettingMatrixPayload>(
 		TARGET_SETTING_MATRIX,
 		(id) => `${TARGET_SETTING_MATRIX}/${id}`,
 		signal,
+		contextListQuery(get),
 	).then((payload) =>
 		(payload?.programPloAvg ?? []).map((targetAttainmentPct, index) => ({
 			yearLevel: YEAR_LEVELS[index] ?? `Y${index + 1}`,
@@ -157,7 +170,9 @@ export const {
 	stateAtom: ploToPeoCoverageStateAtom,
 	refreshAtom: refreshPloToPeoCoverageAtom,
 } = atomWithAsyncData<PloToPeoCoverageDatum[]>([], async (get, signal) => {
-	const programId = get(userAtom)?.programId;
+	// NOTE: picked program first (bar switch refetches), session program as fallback.
+	const programId =
+		get(selectedProgramIdAtom).trim() || get(userAtom)?.programId;
 	if (!programId) return [];
 
 	const maps = await api.get<{ ploCode: string; peoCode: string }[]>(
@@ -190,23 +205,27 @@ export const {
 	dataAtom: studentYearLevelsDataAtom,
 	stateAtom: studentYearLevelsStateAtom,
 	refreshAtom: refreshStudentYearLevelsAtom,
-} = atomWithAsyncData<StudentYearLevelDatum[]>([], (_get, signal) =>
-	api
-		.get<{ yearLevel: number | null; studentCount: number }[]>(
-			"/academic/students/year-levels",
-			{ signal },
-		)
-		// A student with no year level on file is not one of Y1–Y4 and the chart's
-		// union type has no slot for it, so it is dropped rather than coerced.
-		.then((rows) =>
-			rows
-				.filter(
-					(r): r is { yearLevel: number; studentCount: number } =>
-						r.yearLevel !== null,
-				)
-				.map((r) => ({
-					yearLevel: r.yearLevel as StudentYearLevelDatum["yearLevel"],
-					studentCount: r.studentCount,
-				})),
-		),
-);
+} = atomWithAsyncData<StudentYearLevelDatum[]>([], (get, signal) => {
+	// NOTE: section-scoped like the governance donut — a picked class narrows the headcount.
+	const classSectionId = get(selectedClassSectionIdAtom).trim();
+	return (
+		api
+			.get<{ yearLevel: number | null; studentCount: number }[]>(
+				"/academic/students/year-levels",
+				{ signal, query: classSectionId ? { classSectionId } : undefined },
+			)
+			// A student with no year level on file is not one of Y1–Y4 and the chart's
+			// union type has no slot for it, so it is dropped rather than coerced.
+			.then((rows) =>
+				rows
+					.filter(
+						(r): r is { yearLevel: number; studentCount: number } =>
+							r.yearLevel !== null,
+					)
+					.map((r) => ({
+						yearLevel: r.yearLevel as StudentYearLevelDatum["yearLevel"],
+						studentCount: r.studentCount,
+					})),
+			)
+	);
+});

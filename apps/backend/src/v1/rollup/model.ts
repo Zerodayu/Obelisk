@@ -79,6 +79,7 @@ export type CohortAnnotations = typeof CohortAnnotationsSchema.static;
 
 export const RollupListQuerySchema = t.Object({
 	programId: t.Optional(t.String()),
+	termId: t.Optional(t.String()),
 	classSectionId: t.Optional(t.String()),
 });
 
@@ -113,6 +114,12 @@ export const CohortStudentsQuerySchema = t.Object({
 		t.String({
 			description:
 				"Optional term filter; defaults to the latest term with data",
+		}),
+	),
+	classSectionId: t.Optional(
+		t.String({
+			description:
+				"Optional class section scope; narrows rows to that section's students",
 		}),
 	),
 });
@@ -233,6 +240,8 @@ export type CohortStudentRow = {
 	cloScores: Record<string, number>;
 	ploScores: Record<string, number>;
 	status: "MET" | "NOT MET";
+	/** Sections (within this payload's scope) the student has attainments in — backs the Section filter. */
+	sectionIds: string[];
 };
 
 export type CohortStudentsPayload = {
@@ -242,6 +251,8 @@ export type CohortStudentsPayload = {
 	term: { schoolYear: string; semester: string } | null;
 	cloCodes: string[];
 	ploCodes: string[];
+	/** Section catalog for this payload's scope — filter options for the Section filter. */
+	sections: { id: string; label: string }[];
 	students: CohortStudentRow[];
 };
 

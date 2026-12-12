@@ -68,8 +68,8 @@ export const { dataAtom: termsAtom, refreshAtom: refreshTerms } =
 // ---------------------------------------------------------------------------
 
 /**
- * App-wide academic context, picked once on the dashboard
- * (`AcademicContextPicker`) and consumed by every form instead of per-form
+ * App-wide academic context, picked once in the app action bar
+ * (`AppActionBar` drawer) and consumed by every form instead of per-form
  * selectors. Persisted in localStorage so the selection survives reloads.
  */
 export const selectedProgramIdAtom = atomWithStorage<string>(

@@ -14,7 +14,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { AiRecommendationsForm } from "@/components/forms/ai-recommendations-form";
 import { AparForm } from "@/components/forms/apar-form";
 import { CohortTrackingForm } from "@/components/forms/cohort-tracking-form";
-import { CohortTrackingGrid } from "@/components/forms/cohort-tracking-grid";
+import { StudentBreakdownDialog } from "@/components/forms/cohort-tracking-grid";
 import { CqiActionPlanForm } from "@/components/forms/cqi-action-plan-form";
 import { CtlForm } from "@/components/forms/ctl-form";
 import { PloGapAnalysisForm } from "@/components/forms/plo-gap-analysis-form";
@@ -32,14 +32,6 @@ import {
 } from "@/components/kiosk/workflow-status-cache";
 import { Badge } from "@/components/reui/badge";
 import { Button } from "@/components/ui/button";
-import {
-	Dialog,
-	DialogBody,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog";
 import { api } from "@/lib/api-client";
 import {
 	selectedProgramIdAtom,
@@ -386,7 +378,6 @@ export function ProgramCqiKiosk() {
 			steps={steps}
 			activeStepId={activeStepId}
 			onStepChange={setActiveStepId}
-			hideSectionSelector
 			hideFooterNav
 			headerAction={
 				<Button
@@ -428,7 +419,7 @@ export function ProgramCqiKiosk() {
 								variant="outline"
 								onClick={() => setBreakdownOpen(true)}
 							>
-								<UsersIcon className="mr-1.5 size-3.5" />
+								<UsersIcon />
 								View Student Breakdown
 							</Button>
 						</div>
@@ -448,23 +439,10 @@ export function ProgramCqiKiosk() {
 						</div>
 					</div>
 
-					<Dialog
+					<StudentBreakdownDialog
 						open={breakdownOpen}
-						onOpenChange={(details) => setBreakdownOpen(details.open)}
-					>
-						<DialogContent size="5xl">
-							<DialogHeader>
-								<DialogTitle>Per-Student PLO &amp; CLO Breakdown</DialogTitle>
-								<DialogDescription>
-									Student-level CLO and mapped PLO attainment records across the
-									selected program and term.
-								</DialogDescription>
-							</DialogHeader>
-							<DialogBody className="max-h-96 overflow-y-auto">
-								<CohortTrackingGrid />
-							</DialogBody>
-						</DialogContent>
-					</Dialog>
+						onOpenChange={setBreakdownOpen}
+					/>
 				</StepPanel>
 			) : null}
 

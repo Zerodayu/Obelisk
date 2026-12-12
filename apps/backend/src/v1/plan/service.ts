@@ -286,7 +286,7 @@ async function ensureDraft(
 
 export async function listPlanSubmissions(
 	formTypeCode: keyof typeof FORM_TYPES,
-	opts: { unit: UnitScope; programId?: string },
+	opts: { unit: UnitScope; programId?: string; termId?: string },
 ): Promise<PlanSubmissionListItem[]> {
 	// NOTE: `unit` is required, never defaulted — a missed call site is a
 	// typecheck error rather than an institution-wide list.
@@ -303,6 +303,8 @@ export async function listPlanSubmissions(
 			formTypeId: formType.id,
 			...submissionUnitWhere(opts.unit),
 			...(opts.programId ? { programId: opts.programId } : {}),
+			// NOTE: term filter — dashboard charts resolve the newest submission for the picked program+term.
+			...(opts.termId ? { termId: opts.termId } : {}),
 		},
 		orderBy: { createdAt: "desc" },
 		select: {

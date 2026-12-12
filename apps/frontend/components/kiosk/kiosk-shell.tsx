@@ -15,7 +15,6 @@ import {
 import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 
-import { AcademicContextPicker } from "@/components/dashboard/academic-context";
 import { InsideKioskContext } from "@/components/kiosk/kiosk-context";
 import { Badge, type BadgeProps } from "@/components/reui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -128,7 +127,6 @@ export function KioskShell({
 	steps,
 	activeStepId,
 	onStepChange,
-	hideSectionSelector = false,
 	contextHeader,
 	hideProgressTrack = false,
 	hideFooterNav = false,
@@ -146,7 +144,6 @@ export function KioskShell({
 	steps: KioskStepDef[];
 	activeStepId: string;
 	onStepChange: (stepId: string) => void;
-	hideSectionSelector?: boolean;
 	contextHeader?: ReactNode;
 	hideProgressTrack?: boolean;
 	hideFooterNav?: boolean;
@@ -183,12 +180,8 @@ export function KioskShell({
 					{headerAction}
 				</div>
 
-				{/* Custom Context Header or Shared Academic Context */}
-				{contextHeader !== undefined ? (
-					contextHeader
-				) : (
-					<AcademicContextPicker hideSectionSelector={hideSectionSelector} />
-				)}
+				{/* NOTE: context itself lives in the app action bar; only Course Attainment passes a custom strip here. */}
+				{contextHeader}
 
 				{/* Single Unified Slim Progress Rail */}
 				{!hideProgressTrack ? (

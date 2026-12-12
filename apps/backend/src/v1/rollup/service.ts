@@ -1255,6 +1255,7 @@ export class CohortTrackingService {
 	async listStudents(
 		programId: string,
 		termId?: string,
+		classSectionId?: string,
 	): Promise<CohortStudentsPayload> {
 		const program = await prisma.program.findUnique({
 			where: { id: programId },
@@ -1267,9 +1268,25 @@ export class CohortTrackingService {
 		const reportingTermId =
 			termId ?? (await this.latestTermWithData(programId));
 		const sections = await prisma.classSection.findMany({
-			where: { course: { programId }, termId: reportingTermId },
-			select: { id: true },
+			where: {
+				course: { programId },
+				termId: reportingTermId,
+				// NOTE: section scope — the breakdown follows the class picked in the action bar when one is set.
+				...(classSectionId ? { id: classSectionId } : {}),
+			},
+			select: {
+				id: true,
+				sectionCode: true,
+				course: { select: { code: true } },
+			},
 		});
+		// NOTE: catalog + labels for the Section filter — built from the same scoped section list as the rows.
+		const sectionCatalog = sections
+			.map((s) => ({
+				id: s.id,
+				label: `${s.course.code} · ${s.sectionCode}`,
+			}))
+			.sort((a, b) => a.label.localeCompare(b.label));
 		const term = await prisma.academicTerm.findUnique({
 			where: { id: reportingTermId },
 			select: { schoolYear: true, semester: true },
@@ -1304,10 +1321,14 @@ export class CohortTrackingService {
 		const ploValues = new Map<string, Map<string, number[]>>();
 		const cloCodes = new Set<string>();
 		const ploCodes = new Set<string>();
+		const studentSections = new Map<string, Set<string>>();
 
 		for (const row of attainments) {
 			const pct = toNumber(row.compositeScorePct);
 			const studentId = row.student.id;
+			const sectionsForStudent = studentSections.get(studentId) ?? new Set();
+			sectionsForStudent.add(row.classSectionId);
+			studentSections.set(studentId, sectionsForStudent);
 			if (!meta.has(studentId)) {
 				meta.set(studentId, {
 					name: `${row.student.lastName}, ${row.student.firstName}`.trim(),
@@ -1356,6 +1377,7 @@ export class CohortTrackingService {
 				status: Object.values(cloScores).some((v) => v < MIN_ATTAINMENT_PCT)
 					? "NOT MET"
 					: "MET",
+				sectionIds: [...(studentSections.get(studentId) ?? [])].sort(),
 			});
 		}
 		students.sort((a, b) => a.studentName.localeCompare(b.studentName));
@@ -1369,6 +1391,7 @@ export class CohortTrackingService {
 				: null,
 			cloCodes: [...cloCodes].sort(codeOrder),
 			ploCodes: [...ploCodes].sort(codeOrder),
+			sections: sectionCatalog,
 			students,
 		};
 	}
@@ -1411,6 +1434,7 @@ export async function listRollupSubmissions(
 	opts: {
 		unit: UnitScope;
 		programId?: string;
+		termId?: string;
 		classSectionId?: string;
 	},
 ): Promise<RollupSubmissionListItem[]> {
@@ -1430,6 +1454,8 @@ export async function listRollupSubmissions(
 			formTypeId: formType.id,
 			...submissionUnitWhere(opts.unit),
 			...(opts.programId ? { programId: opts.programId } : {}),
+			// NOTE: term filter — dashboard charts resolve the newest submission for the picked program+term, not the unit's newest overall.
+			...(opts.termId ? { termId: opts.termId } : {}),
 			...(opts.classSectionId ? { classSectionId: opts.classSectionId } : {}),
 		},
 		orderBy: { createdAt: "desc" },

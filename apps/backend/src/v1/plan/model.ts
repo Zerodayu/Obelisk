@@ -5,6 +5,7 @@ import { t } from "elysia";
 
 export const PlanListQuerySchema = t.Object({
 	programId: t.Optional(t.String()),
+	termId: t.Optional(t.String()),
 });
 
 export type PlanListQuery = typeof PlanListQuerySchema.static;

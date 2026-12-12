@@ -118,7 +118,6 @@ export function ProgramSetupKiosk() {
 			steps={steps}
 			activeStepId={activeStepId}
 			onStepChange={setActiveStepId}
-			hideSectionSelector
 			hideFooterNav
 		>
 			<StepPanel

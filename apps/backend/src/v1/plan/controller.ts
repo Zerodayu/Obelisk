@@ -104,6 +104,7 @@ export const planPlugin = new Elysia({
 		cached(60, async ({ query, user }) =>
 			listPlanSubmissions("curriculum_map", {
 				programId: query.programId,
+				termId: query.termId,
 				unit: unitScopeOf(user),
 			}),
 		),
@@ -208,6 +209,7 @@ export const planPlugin = new Elysia({
 		cached(60, async ({ query, user }) =>
 			listPlanSubmissions("assessment_calendar", {
 				programId: query.programId,
+				termId: query.termId,
 				unit: unitScopeOf(user),
 			}),
 		),
@@ -314,6 +316,7 @@ export const planPlugin = new Elysia({
 		cached(60, async ({ query, user }) =>
 			listPlanSubmissions("target_setting_matrix", {
 				programId: query.programId,
+				termId: query.termId,
 				unit: unitScopeOf(user),
 			}),
 		),
@@ -421,6 +424,7 @@ export const planPlugin = new Elysia({
 		cached(60, async ({ query, user }) =>
 			listPlanSubmissions("assessment_budget", {
 				programId: query.programId,
+				termId: query.termId,
 				unit: unitScopeOf(user),
 			}),
 		),

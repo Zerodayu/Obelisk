@@ -75,6 +75,7 @@ export const cqiPlugin = new Elysia({
 		cached(60, async ({ query, user }) =>
 			listCqiSubmissions("plo_gap_analysis", {
 				programId: query.programId,
+				termId: query.termId,
 				unit: unitScopeOf(user),
 			}),
 		),
@@ -260,6 +261,7 @@ export const cqiPlugin = new Elysia({
 		cached(60, async ({ query, user }) =>
 			listCqiSubmissions("cqi_action_plan", {
 				programId: query.programId,
+				termId: query.termId,
 				unit: unitScopeOf(user),
 			}),
 		),
@@ -424,6 +426,7 @@ export const cqiPlugin = new Elysia({
 		cached(60, async ({ query, user }) =>
 			listCqiSubmissions("closing_the_loop", {
 				programId: query.programId,
+				termId: query.termId,
 				unit: unitScopeOf(user),
 			}),
 		),
@@ -553,6 +556,7 @@ export const cqiPlugin = new Elysia({
 		cached(60, async ({ query, user }) =>
 			listCqiSubmissions("annual_program_report", {
 				programId: query.programId,
+				termId: query.termId,
 				unit: unitScopeOf(user),
 			}),
 		),

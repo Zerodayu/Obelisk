@@ -18,6 +18,7 @@ import type {
 import { api } from "@/lib/api-client";
 import { atomWithAsyncData } from "@/lib/store/async-atom";
 import {
+	contextListQuery,
 	fetchLatestPayload,
 	stripRootCausePrefix,
 } from "@/lib/store/latest-payload";
@@ -99,11 +100,13 @@ interface GapBundle {
  */
 const gapBundleAtoms = atomWithAsyncData<GapBundle>(
 	{ ploGaps: [], rootCauses: [] },
-	async (_get, signal) => {
+	async (get, signal) => {
+		// NOTE: keyed to the picked program+term so a bar switch refetches these charts.
 		const payload = await fetchLatestPayload<PloGapPayload>(
 			PLO_GAP_ANALYSIS,
 			(id) => `${PLO_GAP_ANALYSIS}/${id}`,
 			signal,
+			contextListQuery(get),
 		);
 		if (!payload) return { ploGaps: [], rootCauses: [] };
 
@@ -157,11 +160,13 @@ export const {
 	dataAtom: cqiActionsDataAtom,
 	stateAtom: cqiActionsStateAtom,
 	refreshAtom: refreshCqiActionsAtom,
-} = atomWithAsyncData<CqiActionDatum[]>([], (_get, signal) =>
+} = atomWithAsyncData<CqiActionDatum[]>([], (get, signal) =>
+	// NOTE: keyed to the picked program+term so a bar switch refetches this chart.
 	fetchLatestPayload<CqiPlanPayload>(
 		CQI_ACTION_PLAN,
 		(id) => `${CQI_ACTION_PLAN}/${id}`,
 		signal,
+		contextListQuery(get),
 	).then((payload) => {
 		const byCategory = new Map<
 			string,
@@ -189,11 +194,13 @@ export const {
 	dataAtom: loopStatusesDataAtom,
 	stateAtom: loopStatusesStateAtom,
 	refreshAtom: refreshLoopStatusesAtom,
-} = atomWithAsyncData<LoopStatusDatum[]>([], (_get, signal) =>
+} = atomWithAsyncData<LoopStatusDatum[]>([], (get, signal) =>
+	// NOTE: keyed to the picked program+term so a bar switch refetches this chart.
 	fetchLatestPayload<CtlPayload>(
 		CLOSING_THE_LOOP,
 		(id) => `${CLOSING_THE_LOOP}/${id}`,
 		signal,
+		contextListQuery(get),
 	).then((payload) => {
 		const labels: Record<
 			CtlPayload["rows"][number]["loopStatus"],

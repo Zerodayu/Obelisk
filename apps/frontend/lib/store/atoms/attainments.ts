@@ -8,6 +8,8 @@
  * fabricated numbers.
  */
 
+import { atom } from "jotai";
+
 import type {
 	CloAttainmentDatum,
 	CohortTrendDatum,
@@ -22,7 +24,10 @@ import {
 	selectedProgramIdAtom,
 	selectedTermIdAtom,
 } from "@/lib/store/atoms/academic";
-import { fetchLatestPayload } from "@/lib/store/latest-payload";
+import {
+	contextListQuery,
+	fetchLatestPayload,
+} from "@/lib/store/latest-payload";
 
 const PLO_SUMMARY = "/rollup/plo-attainment-summary";
 const COHORT_TRACKING = "/rollup/cohort-tracking";
@@ -68,6 +73,7 @@ interface CohortStudentsPayload {
 	termId: string | null;
 	cloCodes: string[];
 	ploCodes: string[];
+	sections: { id: string; label: string }[];
 	students: {
 		studentId: string;
 		studentName: string;
@@ -76,6 +82,7 @@ interface CohortStudentsPayload {
 		cloScores: Record<string, number>;
 		ploScores: Record<string, number>;
 		status: "MET" | "NOT MET";
+		sectionIds: string[];
 	}[];
 }
 
@@ -136,11 +143,13 @@ export const {
 	dataAtom: ploAttainmentsDataAtom,
 	stateAtom: ploAttainmentsStateAtom,
 	refreshAtom: refreshPloAttainmentsAtom,
-} = atomWithAsyncData<PloAttainmentDatum[]>([], (_get, signal) =>
+} = atomWithAsyncData<PloAttainmentDatum[]>([], (get, signal) =>
+	// NOTE: keyed to the picked program+term so a bar switch refetches this chart.
 	fetchLatestPayload<PloSummaryPayload>(
 		PLO_SUMMARY,
 		(id) => `${PLO_SUMMARY}/${id}`,
 		signal,
+		contextListQuery(get),
 	).then((payload) =>
 		(payload?.plos ?? []).map((plo) => ({
 			ploCode: plo.ploCode,
@@ -161,11 +170,13 @@ export const {
 	dataAtom: cohortTrendsDataAtom,
 	stateAtom: cohortTrendsStateAtom,
 	refreshAtom: refreshCohortTrendsAtom,
-} = atomWithAsyncData<CohortTrendDatum[]>([], (_get, signal) =>
+} = atomWithAsyncData<CohortTrendDatum[]>([], (get, signal) =>
+	// NOTE: keyed to the picked program+term so a bar switch refetches this chart.
 	fetchLatestPayload<CohortPayload>(
 		COHORT_TRACKING,
 		(id) => `${COHORT_TRACKING}/${id}`,
 		signal,
+		contextListQuery(get),
 	).then((payload) => {
 		const rows: CohortTrendDatum[] = [];
 		for (const line of payload?.lines ?? []) {
@@ -186,18 +197,32 @@ export const {
 );
 
 /**
+ * Breakdown-local program/term overrides — `null` follows the action bar,
+ * a string is the grid's own pick, `""` is explicitly none. Seeded from the
+ * bar when the breakdown opens and reset on close; never written back.
+ */
+export const cohortStudentsProgramIdAtom = atom<string | null>(null);
+export const cohortStudentsTermIdAtom = atom<string | null>(null);
+
+/**
  * Per-student CLO/PLO attainment for the cohort-tracking table
  * (`GET /rollup/cohort-tracking/students`). One row per student; columns are
  * the union of the program's CLO/PLO codes, so the grid builds them
- * dynamically. Keyed to the dashboard's program/term picker.
+ * dynamically. Keyed to the breakdown-local program/term overrides above
+ * (falling back to the action bar) — class narrowing is the grid's local
+ * Section filter, so the payload always lists every section.
  */
 export const {
 	dataAtom: cohortStudentsDataAtom,
 	stateAtom: cohortStudentsStateAtom,
 	refreshAtom: refreshCohortStudentsAtom,
 } = atomWithAsyncData<CohortStudentsPayload | null>(null, (get, signal) => {
-	const programId = get(selectedProgramIdAtom).trim();
-	const termId = get(selectedTermIdAtom).trim();
+	const programId = (
+		get(cohortStudentsProgramIdAtom) ?? get(selectedProgramIdAtom)
+	).trim();
+	const termId = (
+		get(cohortStudentsTermIdAtom) ?? get(selectedTermIdAtom)
+	).trim();
 	if (!programId) return Promise.resolve(null);
 	return api.get<CohortStudentsPayload>("/rollup/cohort-tracking/students", {
 		signal,

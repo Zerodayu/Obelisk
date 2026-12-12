@@ -191,7 +191,6 @@ export function EscalationKiosk() {
 			steps={steps}
 			activeStepId={activeStepId}
 			onStepChange={setActiveStepId}
-			hideSectionSelector
 			headerAction={
 				<Button
 					type="button"

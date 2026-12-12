@@ -1,5 +1,6 @@
 import { cached } from "@lib/cache";
 import {
+	assertClassSectionInScope,
 	assertProgramInScope,
 	assertSubmissionInScope,
 	unitScopeOf,
@@ -134,6 +135,7 @@ export const rollupPlugin = new Elysia({
 			listRollupSubmissions("clo_attainment_summary", {
 				classSectionId: query.classSectionId,
 				programId: query.programId,
+				termId: query.termId,
 				unit: unitScopeOf(user),
 			}),
 		),
@@ -253,6 +255,7 @@ export const rollupPlugin = new Elysia({
 			listRollupSubmissions("plo_attainment_summary", {
 				classSectionId: query.classSectionId,
 				programId: query.programId,
+				termId: query.termId,
 				unit: unitScopeOf(user),
 			}),
 		),
@@ -341,6 +344,7 @@ export const rollupPlugin = new Elysia({
 			listRollupSubmissions("cohort_tracking", {
 				classSectionId: query.classSectionId,
 				programId: query.programId,
+				termId: query.termId,
 				unit: unitScopeOf(user),
 			}),
 		),
@@ -362,10 +366,18 @@ export const rollupPlugin = new Elysia({
 		"/cohort-tracking/students",
 		cached(60, async ({ query, user, set }) => {
 			await assertProgramInScope(unitScopeOf(user), query.programId);
+			// NOTE: a scoped class must also sit inside the caller's unit — the program assert alone would let a mismatched section probe other units' rows.
+			if (query.classSectionId) {
+				await assertClassSectionInScope(
+					unitScopeOf(user),
+					query.classSectionId,
+				);
+			}
 			try {
 				return await cohortTrackingService.listStudents(
 					query.programId,
 					query.termId,
+					query.classSectionId,
 				);
 			} catch (error) {
 				if (error instanceof RollupSourceNotFoundError) {

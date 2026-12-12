@@ -14,7 +14,25 @@
  * honest empty chart (`[]`) instead of fabricated numbers.
  */
 
+import type { Getter } from "jotai";
+
 import { api } from "@/lib/api-client";
+import {
+	selectedProgramIdAtom,
+	selectedTermIdAtom,
+} from "@/lib/store/atoms/academic";
+
+/** List-filter query for the picked program+term context; empty picks stay unfiltered. */
+export function contextListQuery(
+	get: Getter,
+): Record<string, string> | undefined {
+	const programId = get(selectedProgramIdAtom).trim();
+	const termId = get(selectedTermIdAtom).trim();
+	const query: Record<string, string> = {};
+	if (programId) query.programId = programId;
+	if (termId) query.termId = termId;
+	return Object.keys(query).length > 0 ? query : undefined;
+}
 
 /** Fields the resolver reads off every `*SubmissionListItem`. */
 interface SubmissionListItem {
@@ -34,8 +52,10 @@ export async function fetchLatestPayload<TPayload>(
 	listPath: string,
 	payloadPath: (id: string) => string,
 	signal?: AbortSignal,
+	// NOTE: context filter (program/term/class) — without it the newest submission in the unit wins regardless of the picked context.
+	query?: Record<string, string>,
 ): Promise<TPayload | null> {
-	const list = await api.get<SubmissionListItem[]>(listPath, { signal });
+	const list = await api.get<SubmissionListItem[]>(listPath, { signal, query });
 
 	let newest: SubmissionListItem | undefined;
 	for (const item of list) {
