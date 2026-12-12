@@ -205,8 +205,9 @@ function FiledSubmission({
 		? { ...filedData, "Students covered": coveredNames }
 		: filedData;
 
+	// NOTE: filed view is full-width; the edit view above stays capped
 	return (
-		<div className="mx-auto w-full max-w-5xl space-y-6 px-6 py-6">
+		<div className="w-full space-y-6 px-6 py-6">
 			<h2 className="text-foreground text-2xl font-semibold tracking-tight">
 				{title}
 			</h2>
