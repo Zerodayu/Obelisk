@@ -21,11 +21,13 @@ export interface KpiMetricCardProps {
 	tone?: KpiTone;
 }
 
-const TONE_ACCENT: Record<KpiTone, string> = {
-	default: "border-l-primary",
-	ok: "border-l-emerald-600",
-	warn: "border-l-amber-600",
-	danger: "border-l-red-600",
+// NOTE: tone wash (top-left → center, transparent by the midpoint) + matching border-2 replace the old left-border accent.
+const TONE_GRADIENT: Record<KpiTone, string> = {
+	default: "border-primary bg-linear-to-br from-primary/20 to-card to-70%",
+	ok: "border-emerald-300 bg-linear-to-br from-emerald-600/20 to-card to-70%",
+	warn: "border-amber-300 bg-linear-to-br from-amber-600/20 to-card to-70%",
+	danger:
+		"border-red-300 bg-linear-to-br from-red-600/20 to-transparent to-70%",
 };
 
 export function KpiMetricCard({
@@ -36,7 +38,7 @@ export function KpiMetricCard({
 }: KpiMetricCardProps) {
 	return (
 		<div
-			className={`bg-card border-border flex min-w-0 flex-col justify-between rounded-xl border border-l-4 p-4 break-words shadow-xs ${TONE_ACCENT[tone]}`}
+			className={`bg-card flex min-w-0 flex-col justify-between rounded-xl border-2 p-4 break-words shadow-xs ${TONE_GRADIENT[tone]}`}
 		>
 			<p className="text-muted-foreground min-w-0 text-xs font-medium tracking-wide break-words uppercase">
 				{label}
