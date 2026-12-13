@@ -189,14 +189,16 @@ export const reportsPlugin = new Elysia({
 				summary:
 					"Generate scoped, PII-safe advisory AI narrative for course/program mini-reports",
 				description:
-					"Computes strictly scoped aggregate outcome facts (zero student PII) and requests advisory AI pedagogy/CQI insight from python-server. Faculty are locked to their own classSectionId; Program Chairs/Deans/AQAU require a programId in scope; unscoped institution-wide calls remain strictly VPAA/System Admin only.",
+					"Computes strictly scoped aggregate outcome facts (zero student PII) and requests advisory AI pedagogy/CQI insight from python-server. Faculty are locked to their own classSectionId, or to their own sections when classSectionId is omitted; Program Chairs/Deans/AQAU require a programId in scope; unscoped institution-wide calls remain strictly VPAA/System Admin only.",
 				...SECURITY,
 				responses: {
 					200: { description: "Advisory narrative status + insight payload" },
 					401: { description: "Unauthorized" },
 					403: { description: "Forbidden outside role/unit scope" },
 					404: { description: "Term, program, course, or section not found" },
-					409: { description: "No persisted attainment for the requested scope" },
+					409: {
+						description: "No persisted attainment for the requested scope",
+					},
 					502: { description: "python-server rejected the call" },
 				},
 			},

@@ -41,6 +41,8 @@ export const AnalyticsSummaryParamsSchema = t.Object({
 	program_code: t.Optional(t.String()),
 	course_code: t.Optional(t.String()),
 	instructor_name: t.Optional(t.String()),
+	// NOTE: exact filter by assigned faculty user; faculty are locked to self.
+	instructorId: t.Optional(t.String()),
 });
 
 export type AnalyticsSummaryParams = typeof AnalyticsSummaryParamsSchema.static;

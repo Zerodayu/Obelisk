@@ -192,11 +192,51 @@ describe("resolveScopedNarrativeScope", () => {
 		expect(resolved.instructorName).toBe("Prof. Alan Turing");
 	});
 
-	it("blocks faculty without classSectionId (program-wide attempt)", async () => {
+	it("allows faculty without classSectionId as a term-wide self scope", async () => {
+		const resolved = await resolveScopedNarrativeScope(
+			FACULTY_1,
+			{ termId: "term-1" },
+			DEPS,
+		);
+		expect(resolved.scopeLevel).toBe("program");
+		expect(resolved.classSectionId).toBeUndefined();
+		expect(resolved.programId).toBe("prog-bsit");
+		expect(resolved.instructorId).toBe("user-fac-1");
+		expect(resolved.instructorName).toBe("Prof. Alan Turing");
+		expect(resolved.programCode).toBe("BSIT");
+	});
+
+	it("blocks faculty term-wide tampering with another instructor/program/course", async () => {
 		await expect(
 			resolveScopedNarrativeScope(
 				FACULTY_1,
-				{ termId: "term-1", programId: "prog-bsit" },
+				{ termId: "term-1", instructorId: "user-fac-2" },
+				DEPS,
+			),
+		).rejects.toThrow(RoleAccessForbiddenError);
+
+		await expect(
+			resolveScopedNarrativeScope(
+				FACULTY_1,
+				{ termId: "term-1", programId: "prog-bsn" },
+				DEPS,
+			),
+		).rejects.toThrow(UnitScopeError);
+
+		await expect(
+			resolveScopedNarrativeScope(
+				FACULTY_1,
+				{ termId: "term-1", courseId: "course-bsn-1" },
+				DEPS,
+			),
+		).rejects.toThrow(UnitScopeError);
+	});
+
+	it("blocks faculty term-wide scope without a program on file", async () => {
+		await expect(
+			resolveScopedNarrativeScope(
+				{ ...FACULTY_1, programId: null },
+				{ termId: "term-1" },
 				DEPS,
 			),
 		).rejects.toThrow(RoleAccessForbiddenError);
@@ -433,26 +473,28 @@ describe("ScopedNarrativeService & HTTP 403/200 boundary", () => {
 		});
 		expect(chairRes.status).toBe("ok");
 		expect(chairRes.scopeLevel).toBe("program");
+
+		const termFacRes = await service.generate(FACULTY_1, { termId: "term-1" });
+		expect(termFacRes.status).toBe("ok");
+		expect(termFacRes.scopeLevel).toBe("program");
+		expect(termFacRes.scopeLabel).toContain("Instructor-scoped");
 	});
 
 	it("mounts POST /reports/scoped-narrative returning 403 for cross-scope and 403 for unauthenticated-style role rejections", async () => {
 		// Verify controller handles RoleAccessForbiddenError -> 403
-		const app = new Elysia()
-			.use(authPlugin)
-			.use(reportsPlugin);
+		const app = new Elysia().use(authPlugin).use(reportsPlugin);
 
 		// Inject a fake session user by directly exercising the error handler via a thin test plugin
 		const scopedRouteApp = new Elysia()
 			.derive(() => ({ user: FACULTY_1 as unknown }))
 			.use(reportsPlugin);
 
-		// Even without DB data, unauthorized cross-scope checks resolve before payload lookup,
-		// except findClassSection which runs against Prisma; verify controller returns 403 when classSectionId is omitted
+		// NOTE: term-wide faculty scope is allowed, but another instructorId is refused (403) before any DB payload lookup.
 		const missingSectionRes = await scopedRouteApp.handle(
 			new Request("http://localhost/reports/scoped-narrative", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ termId: "term-1", programId: "prog-bsit" }),
+				body: JSON.stringify({ termId: "term-1", instructorId: "user-fac-2" }),
 			}),
 		);
 		expect(missingSectionRes.status).toBe(403);

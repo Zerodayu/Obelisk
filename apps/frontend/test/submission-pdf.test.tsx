@@ -14,6 +14,8 @@ const { ProgramAttainmentMiniReport } =
 	await import("@/components/pdf/program-attainment-mini-report");
 const { CourseAttainmentMiniReport } =
 	await import("@/components/pdf/course-attainment-mini-report");
+const { FacultyTermReport } =
+	await import("@/components/pdf/faculty-term-report");
 
 function submission(code: string, formData: unknown): FormSubmissionRecord {
 	return {
@@ -276,5 +278,67 @@ describe("CourseAttainmentMiniReport", () => {
 			/>,
 		).toBlob();
 		expect(programBlob.size).toBeGreaterThan(0);
+
+		// NOTE: term-wide faculty report renders with and without the advisory block.
+		const termBlob = await pdf(
+			<FacultyTermReport
+				facultyName="Prof. Alan Turing"
+				program={{ code: "BSIT", name: "BS Information Technology" }}
+				term={{ schoolYear: "2026-2027", semester: "1st Semester" }}
+				summary={{
+					cloAttainmentRatePct: 80,
+					meanAttainmentPct: 78.4,
+					courseCount: 2,
+					sectionCount: 3,
+					atRiskStudentsCount: 4,
+				}}
+				courses={[
+					{
+						courseCode: "IT 101",
+						courseTitle: "Introduction to Computing",
+						sections: ["1A", "1B"],
+						meanAttainmentPct: 78.4,
+						cloAttainmentRatePct: 80,
+						atRiskStudentsCount: 4,
+					},
+				]}
+				clos={[
+					{
+						cloCode: "CLO1",
+						meanAttainmentPct: 78.4,
+						cloAttainmentRatePct: 80,
+						assessedCount: 40,
+						status: "MET",
+					},
+					{
+						cloCode: "CLO2",
+						meanAttainmentPct: 65.1,
+						cloAttainmentRatePct: 55,
+						assessedCount: 40,
+						status: "NOT MET",
+					},
+				]}
+				advisoryNarrative={narrative}
+			/>,
+		).toBlob();
+		expect(termBlob.size).toBeGreaterThan(0);
+
+		const emptyTermBlob = await pdf(
+			<FacultyTermReport
+				facultyName="Prof. Alan Turing"
+				program={{ code: "BSIT", name: "BS Information Technology" }}
+				term={{ schoolYear: "2026-2027", semester: "1st Semester" }}
+				summary={{
+					cloAttainmentRatePct: null,
+					meanAttainmentPct: null,
+					courseCount: 0,
+					sectionCount: 0,
+					atRiskStudentsCount: 0,
+				}}
+				courses={[]}
+				clos={[]}
+			/>,
+		).toBlob();
+		expect(emptyTermBlob.size).toBeGreaterThan(0);
 	});
 });

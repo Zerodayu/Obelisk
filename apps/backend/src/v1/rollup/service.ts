@@ -783,17 +783,23 @@ export class PloSummaryService {
 		programName: string,
 		programCode: string,
 		termId: string,
+		facultyId?: string,
 	): Promise<{
 		submissions: AnalyticsCourseSubmission[];
 		fed: number;
 		sectionCount: number;
 	}> {
 		const sections = await prisma.classSection.findMany({
-			where: { course: { programId }, termId },
+			where: {
+				course: { programId },
+				termId,
+				...(facultyId ? { facultyId } : {}),
+			},
 			select: {
 				id: true,
 				courseId: true,
 				sectionCode: true,
+				faculty: { select: { name: true } },
 				course: {
 					select: {
 						code: true,
@@ -833,7 +839,12 @@ export class PloSummaryService {
 				program_code: programCode,
 				course_code: (header.course_code as string) ?? section.course.code,
 				section: (header.section as string) ?? section.sectionCode,
-				instructor_name: (header.instructor_name as string) ?? null,
+				// NOTE: faculty-scoped reports key on the assigned user, not the sheet header.
+				instructor_name: facultyId
+					? (section.faculty?.name ??
+						(header.instructor_name as string) ??
+						null)
+					: ((header.instructor_name as string) ?? null),
 				header,
 				attainments: snapshot.attainments,
 				clo_plo_mapping: resolveRunCloPloMapping(
@@ -859,6 +870,7 @@ export class PloSummaryService {
 			program_code?: string;
 			course_code?: string;
 			instructor_name?: string;
+			instructorId?: string;
 		},
 	): Promise<AnalyticsSummaryResponse> {
 		const [program, term] = await Promise.all([
@@ -881,6 +893,7 @@ export class PloSummaryService {
 			program.name,
 			program.code,
 			termId,
+			scope?.instructorId,
 		);
 		return ingestClient.analyticsSummary({
 			period: {

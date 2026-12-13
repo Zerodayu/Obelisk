@@ -65,7 +65,9 @@ export function assertNoForbiddenStudentKeys(value: unknown): void {
 		for (const item of value) assertNoForbiddenStudentKeys(item);
 		return;
 	}
-	for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+	for (const [key, nested] of Object.entries(
+		value as Record<string, unknown>,
+	)) {
 		const normalized = key.toLowerCase().replace(/-/g, "_");
 		if (FORBIDDEN_STUDENT_KEYS.has(normalized)) {
 			throw new ForbiddenPiiPayloadError(key);
@@ -197,12 +199,56 @@ export async function resolveScopedNarrativeScope(
 	const classSectionId = cleanId(input.classSectionId);
 	let instructorId = cleanId(input.instructorId);
 
-	// --- Faculty: single self-taught class section only ----------------------
+	// --- Faculty: own class section, or every own section for the term -------
 	if (role === "faculty") {
 		if (!classSectionId) {
-			throw new RoleAccessForbiddenError(
-				"Faculty must provide an assigned classSectionId; program-wide AI narratives are restricted.",
-			);
+			// NOTE: no section → term-wide faculty report, still locked to self.
+			const ownProgramId = cleanId(caller.programId);
+			if (!ownProgramId) {
+				throw new RoleAccessForbiddenError(
+					"Faculty term-wide AI narratives require a program on file.",
+				);
+			}
+			if (programId && programId !== ownProgramId) {
+				throw new UnitScopeError("Faculty may not override program scope.");
+			}
+			if (instructorId && instructorId !== caller.id) {
+				throw new RoleAccessForbiddenError(
+					"Faculty may not query AI narratives for another instructor.",
+				);
+			}
+			const program = await deps.findProgram(ownProgramId);
+			if (!program) {
+				throw new ScopedNarrativeNotFoundError(
+					`Program '${ownProgramId}' not found.`,
+				);
+			}
+			let course: ScopedCourseRecord | null = null;
+			if (courseId) {
+				course = await deps.findCourse(courseId);
+				if (!course) {
+					throw new ScopedNarrativeNotFoundError(
+						`Course '${courseId}' not found.`,
+					);
+				}
+				if (course.programId !== ownProgramId) {
+					throw new UnitScopeError(
+						"Selected course belongs to another program.",
+					);
+				}
+			}
+			return {
+				scopeLevel: "program",
+				termId,
+				programId: ownProgramId,
+				courseId,
+				instructorId: caller.id,
+				instructorName: caller.name?.trim() || "Faculty",
+				programCode: program.code,
+				programName: program.name,
+				courseCode: course?.code,
+				courseTitle: course?.title,
+			};
 		}
 		const section = await deps.findClassSection(classSectionId);
 		if (!section) {
@@ -247,8 +293,7 @@ export async function resolveScopedNarrativeScope(
 			courseCode: section.course.code,
 			courseTitle: section.course.title,
 			sectionCode: section.sectionCode,
-			instructorName:
-				caller.name?.trim() || section.faculty?.name || "Faculty",
+			instructorName: caller.name?.trim() || section.faculty?.name || "Faculty",
 		};
 	}
 
@@ -294,9 +339,7 @@ export async function resolveScopedNarrativeScope(
 			throw new ScopedNarrativeNotFoundError(`Course '${courseId}' not found.`);
 		}
 		if (programId && course.programId !== programId) {
-			throw new UnitScopeError(
-				"Selected course belongs to another program.",
-			);
+			throw new UnitScopeError("Selected course belongs to another program.");
 		}
 		if (!programId) {
 			programId = course.programId;
@@ -329,7 +372,11 @@ export async function resolveScopedNarrativeScope(
 		if (!courseId) {
 			courseId = section.courseId;
 		}
-		if (instructorId && section.facultyId && section.facultyId !== instructorId) {
+		if (
+			instructorId &&
+			section.facultyId &&
+			section.facultyId !== instructorId
+		) {
 			throw new RoleAccessForbiddenError(
 				"Selected class section is assigned to a different instructor.",
 			);
@@ -808,12 +855,8 @@ export async function buildScopedNarrativePayloadFromDb(
 						courseCode: null,
 						targetPct,
 						compositePct: Number(row.attainedPct),
-						directPct: mean(
-							mapped.map((m) => m.directPct).filter(finite),
-						),
-						indirectPct: mean(
-							mapped.map((m) => m.indirectPct).filter(finite),
-						),
+						directPct: mean(mapped.map((m) => m.directPct).filter(finite)),
+						indirectPct: mean(mapped.map((m) => m.indirectPct).filter(finite)),
 						priorCycleCompositePct: null,
 						values: [Number(row.attainedPct)],
 						assessedCount: mapped.length || 1,
@@ -843,12 +886,8 @@ export async function buildScopedNarrativePayloadFromDb(
 						courseCode: null,
 						targetPct,
 						compositePct: mean(values),
-						directPct: mean(
-							mapped.map((m) => m.directPct).filter(finite),
-						),
-						indirectPct: mean(
-							mapped.map((m) => m.indirectPct).filter(finite),
-						),
+						directPct: mean(mapped.map((m) => m.directPct).filter(finite)),
+						indirectPct: mean(mapped.map((m) => m.indirectPct).filter(finite)),
 						priorCycleCompositePct: null,
 						values,
 						assessedCount: values.length,

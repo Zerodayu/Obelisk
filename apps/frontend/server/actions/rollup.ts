@@ -128,6 +128,8 @@ export async function getScopedAnalyticsSummary(params: {
 	program_code?: string;
 	course_code?: string;
 	instructor_name?: string;
+	// NOTE: exact filter by assigned faculty user; faculty are locked to self server-side.
+	instructorId?: string;
 }): Promise<
 	| { ok: true; data: ScopedAnalyticsSummary }
 	| { ok: false; error: string; rateLimited?: boolean }

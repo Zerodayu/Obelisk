@@ -1,8 +1,10 @@
 import { cached } from "@lib/cache";
+import { RoleAccessForbiddenError } from "@lib/role-access";
 import {
 	assertClassSectionInScope,
 	assertProgramInScope,
 	assertSubmissionInScope,
+	scopeCaller,
 	unitScopeOf,
 } from "@lib/unit-scope";
 import { authPlugin } from "@v1/auth/controller";
@@ -193,10 +195,22 @@ export const rollupPlugin = new Elysia({
 		async ({ body, user }) => {
 			// NOTE: unit scope — caller can only roll up its own program.
 			await assertProgramInScope(unitScopeOf(user), body.programId);
+			// NOTE: faculty term exports are always their own sections.
+			let instructorId = body.instructorId?.trim() || undefined;
+			const caller = scopeCaller(user);
+			if (caller.role === "faculty") {
+				if (instructorId && instructorId !== caller.id) {
+					throw new RoleAccessForbiddenError(
+						"Faculty may only export rollups for their own sections.",
+					);
+				}
+				instructorId = caller.id || undefined;
+			}
 			return ploSummaryService.scopedSummary(body.programId, body.termId, {
 				program_code: body.program_code,
 				course_code: body.course_code,
 				instructor_name: body.instructor_name,
+				instructorId,
 			});
 		},
 		{
