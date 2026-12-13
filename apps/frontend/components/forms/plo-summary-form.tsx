@@ -3,6 +3,7 @@
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useState } from "react";
 
+import { pdfObjectUrl } from "@/components/dashboard/export-pdf-rows";
 import { ContextRequired } from "@/components/forms/context-required";
 import { FormLayoutEditor } from "@/components/forms/form-layout-editor";
 import { GeneratingState } from "@/components/forms/generating";
@@ -269,6 +270,16 @@ export function PloSummaryForm() {
 	};
 
 	const exportMiniReport = async () => {
+		// NOTE: open the tab before any await — after one, browsers block it as a popup.
+		const tab = window.open("", "_blank");
+		if (!tab) {
+			toastError({
+				title: "Pop-up blocked",
+				description: "Allow pop-ups for this site to view the PDF.",
+				scope: "plo-mini-report",
+			});
+			return;
+		}
 		try {
 			const [{ pdf }, { ProgramAttainmentMiniReport }, plosRes] =
 				await Promise.all([
@@ -314,16 +325,16 @@ export function PloSummaryForm() {
 					generatedAt={payload.generatedAt}
 				/>,
 			).toBlob();
-			const url = URL.createObjectURL(blob);
-			const anchor = document.createElement("a");
-			anchor.href = url;
-			anchor.download = `${payload.program.code}_ProgramAttainment_MiniReport.pdf`;
-			document.body.appendChild(anchor);
-			anchor.click();
-			anchor.remove();
+			const url = pdfObjectUrl(
+				blob,
+				`${payload.program.code} Program Attainment Mini-Report`,
+			);
+			tab.location.href = url;
+			// NOTE: the new tab still needs the URL — revoke later, not immediately.
 			setTimeout(() => URL.revokeObjectURL(url), 60_000);
-			toast.create({ title: "Mini-report PDF exported", type: "success" });
+			toast.create({ title: "Mini-report PDF opened", type: "success" });
 		} catch (e) {
+			tab.close();
 			toastError({
 				title: "PDF export failed",
 				description:

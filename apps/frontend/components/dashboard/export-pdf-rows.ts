@@ -54,6 +54,27 @@ export function filterExportsByContext(
 	);
 }
 
+/** NOTE: download filename from the report title — blob tabs otherwise save as "document". */
+export function pdfDownloadFilename(title: string): string {
+	const base = title
+		.replace(/[\\/:*?"<>|]+/g, " ")
+		.replace(/\.pdf$/i, "")
+		.replace(/\s+/g, " ")
+		.trim();
+	return `${base || "document"}.pdf`;
+}
+
+/**
+ * NOTE: blob URL from a named File — the PDF viewer's save prompt suggests
+ * the file name instead of the generic "document.pdf" a bare Blob gets.
+ */
+export function pdfObjectUrl(blob: Blob, title: string): string {
+	const file = new File([blob], pdfDownloadFilename(title), {
+		type: "application/pdf",
+	});
+	return URL.createObjectURL(file);
+}
+
 /** Scope text that tells same-named forms apart: course/section, program, term. */
 export function exportRowScope(row: FormSubmissionRecord): string {
 	const parts: string[] = [];

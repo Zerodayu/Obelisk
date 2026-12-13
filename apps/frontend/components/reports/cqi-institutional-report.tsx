@@ -17,6 +17,7 @@ import {
 	type ExecutiveTabId,
 	ExecutiveTabNav,
 } from "@/components/dashboard/executive-tab-nav";
+import { pdfObjectUrl } from "@/components/dashboard/export-pdf-rows";
 import {
 	CompactStatusPill,
 	TruncatedCellText,
@@ -527,7 +528,10 @@ export function CqiInstitutionalReportView() {
 				import("@/components/pdf/cqi-institutional-pdf"),
 			]);
 			const blob = await pdf(<CqiInstitutionalPdf report={report} />).toBlob();
-			win.location.href = URL.createObjectURL(blob);
+			const url = pdfObjectUrl(blob, "CQI Institutional Report");
+			win.location.href = url;
+			// NOTE: the new tab still needs the URL — revoke later, not immediately.
+			setTimeout(() => URL.revokeObjectURL(url), 60_000);
 		} catch {
 			toastError({
 				title: "PDF export failed",

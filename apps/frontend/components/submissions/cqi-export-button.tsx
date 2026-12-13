@@ -4,6 +4,7 @@ import { useAtomValue } from "jotai";
 import { DownloadIcon } from "lucide-react";
 import { useState } from "react";
 
+import { pdfObjectUrl } from "@/components/dashboard/export-pdf-rows";
 import { Button } from "@/components/ui/button";
 import { toastError } from "@/components/ui/toast";
 import { api } from "@/lib/api-client";
@@ -69,7 +70,10 @@ export function CqiExportButton({
 				return;
 			}
 			const blob = await buildCqiFormPdf(submission);
-			win.location.href = URL.createObjectURL(blob);
+			const url = pdfObjectUrl(blob, submission.formType?.name ?? "CQI Form");
+			win.location.href = url;
+			// NOTE: the new tab still needs the URL — revoke later, not immediately.
+			setTimeout(() => URL.revokeObjectURL(url), 60_000);
 		} catch {
 			toastError({
 				title: "PDF export failed",

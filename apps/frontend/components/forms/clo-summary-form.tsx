@@ -3,6 +3,7 @@
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useState } from "react";
 
+import { pdfObjectUrl } from "@/components/dashboard/export-pdf-rows";
 import { ContextRequired } from "@/components/forms/context-required";
 import { FormLayoutEditor } from "@/components/forms/form-layout-editor";
 import { GeneratingState } from "@/components/forms/generating";
@@ -124,7 +125,7 @@ export function CloSummaryForm() {
 			selectedSection?.faculty?.name ??
 			user?.name ??
 			"Faculty";
-		// NOTE: open the tab before any await — after one, browsers block it as a popup; opens PDF instead of downloading.
+		// NOTE: open the tab before any await — after one, browsers block it as a popup.
 		const tab = window.open("", "_blank");
 		if (!tab) {
 			toastError({
@@ -169,7 +170,7 @@ export function CloSummaryForm() {
 					generatedAt={payload.generatedAt}
 				/>,
 			).toBlob();
-			const url = URL.createObjectURL(blob);
+			const url = pdfObjectUrl(blob, "Course Attainment Mini-Report");
 			tab.location.href = url;
 			// NOTE: the new tab still needs the URL — revoke later, not immediately.
 			setTimeout(() => URL.revokeObjectURL(url), 60_000);

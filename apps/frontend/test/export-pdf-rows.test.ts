@@ -6,6 +6,7 @@ import {
 	type ExportContext,
 	exportRowScope,
 	filterExportsByContext,
+	pdfDownloadFilename,
 } from "@/components/dashboard/export-pdf-rows";
 import type { FormSubmissionRecord } from "@/lib/store/atoms/forms";
 
@@ -127,6 +128,24 @@ describe("filterExportsByContext", () => {
 		expect(filterExportsByContext([inst], picked).map((r) => r.id)).toEqual([
 			"inst",
 		]);
+	});
+});
+
+describe("pdfDownloadFilename", () => {
+	it("uses the report title as the download filename", () => {
+		expect(pdfDownloadFilename("Faculty Term Report")).toBe(
+			"Faculty Term Report.pdf",
+		);
+		expect(pdfDownloadFilename("Program Attainment Mini-Report.pdf")).toBe(
+			"Program Attainment Mini-Report.pdf",
+		);
+	});
+
+	it("strips path separators and falls back to document", () => {
+		expect(pdfDownloadFilename("BSIT · IT 101/Section 1A: Term?")).toBe(
+			"BSIT · IT 101 Section 1A Term.pdf",
+		);
+		expect(pdfDownloadFilename("  ")).toBe("document.pdf");
 	});
 });
 
