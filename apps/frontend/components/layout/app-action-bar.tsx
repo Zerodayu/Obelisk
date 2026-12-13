@@ -12,11 +12,13 @@ import {
 	PanelBottomOpen,
 	PlusIcon,
 	Printer,
+	SparklesIcon,
 	UsersIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AddClassSectionDialog } from "@/components/dashboard/add-class-section-dialog";
+import { AiInsightDialog } from "@/components/dashboard/ai-insight-dialog";
 import { ExportPdfMenuItems } from "@/components/dashboard/export-pdf-menu";
 import { StudentBreakdownDialog } from "@/components/forms/cohort-tracking-grid";
 import {
@@ -142,6 +144,7 @@ export function AppActionBar() {
 
 	const [addSectionOpen, setAddSectionOpen] = useState(false);
 	const [studentBreakdownOpen, setStudentBreakdownOpen] = useState(false);
+	const [aiInsightOpen, setAiInsightOpen] = useState(false);
 
 	// NOTE: same gate as the academic-context picker — a bounded role with no
 	// program on file must not be offered a create button (backend refuses it).
@@ -531,6 +534,11 @@ export function AppActionBar() {
 								<ExportPdfMenuItems />
 							</DropdownMenuSubContent>
 						</DropdownMenuSub>
+						{/* NOTE: AI Insight opens its dialog from here — generation never needs the Export PDF submenu open. */}
+						<DropdownMenuItem onClick={() => setAiInsightOpen(true)}>
+							<SparklesIcon />
+							AI Insight
+						</DropdownMenuItem>
 						{/* NOTE: breakdown endpoint is unit-scoped server-side — offered to every role, no gate here. */}
 						<DropdownMenuItem onClick={() => setStudentBreakdownOpen(true)}>
 							<UsersIcon />
@@ -563,6 +571,8 @@ export function AppActionBar() {
 				open={studentBreakdownOpen}
 				onOpenChange={setStudentBreakdownOpen}
 			/>
+			{/* NOTE: hosted here, outside the dropdown — menu close must not kill an in-flight generation. */}
+			<AiInsightDialog open={aiInsightOpen} onOpenChange={setAiInsightOpen} />
 		</div>
 	);
 }

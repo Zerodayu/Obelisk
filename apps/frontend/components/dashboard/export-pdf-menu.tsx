@@ -1,7 +1,7 @@
 "use client";
 
-import { useAtom, useAtomValue } from "jotai";
-import { FileChartColumnIcon, FileTextIcon, SparklesIcon } from "lucide-react";
+import { useAtomValue } from "jotai";
+import { FileChartColumnIcon, FileTextIcon } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -9,7 +9,6 @@ import {
 	buildCqiFormPdf,
 } from "@/components/submissions/cqi-export-button";
 import {
-	DropdownMenuCheckboxItem,
 	DropdownMenuGroup,
 	DropdownMenuItem,
 	DropdownMenuLabel,
@@ -19,10 +18,12 @@ import { api, ApiError } from "@/lib/api-client";
 import { mergeUnassessedPlos } from "@/lib/forms/merge-unassessed-plos";
 import { canAccess } from "@/lib/role-access";
 import {
+	programsAtom,
 	selectedClassSectionAtom,
 	selectedClassSectionIdAtom,
 	selectedProgramIdAtom,
 	selectedTermIdAtom,
+	termsAtom,
 } from "@/lib/store/atoms/academic";
 import {
 	FORM_STATUS_LABELS,
@@ -31,6 +32,7 @@ import {
 	mySubmissionsDataAtom,
 } from "@/lib/store/atoms/forms";
 import {
+	scopedInstructorNarrativeKey,
 	scopedNarrativeCacheAtom,
 	scopedProgramNarrativeKey,
 	scopedSectionNarrativeKey,
@@ -38,13 +40,12 @@ import {
 } from "@/lib/store/atoms/scoped-narrative";
 import { userAtom } from "@/lib/store/atoms/user";
 import { listPlos } from "@/server/actions/plan";
-import {
-	generateScopedNarrative,
-	getCqiInstitutionalReport,
-} from "@/server/actions/reports";
+import { getCqiInstitutionalReport } from "@/server/actions/reports";
 import {
 	generateCloSummary,
 	generatePloSummary,
+	getScopedAnalyticsSummary,
+	type ScopedCloSummary,
 } from "@/server/actions/rollup";
 
 import {
@@ -52,6 +53,7 @@ import {
 	exportRowScope,
 	filterExportsByContext,
 	hasExportContext,
+	pdfObjectUrl,
 } from "./export-pdf-rows";
 
 /**
@@ -68,25 +70,26 @@ export function ExportPdfMenuItems() {
 	const mySubmissions = useAtomValue(mySubmissionsDataAtom);
 	const allSubmissions = useAtomValue(allSubmissionsDataAtom);
 	const [busyId, setBusyId] = useState<string | null>(null);
-	const [scopedCache, setScopedCache] = useAtom(scopedNarrativeCacheAtom);
+	const scopedCache = useAtomValue(scopedNarrativeCacheAtom);
 
 	const classSectionId = useAtomValue(selectedClassSectionIdAtom);
 	const selectedSection = useAtomValue(selectedClassSectionAtom);
 	const programId = useAtomValue(selectedProgramIdAtom);
 	const termId = useAtomValue(selectedTermIdAtom);
+	const programs = useAtomValue(programsAtom);
+	const terms = useAtomValue(termsAtom);
 	const isVpaa = user?.role === "vpaa";
 	const isFaculty = user?.role === "faculty";
 	const effectiveTermId = termId.trim() || selectedSection?.term.id || "";
-	const activeAiKey =
-		isFaculty || (classSectionId.trim() && !programId.trim())
-			? classSectionId.trim()
-				? scopedSectionNarrativeKey(classSectionId)
-				: ""
-			: programId.trim() && effectiveTermId
-				? scopedProgramNarrativeKey(programId, effectiveTermId)
-				: "";
-	const activeAiEntry = activeAiKey ? scopedCache[activeAiKey] : undefined;
-	const canGenerateScopedAi = Boolean(activeAiKey) && Boolean(effectiveTermId);
+	// NOTE: term AI cache key — generation itself lives in AiInsightDialog.
+	const facultyTermAiKey =
+		isFaculty && user?.id && effectiveTermId
+			? scopedInstructorNarrativeKey(user.id, effectiveTermId)
+			: "";
+	// NOTE: faculty term report is pinned to the program on the user record.
+	const facultyProgramId =
+		user?.programId?.trim() ||
+		(isFaculty ? selectedSection?.course.programId || programId.trim() : "");
 	const canViewInstitutionalReport = canAccess(
 		user?.role,
 		"viewCqiInstitutionalReport",
@@ -130,7 +133,7 @@ export function ExportPdfMenuItems() {
 		setBusyId(key);
 		try {
 			const blob = await build();
-			const url = URL.createObjectURL(blob);
+			const url = pdfObjectUrl(blob, description);
 			tab.location.href = url;
 			// NOTE: the new tab still needs the URL — revoke later, not immediately.
 			setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -320,55 +323,121 @@ export function ExportPdfMenuItems() {
 		);
 	}
 
-	async function handleGenerateScopedAi() {
-		if (!activeAiKey || !effectiveTermId || busyId) return;
-		setBusyId("scoped-ai-insight");
-		try {
-			const res = await generateScopedNarrative(
-				isFaculty || (classSectionId.trim() && !programId.trim())
-					? { termId: effectiveTermId, classSectionId: classSectionId.trim() }
-					: { termId: effectiveTermId, programId: programId.trim() },
-			);
-			if (!res.ok) {
-				toastError({
-					title: "AI insight failed",
-					description: res.error,
-					scope: "pdf-scoped-ai",
+	function exportFacultyTermReport() {
+		return openPdf("faculty-term-report", "Faculty Term Report", async () => {
+			if (!user?.id) throw new Error("Sign in as faculty first.");
+			if (!facultyProgramId || !effectiveTermId)
+				throw new Error(
+					"Select a term first — the report covers your sections in it.",
+				);
+			// NOTE: exact instructorId filter; the server locks faculty to self.
+			const res = await getScopedAnalyticsSummary({
+				programId: facultyProgramId,
+				termId: effectiveTermId,
+				instructorId: user.id,
+			});
+			if (!res.ok) throw new Error(res.error);
+			const [{ pdf }, { FacultyTermReport }] = await Promise.all([
+				import("@react-pdf/renderer"),
+				import("@/components/pdf/faculty-term-report"),
+			]);
+			const summary = res.data;
+			// NOTE: the exact filter leaves one instructor bucket; fall back to it.
+			const instructorEntries = Object.entries(summary.by_instructor ?? {});
+			const mine =
+				instructorEntries.find(
+					([name]) =>
+						name.trim().toLowerCase() === user.name.trim().toLowerCase(),
+				) ??
+				(instructorEntries.length === 1 ? instructorEntries[0] : undefined);
+			const self = mine?.[1];
+			// NOTE: Python Formula 2A means are 0–1 fractions; ×100 is display only.
+			const fractionToPct = (v: number | null | undefined) =>
+				v == null || !Number.isFinite(v) ? null : v <= 1 ? v * 100 : v;
+			const courseMeanPct = (clos: Record<string, ScopedCloSummary>) => {
+				let records = 0;
+				let weighted = 0;
+				for (const entry of Object.values(clos)) {
+					const pctVal = fractionToPct(entry.mean_attainment_pct);
+					if (pctVal === null) continue;
+					const count = entry.record_count > 0 ? entry.record_count : 1;
+					weighted += pctVal * count;
+					records += count;
+				}
+				return records > 0 ? weighted / records : null;
+			};
+			const courses = Object.entries(summary.by_course ?? {})
+				.sort(([a], [b]) => a.localeCompare(b))
+				.map(([code, row]) => ({
+					courseCode: code,
+					courseTitle: row.course_title ?? null,
+					sections: row.sections ?? [],
+					meanAttainmentPct: courseMeanPct(row.clos ?? {}),
+					cloAttainmentRatePct: row.clo_attainment_rate_pct ?? null,
+					atRiskStudentsCount: row.at_risk_students_count ?? 0,
+				}));
+			const clos = Object.entries(self?.clos ?? {})
+				.sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+				.map(([code, row]) => {
+					const rate = row.clo_attainment_rate_pct ?? null;
+					return {
+						cloCode: code,
+						meanAttainmentPct: fractionToPct(row.mean_attainment_pct),
+						cloAttainmentRatePct: rate,
+						assessedCount: row.assessed_students_count ?? row.record_count ?? 0,
+						// NOTE: rate is server-computed; the label only mirrors it.
+						status:
+							rate == null ? "NOT AVAILABLE" : rate >= 70 ? "MET" : "NOT MET",
+					};
 				});
-				return;
-			}
-			setScopedCache((prev) => ({
-				...prev,
-				[activeAiKey]: {
-					result: res.data,
-					includeInPdf: res.data.status === "ok",
-				},
-			}));
-			if (res.data.status === "ok") {
-				toast.success({
-					title: "AI insight ready",
-					description: "Included in next Mini-Report PDF export.",
-				});
-			} else {
-				toast.warning({
-					title: "AI insight unavailable",
-					description: res.data.error ?? res.data.reason ?? res.data.status,
-				});
-			}
-		} finally {
-			setBusyId(null);
-		}
-	}
-
-	function handleToggleIncludeAi(checked: boolean) {
-		if (!activeAiKey || !activeAiEntry) return;
-		setScopedCache((prev) => ({
-			...prev,
-			[activeAiKey]: {
-				...activeAiEntry,
-				includeInPdf: checked,
-			},
-		}));
+			const programRow = programs.find((p) => p.id === facultyProgramId);
+			const termRow = terms.find((t) => t.id === effectiveTermId);
+			const sectionTerm =
+				selectedSection?.term.id === effectiveTermId
+					? selectedSection.term
+					: null;
+			return pdf(
+				<FacultyTermReport
+					facultyName={user.name}
+					program={
+						programRow
+							? { code: programRow.code, name: programRow.name }
+							: { code: facultyProgramId, name: facultyProgramId }
+					}
+					term={
+						termRow
+							? { schoolYear: termRow.schoolYear, semester: termRow.semester }
+							: sectionTerm
+								? {
+										schoolYear: sectionTerm.schoolYear,
+										semester: sectionTerm.semester,
+									}
+								: { schoolYear: summary.period.label, semester: "" }
+					}
+					summary={{
+						cloAttainmentRatePct:
+							summary.clo_attainment_rate_pct ??
+							self?.clo_attainment_rate_pct ??
+							null,
+						meanAttainmentPct: fractionToPct(self?.mean_attainment_pct),
+						courseCount: self?.course_count ?? courses.length,
+						sectionCount:
+							self?.section_count ??
+							self?.sections?.length ??
+							new Set(courses.flatMap((c) => c.sections)).size,
+						atRiskStudentsCount:
+							self?.at_risk_students_count ??
+							courses.reduce((sum, c) => sum + c.atRiskStudentsCount, 0),
+					}}
+					courses={courses}
+					clos={clos}
+					advisoryNarrative={toPdfAdvisoryNarrative(
+						facultyTermAiKey ? scopedCache[facultyTermAiKey] : undefined,
+					)}
+					generatedAt={new Date().toISOString()}
+				/>,
+			).toBlob();
+		});
 	}
 
 	return (
@@ -393,37 +462,6 @@ export function ExportPdfMenuItems() {
 			<DropdownMenuGroup>
 				<DropdownMenuLabel>Mini-Reports</DropdownMenuLabel>
 				<DropdownMenuItem
-					closeOnClick={false}
-					disabled={busyId !== null || !canGenerateScopedAi}
-					onClick={() => void handleGenerateScopedAi()}
-				>
-					<SparklesIcon />
-					<span className="min-w-0 flex-1">
-						<span className="block truncate">
-							{busyId === "scoped-ai-insight"
-								? "Generating AI Insight…"
-								: "Generate AI Pedagogy / CQI Insight"}
-						</span>
-						<span className="text-muted-foreground block truncate text-xs">
-							{activeAiEntry?.result.status === "ok"
-								? "Ready for PDF inclusion"
-								: isFaculty
-									? "Active class section scope"
-									: "Active program / section scope"}
-						</span>
-					</span>
-				</DropdownMenuItem>
-				<DropdownMenuCheckboxItem
-					closeOnClick={false}
-					checked={Boolean(
-						activeAiEntry?.result.status === "ok" && activeAiEntry.includeInPdf,
-					)}
-					disabled={!activeAiEntry || activeAiEntry.result.status !== "ok"}
-					onCheckedChange={(next) => handleToggleIncludeAi(Boolean(next))}
-				>
-					Include AI insight in PDF
-				</DropdownMenuCheckboxItem>
-				<DropdownMenuItem
 					disabled={busyId !== null || !classSectionId}
 					onClick={() => void exportCourseMiniReport()}
 				>
@@ -437,6 +475,15 @@ export function ExportPdfMenuItems() {
 					<FileChartColumnIcon />
 					Program Attainment Mini-Report (PDF)
 				</DropdownMenuItem>
+				{isFaculty ? (
+					<DropdownMenuItem
+						disabled={busyId !== null || !facultyProgramId || !effectiveTermId}
+						onClick={() => void exportFacultyTermReport()}
+					>
+						<FileChartColumnIcon />
+						Faculty Term Report (PDF)
+					</DropdownMenuItem>
+				) : null}
 			</DropdownMenuGroup>
 			<DropdownMenuGroup>
 				<DropdownMenuLabel>
