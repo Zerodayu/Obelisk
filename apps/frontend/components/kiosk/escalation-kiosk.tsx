@@ -254,10 +254,10 @@ export function EscalationKiosk() {
 						</Badge>
 					</div>
 
-					<div className="bg-background flex items-start gap-3 rounded-xl border p-3.5 text-xs text-slate-700">
-						<ShieldAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
+					<div className="bg-background text-muted-foreground flex items-start gap-3 rounded-xl border p-3.5 text-xs">
+						<ShieldAlertIcon className="text-warning mt-0.5 size-4 shrink-0" />
 						<div className="space-y-0.5">
-							<p className="font-semibold text-slate-900">
+							<p className="text-foreground font-semibold">
 								Systemic Trigger Readiness
 							</p>
 							<p>

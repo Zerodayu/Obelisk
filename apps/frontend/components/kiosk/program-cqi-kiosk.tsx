@@ -644,12 +644,12 @@ export function ProgramCqiKiosk() {
 					</div>
 
 					{!isCohortApproved ? (
-						<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+						<div className="border-warning/30 bg-warning/10 text-warning-foreground flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-xs">
 							<div>
 								<p className="font-semibold">
 									Prerequisite Notice for Annual Program Report
 								</p>
-								<p className="mt-0.5 text-amber-800">
+								<p className="mt-0.5">
 									You can draft and save the Annual Program Report below, but
 									final submission requires an approved Year-Level Cohort
 									Tracking record from Step 2.

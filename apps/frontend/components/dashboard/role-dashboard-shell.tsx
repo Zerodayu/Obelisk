@@ -19,9 +19,9 @@ export interface StatCard {
 
 const toneClasses: Record<NonNullable<StatCard["tone"]>, string> = {
 	default: "bg-card",
-	warn: "bg-card border-amber-500/40",
-	danger: "bg-card border-red-500/50",
-	ok: "bg-card border-emerald-500/40",
+	warn: "bg-card border-warning/40",
+	danger: "bg-card border-destructive/50",
+	ok: "bg-card border-success/40",
 };
 
 export function DashboardShell({

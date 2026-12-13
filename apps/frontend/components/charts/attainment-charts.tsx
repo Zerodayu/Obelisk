@@ -36,6 +36,8 @@ import {
 const FLOOR_NOTE =
 	"Composite = Direct × 70% + Indirect × 30%. The ≥70% floor is enforced server-side.";
 
+// NOTE: reference lines pass no color — ECharts paints on canvas, so CSS vars do not resolve; the wrapper's mutedForeground token keeps them theme-aware.
+
 const attainmentConfig = {
 	direct: {
 		label: "Direct",
@@ -117,7 +119,7 @@ function CloAttainmentBarsChart({ data }: { data: CloAttainmentDatum[] }) {
 				config={attainmentConfig}
 				xDataKey="cloCode"
 				className="h-full w-full"
-				referenceLine={{ value: 70, label: "70% Floor", color: "#DC2626" }}
+				referenceLine={{ value: 70, label: "70% Floor" }}
 			>
 				<EChartsBarChart.Grid />
 				<EChartsBarChart.XAxis dataKey="cloCode" />
@@ -152,7 +154,7 @@ function CloAttainmentBarsChart({ data }: { data: CloAttainmentDatum[] }) {
 			xDataKey="cloCode"
 			className="h-full w-full"
 			stackType="stacked"
-			referenceLine={{ value: 70, label: "70% Floor", color: "#DC2626" }}
+			referenceLine={{ value: 70, label: "70% Floor" }}
 		>
 			<EChartsBarChart.Grid />
 			<EChartsBarChart.XAxis dataKey="cloCode" />
@@ -298,7 +300,7 @@ export function CloAttainmentRateBars({
 			config={rateConfig}
 			xDataKey="cloCode"
 			className="h-full w-full"
-			referenceLine={{ value: 70, label: "70% Target", color: "#D97706" }}
+			referenceLine={{ value: 70, label: "70% Target" }}
 		>
 			<EChartsBarChart.Grid />
 			<EChartsBarChart.XAxis dataKey="cloCode" />

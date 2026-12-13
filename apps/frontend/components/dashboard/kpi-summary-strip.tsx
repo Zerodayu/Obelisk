@@ -24,10 +24,10 @@ export interface KpiMetricCardProps {
 // NOTE: tone wash (top-left → center, transparent by the midpoint) + matching border-2 replace the old left-border accent.
 const TONE_GRADIENT: Record<KpiTone, string> = {
 	default: "border-primary bg-linear-to-br from-primary/20 to-card to-70%",
-	ok: "border-emerald-300 bg-linear-to-br from-emerald-600/20 to-card to-70%",
-	warn: "border-amber-300 bg-linear-to-br from-amber-600/20 to-card to-70%",
+	ok: "border-success/40 bg-linear-to-br from-success/20 to-card to-70%",
+	warn: "border-warning/40 bg-linear-to-br from-warning/20 to-card to-70%",
 	danger:
-		"border-red-300 bg-linear-to-br from-red-600/20 to-transparent to-70%",
+		"border-destructive/40 bg-linear-to-br from-destructive/20 to-transparent to-70%",
 };
 
 export function KpiMetricCard({

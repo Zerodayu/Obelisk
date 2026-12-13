@@ -84,32 +84,22 @@ const INBOX_ATOMS: Record<InboxScope, InboxAtoms> = {
 	},
 };
 
-/**
- * Soft status chips for the inbox pages only — each status keeps its current
- * color family (theme tokens: info=blue-500, warning=amber-500,
- * success=emerald-500, invert=zinc-900, secondary=neutral) in the
- * `border-{c}-200/20 bg-{c}-500/10 text-{c}-500` tint style.
- */
+// NOTE: soft status chips — semantic tokens only, so light/dark flip automatically.
 const STATUS_BADGE_CLASS: Record<FormSubmissionRecord["status"], string> = {
-	draft: "border-gray-200/20 bg-gray-500/10 text-gray-500",
-	submitted: "border-blue-200/20 bg-blue-500/10 text-blue-500",
-	returned: "border-amber-200/20 bg-amber-500/10 text-amber-500",
-	approved: "border-emerald-200/20 bg-emerald-500/10 text-emerald-500",
-	archived: "border-zinc-200/20 bg-zinc-500/10 text-zinc-500",
+	draft: "border-border/60 bg-muted/60 text-muted-foreground",
+	submitted: "border-info/30 bg-info/10 text-info-foreground",
+	returned: "border-warning/30 bg-warning/10 text-warning-foreground",
+	approved: "border-success/30 bg-success/10 text-success-foreground",
+	archived: "border-border/60 bg-muted text-muted-foreground",
 };
 
-/**
- * Solid dot colors for the leading Status indicator — same hue families as
- * the chip tints (theme tokens: info=blue, warning=amber, success=emerald,
- * secondary=neutral, invert=zinc), passed as custom colors per the Status
- * sample usage.
- */
+// NOTE: solid dots matching each chip's hue family, passed through `Status`.
 const STATUS_DOT_CLASS: Record<FormSubmissionRecord["status"], string> = {
-	draft: "bg-gray-500",
-	submitted: "bg-blue-500",
-	returned: "bg-amber-500",
-	approved: "bg-emerald-500",
-	archived: "bg-zinc-500",
+	draft: "bg-muted-foreground/60",
+	submitted: "bg-info",
+	returned: "bg-warning",
+	approved: "bg-success",
+	archived: "bg-muted-foreground",
 };
 
 /** Status chips for the all-submissions filter (`null` = no filter). */

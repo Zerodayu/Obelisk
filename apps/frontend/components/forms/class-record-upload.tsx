@@ -370,7 +370,7 @@ function SetupDiffSection({
 								key={`${line.type}-${idx}`}
 								className={`rounded px-1.5 py-0.5 ${
 									line.type === "add"
-										? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+										? "bg-success/10 text-success-foreground"
 										: "bg-destructive/10 text-destructive"
 								}`}
 							>
@@ -984,7 +984,7 @@ export function ClassRecordUpload({
 							<span
 								className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
 									isTemplateDone
-										? "bg-emerald-600 text-white"
+										? "bg-success text-white"
 										: wizardStep === 1
 											? "bg-primary text-primary-foreground"
 											: "bg-muted text-muted-foreground"
@@ -1112,16 +1112,14 @@ export function ClassRecordUpload({
 						onClick={() => setWizardStep(2)}
 						aria-expanded={wizardStep === 2}
 						className={`flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors ${
-							wizardStep === 2
-								? "bg-blue-50/50 dark:bg-blue-950/20"
-								: "hover:bg-muted/30"
+							wizardStep === 2 ? "bg-info/10" : "hover:bg-muted/30"
 						}`}
 					>
 						<div className="flex items-center gap-3">
 							<span
 								className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
 									isUploadStepDone
-										? "bg-emerald-600 text-white"
+										? "bg-success text-white"
 										: wizardStep === 2
 											? "bg-primary text-primary-foreground"
 											: "bg-muted text-muted-foreground"
@@ -1142,11 +1140,11 @@ export function ClassRecordUpload({
 
 						<div className="flex items-center gap-2">
 							{isUploadStepDone ? (
-								<span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+								<span className="border-success/30 bg-success/10 text-success-foreground rounded-full border px-2.5 py-0.5 text-xs font-medium">
 									Parsed
 								</span>
 							) : wizardStep === 2 ? (
-								<span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200">
+								<span className="border-info/30 bg-info/10 text-info-foreground rounded-full border px-2.5 py-0.5 text-xs font-medium">
 									Active
 								</span>
 							) : null}
@@ -1507,16 +1505,14 @@ export function ClassRecordUpload({
 						onClick={() => setWizardStep(3)}
 						aria-expanded={wizardStep === 3}
 						className={`flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors ${
-							wizardStep === 3
-								? "bg-blue-50/50 dark:bg-blue-950/20"
-								: "hover:bg-muted/30"
+							wizardStep === 3 ? "bg-info/10" : "hover:bg-muted/30"
 						}`}
 					>
 						<div className="flex items-center gap-3">
 							<span
 								className={`inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
 									isSaveStepDone
-										? "bg-emerald-600 text-white"
+										? "bg-success text-white"
 										: wizardStep === 3
 											? "bg-primary text-primary-foreground"
 											: "bg-muted text-muted-foreground"
@@ -1537,11 +1533,11 @@ export function ClassRecordUpload({
 
 						<div className="flex items-center gap-2">
 							{isSaveStepDone ? (
-								<span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+								<span className="border-success/30 bg-success/10 text-success-foreground rounded-full border px-2.5 py-0.5 text-xs font-medium">
 									Saved
 								</span>
 							) : status === "review" ? (
-								<span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+								<span className="border-warning/30 bg-warning/10 text-warning-foreground rounded-full border px-2.5 py-0.5 text-xs font-medium">
 									Awaiting Save
 								</span>
 							) : null}
@@ -1556,15 +1552,15 @@ export function ClassRecordUpload({
 					{wizardStep === 3 ? (
 						<div className="space-y-5 border-t px-5 py-5">
 							{status === "completed" ? (
-								<div className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-5 dark:border-emerald-900 dark:bg-emerald-950/30">
+								<div className="border-success/30 bg-success/10 space-y-4 rounded-xl border p-5">
 									<div className="flex items-start gap-3">
-										<CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+										<CheckCircle2 className="text-success mt-0.5 size-5 shrink-0" />
 										<div className="space-y-1">
-											<p className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">
+											<p className="text-success-foreground text-sm font-semibold">
 												Attainment Records Saved
 											</p>
 											{persistenceSummary ? (
-												<ul className="space-y-0.5 text-xs text-emerald-700 dark:text-emerald-300">
+												<ul className="text-success-foreground space-y-0.5 text-xs">
 													<li>
 														<span className="font-medium">Students:</span>{" "}
 														{persistenceSummary.studentsProcessed}
@@ -1586,7 +1582,7 @@ export function ClassRecordUpload({
 													</li>
 												</ul>
 											) : (
-												<p className="text-xs text-emerald-700 dark:text-emerald-300">
+												<p className="text-success-foreground text-xs">
 													Class record attainments are persisted and available
 													for your section report.
 												</p>
@@ -1621,7 +1617,7 @@ export function ClassRecordUpload({
 										</div>
 									) : null}
 
-									<div className="flex flex-wrap items-center justify-between gap-3 border-t border-emerald-200 pt-3 dark:border-emerald-900">
+									<div className="border-success/30 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
 										<Button
 											type="button"
 											variant="outline"

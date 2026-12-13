@@ -121,7 +121,7 @@ export function ScopedAiInsightCard({
 						</Badge>
 					</div>
 					<p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-						<ShieldCheckIcon className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+						<ShieldCheckIcon className="text-success size-3.5 shrink-0" />
 						<span>{scopeDescription}</span>
 					</p>
 				</div>
@@ -161,7 +161,7 @@ export function ScopedAiInsightCard({
 						</span>
 					</label>
 
-					<div className="space-y-2.5 rounded-lg border border-blue-200 bg-blue-50/60 p-3.5 text-xs dark:border-blue-900 dark:bg-blue-950/30">
+					<div className="border-info/30 bg-info/10 space-y-2.5 rounded-lg border p-3.5 text-xs">
 						{narrative.summary ? (
 							<p className="text-foreground leading-relaxed">
 								{narrative.summary}
@@ -170,7 +170,7 @@ export function ScopedAiInsightCard({
 
 						{narrative.recommendations.length > 0 ? (
 							<div className="space-y-1">
-								<p className="font-semibold text-blue-950 dark:text-blue-200">
+								<p className="text-info-foreground font-semibold">
 									Recommended Actions
 								</p>
 								<ul className="text-muted-foreground list-disc space-y-1 pl-4">
@@ -191,7 +191,7 @@ export function ScopedAiInsightCard({
 
 						{narrative.factors.length > 0 ? (
 							<div className="space-y-1">
-								<p className="font-semibold text-blue-950 dark:text-blue-200">
+								<p className="text-info-foreground font-semibold">
 									Possible Contributing Factors (Hypothesis)
 								</p>
 								<ul className="text-muted-foreground list-disc space-y-1 pl-4">
@@ -208,14 +208,14 @@ export function ScopedAiInsightCard({
 						) : null}
 
 						{narrative.dataLimitations.length > 0 ? (
-							<p className="text-muted-foreground border-t border-blue-200/70 pt-2 dark:border-blue-900">
+							<p className="text-muted-foreground border-info/20 border-t pt-2">
 								Limitations: {narrative.dataLimitations.join(" · ")}
 							</p>
 						) : null}
 					</div>
 				</div>
 			) : result && result.status !== "ok" ? (
-				<div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+				<div className="border-warning/30 bg-warning/10 text-warning-foreground flex items-start gap-2 rounded-lg border p-3 text-xs">
 					<AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
 					<div>
 						<p className="font-semibold">

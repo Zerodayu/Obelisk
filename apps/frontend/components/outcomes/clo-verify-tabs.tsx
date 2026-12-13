@@ -63,7 +63,7 @@ export function CloVerifyTabs({
 							onClick={() => selectTab(id)}
 							className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
 								tab === id
-									? "bg-blue-50 text-blue-950 shadow-xs dark:bg-blue-900/50 dark:text-blue-100"
+									? "bg-info/10 text-info-foreground shadow-xs"
 									: "text-muted-foreground hover:text-foreground"
 							}`}
 						>

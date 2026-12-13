@@ -635,7 +635,7 @@ export function CqiInstitutionalReportView() {
 	});
 
 	return (
-		<div className="dark:bg-background min-h-full space-y-6 bg-slate-50/80 p-6">
+		<div className="bg-muted/40 min-h-full space-y-6 p-6">
 			<Frame>
 				<FrameHeader>
 					<div className="space-y-4">
