@@ -7,6 +7,8 @@ import {
 } from "@/components/pdf/advisory-narrative-section";
 import { humanizeStatus } from "@/lib/constants/obe";
 
+import { programLabel } from "./program-label";
+
 const styles = StyleSheet.create({
 	page: { padding: 32, fontSize: 9, fontFamily: "Helvetica", color: "#111" },
 	brand: {
@@ -73,7 +75,14 @@ export interface FacultyTermCloRow {
 	meanAttainmentPct: number | null;
 	cloAttainmentRatePct: number | null;
 	assessedCount: number;
-	status: string;
+}
+
+/** NOTE: same composite rule as the course mini-report — status follows the mean composite, never the attainment rate. */
+export function cloStatusFromComposite(
+	meanAttainmentPct: number | null | undefined,
+): string {
+	if (meanAttainmentPct == null) return "NOT AVAILABLE";
+	return meanAttainmentPct >= 70 ? "MET" : "NOT MET";
 }
 
 export interface FacultyTermReportProps {
@@ -119,7 +128,7 @@ export function FacultyTermReport(p: FacultyTermReportProps) {
 				</Text>
 				<Text style={styles.title}>Faculty Term Report</Text>
 				<Text style={styles.sub}>
-					{p.program.code} — {p.program.name}
+					{programLabel(p.program.code, p.program.name)}
 				</Text>
 				<Text style={styles.sub}>
 					{p.term.schoolYear} {p.term.semester} · Faculty: {p.facultyName}
@@ -249,7 +258,7 @@ export function FacultyTermReport(p: FacultyTermReportProps) {
 											{row.assessedCount}
 										</Text>
 										<Text style={[styles.td, { width: "16%" }]}>
-											{pill(row.status)}
+											{pill(cloStatusFromComposite(row.meanAttainmentPct))}
 										</Text>
 									</View>
 								))}
@@ -258,7 +267,19 @@ export function FacultyTermReport(p: FacultyTermReportProps) {
 					</>
 				)}
 
-				<AdvisoryNarrativePdfSection narrative={p.advisoryNarrative} />
+				{/* NOTE: faculty report — recommendations are always owned by Faculty, whatever role the AI guessed. */}
+				<AdvisoryNarrativePdfSection
+					narrative={
+						p.advisoryNarrative
+							? {
+									...p.advisoryNarrative,
+									recommendations: (
+										p.advisoryNarrative.recommendations ?? []
+									).map((rec) => ({ ...rec, responsible_role: "Faculty" })),
+								}
+							: null
+					}
+				/>
 
 				<View style={styles.footer} wrap={false}>
 					<View style={styles.sigRow}>

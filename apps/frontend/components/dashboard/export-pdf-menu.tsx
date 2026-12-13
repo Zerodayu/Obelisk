@@ -378,18 +378,13 @@ export function ExportPdfMenuItems() {
 				}));
 			const clos = Object.entries(self?.clos ?? {})
 				.sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-				.map(([code, row]) => {
-					const rate = row.clo_attainment_rate_pct ?? null;
-					return {
-						cloCode: code,
-						meanAttainmentPct: fractionToPct(row.mean_attainment_pct),
-						cloAttainmentRatePct: rate,
-						assessedCount: row.assessed_students_count ?? row.record_count ?? 0,
-						// NOTE: rate is server-computed; the label only mirrors it.
-						status:
-							rate == null ? "NOT AVAILABLE" : rate >= 70 ? "MET" : "NOT MET",
-					};
-				});
+				.map(([code, row]) => ({
+					cloCode: code,
+					meanAttainmentPct: fractionToPct(row.mean_attainment_pct),
+					cloAttainmentRatePct: row.clo_attainment_rate_pct ?? null,
+					assessedCount: row.assessed_students_count ?? row.record_count ?? 0,
+					// NOTE: status is derived in FacultyTermReport from the mean composite.
+				}));
 			const programRow = programs.find((p) => p.id === facultyProgramId);
 			const termRow = terms.find((t) => t.id === effectiveTermId);
 			const sectionTerm =

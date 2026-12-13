@@ -7,6 +7,8 @@ import {
 } from "@/components/pdf/advisory-narrative-section";
 import { humanizeStatus } from "@/lib/constants/obe";
 
+import { programLabel } from "./program-label";
+
 const styles = StyleSheet.create({
 	page: { padding: 32, fontSize: 9, fontFamily: "Helvetica", color: "#111" },
 	brand: {
@@ -128,7 +130,7 @@ export function ProgramAttainmentMiniReport(
 				</Text>
 				<Text style={styles.title}>Program Attainment Mini-Report</Text>
 				<Text style={styles.sub}>
-					{p.program.code} — {p.program.name} · {p.term.schoolYear}{" "}
+					{programLabel(p.program.code, p.program.name)} · {p.term.schoolYear}{" "}
 					{p.term.semester}
 				</Text>
 

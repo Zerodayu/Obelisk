@@ -101,6 +101,7 @@ export function PloSummaryForm() {
 	const programs = useAtomValue(programsAtom);
 	const user = useAtomValue(userAtom);
 	const scopedCache = useAtomValue(scopedNarrativeCacheAtom);
+	const setScopedCache = useSetAtom(scopedNarrativeCacheAtom);
 	const [loading, setLoading] = useState(false);
 	const [dirty, setDirty] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -270,6 +271,26 @@ export function PloSummaryForm() {
 	};
 
 	const exportMiniReport = async () => {
+		// NOTE: re-exporting turns the AI toggle on whenever a ready narrative exists.
+		const cachedEntry = scopedCache[programCacheKey];
+		const hasReadyNarrative =
+			cachedEntry?.result.status === "ok" && cachedEntry.result.narrative;
+		const advisoryForExport = hasReadyNarrative
+			? toPdfAdvisoryNarrative({ ...cachedEntry, includeInPdf: true })
+			: advisoryForPdf;
+		if (hasReadyNarrative && !cachedEntry.includeInPdf) {
+			setScopedCache((prev) =>
+				prev[programCacheKey]
+					? {
+							...prev,
+							[programCacheKey]: {
+								...prev[programCacheKey],
+								includeInPdf: true,
+							},
+						}
+					: prev,
+			);
+		}
 		// NOTE: open the tab before any await — after one, browsers block it as a popup.
 		const tab = window.open("", "_blank");
 		if (!tab) {
@@ -321,7 +342,7 @@ export function PloSummaryForm() {
 						cloAttainmentRatePct: payload.summary.cloAttainmentRatePct ?? null,
 					}}
 					plos={mergedPlos}
-					advisoryNarrative={advisoryForPdf}
+					advisoryNarrative={advisoryForExport}
 					generatedAt={payload.generatedAt}
 				/>,
 			).toBlob();

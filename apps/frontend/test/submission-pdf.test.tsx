@@ -14,8 +14,9 @@ const { ProgramAttainmentMiniReport } =
 	await import("@/components/pdf/program-attainment-mini-report");
 const { CourseAttainmentMiniReport } =
 	await import("@/components/pdf/course-attainment-mini-report");
-const { FacultyTermReport } =
+const { FacultyTermReport, cloStatusFromComposite } =
 	await import("@/components/pdf/faculty-term-report");
+const { programLabel } = await import("@/components/pdf/program-label");
 
 function submission(code: string, formData: unknown): FormSubmissionRecord {
 	return {
@@ -308,14 +309,19 @@ describe("CourseAttainmentMiniReport", () => {
 						meanAttainmentPct: 78.4,
 						cloAttainmentRatePct: 80,
 						assessedCount: 40,
-						status: "MET",
 					},
 					{
 						cloCode: "CLO2",
 						meanAttainmentPct: 65.1,
 						cloAttainmentRatePct: 55,
 						assessedCount: 40,
-						status: "NOT MET",
+					},
+					{
+						// NOTE: demo case — composite 72.7% is MET even though the rate is 46.7%.
+						cloCode: "CLO3",
+						meanAttainmentPct: 72.7,
+						cloAttainmentRatePct: 46.7,
+						assessedCount: 30,
 					},
 				]}
 				advisoryNarrative={narrative}
@@ -340,5 +346,22 @@ describe("CourseAttainmentMiniReport", () => {
 			/>,
 		).toBlob();
 		expect(emptyTermBlob.size).toBeGreaterThan(0);
+	});
+
+	it("derives faculty-term CLO status from the mean composite, not the rate", () => {
+		expect(cloStatusFromComposite(72.7)).toBe("MET");
+		expect(cloStatusFromComposite(70)).toBe("MET");
+		expect(cloStatusFromComposite(69.9)).toBe("NOT MET");
+		expect(cloStatusFromComposite(null)).toBe("NOT AVAILABLE");
+	});
+
+	it("deduplicates a program label when name equals code", () => {
+		expect(programLabel("BSIT", "BSIT")).toBe("BSIT");
+		expect(programLabel("BSIT", "bsit")).toBe("BSIT");
+		expect(programLabel("BSIT", "BS Information Technology")).toBe(
+			"BSIT — BS Information Technology",
+		);
+		expect(programLabel("BSIT", "")).toBe("BSIT");
+		expect(programLabel("BSIT", null)).toBe("BSIT");
 	});
 });

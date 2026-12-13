@@ -999,8 +999,11 @@ export async function buildScopedNarrativePayloadFromDb(
 					status: outcome?.status === "MET" ? "MET" : "NOT MET",
 					loop_status: loopStatusOf(entry.ctlRow?.loopStatus),
 					is_escalated: escalated.has(key),
-					// Role title only — never a person's name.
-					named_owner: entry.ownerRole.trim() || "Program Chair",
+					// NOTE: role title only — never a person's name. Instructor-scoped
+					// narratives (e.g. Faculty Term Report) are always Faculty-owned.
+					named_owner: scope.instructorId
+						? "Faculty"
+						: entry.ownerRole.trim() || "Program Chair",
 					intervention: entry.intervention.slice(0, 500),
 					timeline: entry.timelineAndKpi.slice(0, 200),
 					root_cause_category: entry.rootCauseCategory ?? undefined,

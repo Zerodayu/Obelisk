@@ -7,6 +7,8 @@ import {
 } from "@/components/pdf/advisory-narrative-section";
 import { humanizeStatus } from "@/lib/constants/obe";
 
+import { programLabel } from "./program-label";
+
 const styles = StyleSheet.create({
 	page: { padding: 32, fontSize: 9, fontFamily: "Helvetica", color: "#111" },
 	brand: {
@@ -119,7 +121,7 @@ export function CourseAttainmentMiniReport(p: CourseAttainmentMiniReportProps) {
 				<Text style={styles.title}>Course Attainment Mini-Report</Text>
 				<Text style={styles.sub}>
 					{p.course.code} — {p.course.title} · Section {p.sectionCode} ·{" "}
-					{p.program.code} — {p.program.name}
+					{programLabel(p.program.code, p.program.name)}
 				</Text>
 				<Text style={styles.sub}>
 					{p.term.schoolYear} {p.term.semester} · Faculty: {p.facultyName}
@@ -216,10 +218,13 @@ export function CourseAttainmentMiniReport(p: CourseAttainmentMiniReportProps) {
 					)}
 				</View>
 
-				<View wrap={false}>
-					<Text style={styles.sectionTitle}>Faculty Reflection</Text>
-					<Text style={styles.note}>{p.facultyReflection || "—"}</Text>
-				</View>
+				{/* NOTE: blank reflection leaves no heading-sized gap in the PDF. */}
+				{p.facultyReflection?.trim() ? (
+					<View wrap={false}>
+						<Text style={styles.sectionTitle}>Faculty Reflection</Text>
+						<Text style={styles.note}>{p.facultyReflection.trim()}</Text>
+					</View>
+				) : null}
 
 				<AdvisoryNarrativePdfSection narrative={p.advisoryNarrative} />
 
